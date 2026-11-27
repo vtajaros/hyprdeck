@@ -34,7 +34,7 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
-        allowTwoColumns: true
+        widthProfile: "list"
 
         header: PageHeader {
             title: "Network"
@@ -101,127 +101,82 @@ Item {
         }
 
         // Devices
-        Column {
+        SectionCard {
             visible: NetworkService.available
             width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
             spacing: Deck.space8
+            title: "Devices (" + NetworkService.devices.length + ")"
 
-            Text {
-                width: parent.width
-                text: "Devices (" + NetworkService.devices.length + ")"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.Bold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
-            }
-
-            Flow {
-                width: parent.width
-                spacing: viewport.columnSpacing
-
-                Repeater {
-                    model: NetworkService.devices
-                    delegate: DeviceCard {
-                        id: devCard
-                        required property var modelData
-                        width: viewport.twoColumnCardWidth
-                        cardPadding: viewport.cardPadding
-                        highlighted: !!devCard.modelData.is_active
-                        title: String(devCard.modelData.name || "") + " (" + String(devCard.modelData.type || "") + ")"
-                        badges: {
-                            var b = [
-                                {
-                                    text: String(devCard.modelData.state || ""),
-                                    textColor: devCard.modelData.is_active ? Deck.accent : Deck.muted,
-                                    bgColor: Deck.elevated
-                                }
-                            ];
-                            if (devCard.modelData.is_active) {
-                                b.push({
-                                    text: "Active",
-                                    textColor: Deck.accent,
-                                    bgColor: Deck.alpha(Deck.accent, 0.16),
-                                    borderColor: Deck.alpha(Deck.accent, 0.45)
-                                });
+            Repeater {
+                model: NetworkService.devices
+                delegate: DeviceCard {
+                    id: devCard
+                    required property var modelData
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
+                    highlighted: !!devCard.modelData.is_active
+                    title: String(devCard.modelData.name || "") + " (" + String(devCard.modelData.type || "") + ")"
+                    badges: {
+                        var b = [
+                            {
+                                text: String(devCard.modelData.state || ""),
+                                textColor: devCard.modelData.is_active ? Deck.accent : Deck.muted,
+                                bgColor: Deck.elevated
                             }
-                            return b;
+                        ];
+                        if (devCard.modelData.is_active) {
+                            b.push({
+                                text: "Active",
+                                textColor: Deck.accent,
+                                bgColor: Deck.alpha(Deck.accent, 0.16),
+                                borderColor: Deck.alpha(Deck.accent, 0.45)
+                            });
                         }
-                        subtitle: {
-                            var lines = [];
-                            if (devCard.modelData.active_connection) {
-                                var s = "Profile: " + String(devCard.modelData.active_connection || "");
-                                if (devCard.modelData.ip4_address) s += " · IP: " + devCard.modelData.ip4_address;
-                                if (devCard.modelData.ip4_gateway) s += " · GW: " + devCard.modelData.ip4_gateway;
-                                lines.push(s);
-                            }
-                            if ((devCard.modelData.ip4_dns || []).length > 0) {
-                                lines.push("DNS: " + (devCard.modelData.ip4_dns || []).join(", "));
-                            }
-                            return lines.join("\n");
-                        }
-                        actions: [
-                            ActionButton {
-                                text: "Disconnect"
-                                compact: true
-                                visible: !!devCard.modelData.is_active
-                                enabled: !NetworkService.busy
-                                onClicked: NetworkService.requestDisconnect(devCard.modelData)
-                            }
-                        ]
+                        return b;
                     }
+                    subtitle: {
+                        var lines = [];
+                        if (devCard.modelData.active_connection) {
+                            lines.push("Profile: " + String(devCard.modelData.active_connection || ""));
+                            var net = [];
+                            if (devCard.modelData.ip4_address) net.push("IP: " + devCard.modelData.ip4_address);
+                            if (devCard.modelData.ip4_gateway) net.push("GW: " + devCard.modelData.ip4_gateway);
+                            if (net.length > 0) lines.push(net.join(" · "));
+                        }
+                        if ((devCard.modelData.ip4_dns || []).length > 0) {
+                            lines.push("DNS: " + (devCard.modelData.ip4_dns || []).join(", "));
+                        }
+                        return lines.join("\n");
+                    }
+                    actions: [
+                        ActionButton {
+                            text: "Disconnect"
+                            compact: true
+                            visible: !!devCard.modelData.is_active
+                            enabled: !NetworkService.busy
+                            onClicked: NetworkService.requestDisconnect(devCard.modelData)
+                        }
+                    ]
                 }
             }
         }
 
         // Wi-Fi Section
-        Column {
+        SectionCard {
             visible: NetworkService.available
             width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
             spacing: Deck.space8
+            title: "Wi-Fi Networks (" + NetworkService.wifiNetworks.length + ")" + (NetworkService.scanning ? " — Scanning..." : "")
 
-            Item {
-                id: wifiHdrBox
-                width: parent.width
-                readonly property bool wrapped: ResponsiveLogic.shouldWrapHeaderActions(
-                    wifiHdrBox.width, wifiLblMetrics.advanceWidth, rescanBtn.implicitWidth, Deck.space12
-                )
-                implicitHeight: wrapped
-                    ? (wifiLbl.implicitHeight + Deck.space8 + rescanBtn.height)
-                    : Math.max(wifiLbl.implicitHeight, rescanBtn.height)
-                height: implicitHeight
-
-                TextMetrics {
-                    id: wifiLblMetrics
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSize
-                    font.weight: Font.Bold
-                    text: wifiLbl.text
-                }
-
-                Text {
-                    id: wifiLbl
-                    x: 0
-                    y: wifiHdrBox.wrapped ? 0 : Math.max(0, Math.round((wifiHdrBox.height - height) / 2))
-                    width: wifiHdrBox.wrapped ? wifiHdrBox.width : Math.max(0, wifiHdrBox.width - rescanBtn.width - Deck.space12)
-                    text: "Wi-Fi Networks (" + NetworkService.wifiNetworks.length + ")" + (NetworkService.scanning ? " — Scanning..." : "")
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSize
-                    font.weight: Font.Bold
-                    color: Deck.fg
-                    wrapMode: Text.WordWrap
-                }
-
-                ActionButton {
-                    id: rescanBtn
-                    x: wifiHdrBox.wrapped ? 0 : Math.max(0, wifiHdrBox.width - width)
-                    y: wifiHdrBox.wrapped ? (wifiLbl.implicitHeight + Deck.space8) : Math.max(0, Math.round((wifiHdrBox.height - height) / 2))
-                    text: NetworkService.scanning ? "Scanning..." : "Rescan"
-                    variant: "accent"
-                    compact: true
-                    enabled: NetworkService.hasWifiDevice && NetworkService.general.wifi_enabled && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
-                    onClicked: NetworkService.rescan()
-                }
+            headerAction: ActionButton {
+                text: NetworkService.scanning ? "Scanning..." : "Rescan"
+                variant: "accent"
+                compact: true
+                enabled: NetworkService.hasWifiDevice && NetworkService.general.wifi_enabled && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
+                onClicked: NetworkService.rescan()
             }
 
             Text {
@@ -235,83 +190,71 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            Flow {
-                width: parent.width
-                spacing: viewport.columnSpacing
-
-                Repeater {
-                    model: NetworkService.wifiNetworks
-                    delegate: DeviceCard {
-                        id: wifiCard
-                        required property var modelData
-                        width: viewport.twoColumnCardWidth
-                        cardPadding: viewport.cardPadding
-                        highlighted: !!wifiCard.modelData.in_use
-                        title: wifiCard.modelData.hidden ? "(Hidden network)" : String(wifiCard.modelData.ssid || "")
-                        badges: {
-                            var b = [];
-                            if (wifiCard.modelData.in_use) {
-                                b.push({
-                                    text: "Connected",
-                                    textColor: Deck.accent,
-                                    bgColor: Deck.alpha(Deck.accent, 0.18),
-                                    borderColor: Deck.alpha(Deck.accent, 0.4)
-                                });
-                            } else if (wifiCard.modelData.known) {
-                                b.push({
-                                    text: "Saved",
-                                    textColor: Deck.muted,
-                                    bgColor: Deck.elevated
-                                });
-                            }
-                            return b;
+            Repeater {
+                model: NetworkService.wifiNetworks
+                delegate: DeviceCard {
+                    id: wifiCard
+                    required property var modelData
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
+                    highlighted: !!wifiCard.modelData.in_use
+                    title: wifiCard.modelData.hidden ? "(Hidden network)" : String(wifiCard.modelData.ssid || "")
+                    badges: {
+                        var b = [];
+                        if (wifiCard.modelData.in_use) {
+                            b.push({
+                                text: "Connected",
+                                textColor: Deck.accent,
+                                bgColor: Deck.alpha(Deck.accent, 0.18),
+                                borderColor: Deck.alpha(Deck.accent, 0.4)
+                            });
+                        } else if (wifiCard.modelData.known) {
+                            b.push({
+                                text: "Saved",
+                                textColor: Deck.muted,
+                                bgColor: Deck.elevated
+                            });
                         }
-                        subtitle: "Signal: " + String(wifiCard.modelData.signal || 0) + "%"
-                            + (wifiCard.modelData.security ? (" · " + wifiCard.modelData.security) : " · Open")
+                        return b;
+                    }
+                    subtitle: "Signal: " + String(wifiCard.modelData.signal || 0) + "%"
+                        + (wifiCard.modelData.security ? (" · " + wifiCard.modelData.security) : " · Open")
 
-                        actions: [
-                            ActionButton {
-                                text: wifiCard.modelData.in_use ? "Connected" : "Connect"
-                                variant: wifiCard.modelData.in_use ? "neutral" : "accent"
-                                compact: true
-                                enabled: !wifiCard.modelData.in_use && !wifiCard.modelData.hidden && !NetworkService.busy
-                                onClicked: {
-                                    var sec = String(wifiCard.modelData.security || "").trim();
-                                    if (sec.length === 0 || sec === "--") {
-                                        NetworkService.joinWifi(wifiCard.modelData.ssid, "", "");
-                                    } else {
-                                        root.openJoinPrompt(wifiCard.modelData.ssid, sec);
-                                    }
+                    actions: [
+                        ActionButton {
+                            text: wifiCard.modelData.in_use ? "Connected" : "Connect"
+                            variant: wifiCard.modelData.in_use ? "neutral" : "accent"
+                            compact: true
+                            enabled: !wifiCard.modelData.in_use && !wifiCard.modelData.hidden && !NetworkService.busy
+                            onClicked: {
+                                var sec = String(wifiCard.modelData.security || "").trim();
+                                if (sec.length === 0 || sec === "--") {
+                                    NetworkService.joinWifi(wifiCard.modelData.ssid, "", "");
+                                } else {
+                                    root.openJoinPrompt(wifiCard.modelData.ssid, sec);
                                 }
                             }
-                        ]
-                    }
+                        }
+                    ]
                 }
             }
         }
 
         // Saved Connections
-        Column {
+        SectionCard {
             visible: NetworkService.available
             width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
             spacing: Deck.space8
-
-            Text {
-                width: parent.width
-                text: "Saved Connections (" + root.savedConnections.length + ")"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.Bold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
-            }
+            title: "Saved Connections (" + root.savedConnections.length + ")"
 
             Repeater {
                 model: NetworkService.warnings
                 delegate: Rectangle {
                     id: warnBanner
                     required property var modelData
-                    width: viewport.innerWidth
+                    width: parent.width
                     height: warnTxt.implicitHeight + 16
                     radius: Deck.radiusSmall
                     color: Deck.alpha(Deck.warning, 0.14)
@@ -331,47 +274,43 @@ Item {
                 }
             }
 
-            Flow {
-                width: parent.width
-                spacing: viewport.columnSpacing
+            Repeater {
+                model: root.savedConnections
+                delegate: DeviceCard {
+                    id: connCard
+                    required property var modelData
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
+                    highlighted: !!connCard.modelData.active
+                    title: String(connCard.modelData.name || connCard.modelData.uuid) + (connCard.modelData.active ? " (Active)" : "")
+                    subtitle: root.showDetails ? "" : String(connCard.modelData.type || "")
+                    detailText: root.showDetails ? (String(connCard.modelData.type || "") + " · " + String(connCard.modelData.uuid || "")) : ""
 
-                Repeater {
-                    model: root.savedConnections
-                    delegate: DeviceCard {
-                        id: connCard
-                        required property var modelData
-                        width: viewport.twoColumnCardWidth
-                        cardPadding: viewport.cardPadding
-                        highlighted: !!connCard.modelData.active
-                        title: String(connCard.modelData.name || connCard.modelData.uuid) + (connCard.modelData.active ? " (Active)" : "")
-                        subtitle: root.showDetails ? "" : String(connCard.modelData.type || "")
-                        detailText: root.showDetails ? (String(connCard.modelData.type || "") + " · " + String(connCard.modelData.uuid || "")) : ""
-
-                        actions: [
-                            ActionButton {
-                                text: connCard.modelData.autoconnect ? "Auto: On" : "Auto: Off"
-                                compact: true
-                                enabled: !NetworkService.busy
-                                onClicked: NetworkService.setAutoconnect(connCard.modelData.uuid, !connCard.modelData.autoconnect)
-                            },
-                            ActionButton {
-                                text: "Connect"
-                                variant: "accent"
-                                compact: true
-                                visible: !connCard.modelData.active && connCard.modelData.type !== "loopback"
-                                enabled: !NetworkService.busy
-                                onClicked: NetworkService.connectSaved(connCard.modelData.uuid)
-                            },
-                            ActionButton {
-                                text: "Forget"
-                                variant: "danger"
-                                compact: true
-                                visible: connCard.modelData.type !== "loopback"
-                                enabled: !NetworkService.busy
-                                onClicked: NetworkService.requestForget(connCard.modelData)
-                            }
-                        ]
-                    }
+                    actions: [
+                        ActionButton {
+                            text: connCard.modelData.autoconnect ? "Auto: On" : "Auto: Off"
+                            compact: true
+                            enabled: !NetworkService.busy
+                            onClicked: NetworkService.setAutoconnect(connCard.modelData.uuid, !connCard.modelData.autoconnect)
+                        },
+                        ActionButton {
+                            text: "Connect"
+                            variant: "accent"
+                            compact: true
+                            visible: !connCard.modelData.active && connCard.modelData.type !== "loopback"
+                            enabled: !NetworkService.busy
+                            onClicked: NetworkService.connectSaved(connCard.modelData.uuid)
+                        },
+                        ActionButton {
+                            text: "Forget"
+                            variant: "danger"
+                            compact: true
+                            visible: connCard.modelData.type !== "loopback"
+                            enabled: !NetworkService.busy
+                            onClicked: NetworkService.requestForget(connCard.modelData)
+                        }
+                    ]
                 }
             }
         }

@@ -10,6 +10,7 @@ Rectangle {
     // Array of badge objects: { text, textColor?, bgColor?, borderColor? } or strings
     property var badges: []
     property bool highlighted: false
+    property bool nested: false
     property real cardPadding: Deck.space12
     property real minInfoWidth: 210
     property bool groupActions: true
@@ -25,31 +26,15 @@ Rectangle {
         text: root.title
     }
 
-    TextMetrics {
-        id: subtitleMetrics
-        font.family: Deck.fontFamily
-        font.pixelSize: Deck.fontSizeSmall
-        text: root.subtitle
-    }
-
-    TextMetrics {
-        id: detailMetrics
-        font.family: Deck.fontFamily
-        font.pixelSize: Deck.fontSizeSmall
-        text: root.detailText
-    }
-
-    readonly property real naturalInfoWidth: Math.max(
-        titleMetrics.advanceWidth,
-        subtitleMetrics.advanceWidth,
-        detailMetrics.advanceWidth
-    )
+    readonly property real naturalInfoWidth: titleMetrics.advanceWidth
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: innerBox.implicitHeight + (root.cardPadding * 2)
     height: implicitHeight
     radius: Deck.radiusMedium
-    color: root.highlighted ? Deck.alpha(Deck.accent, 0.06) : Deck.surface
+    color: root.highlighted
+        ? Deck.alpha(Deck.accent, root.nested ? 0.08 : 0.06)
+        : (root.nested ? Deck.alpha(Deck.bg, 0.35) : Deck.surface)
     border.width: 1
     border.color: root.highlighted ? Deck.accent : Deck.alpha(Deck.muted, 0.18)
 

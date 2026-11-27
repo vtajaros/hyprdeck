@@ -448,11 +448,24 @@ Item {
             compare(Math.round(ptShort.x), 304);
             compare(Math.round(ptShort.y), 12);
 
+            dc.subtitle = "Profile: Wired connection 1 · IP: 192.168.1.9/24 · GW: 192.168.1.1\nDNS: 8.8.8.8";
+            wait(10);
+            compare(Math.round(btn.mapToItem(dc, 0, 0).x), 304);
+            dc.subtitle = "Audio";
+
             dc.title = "Raptor Lake-P/U/H cAVS Digital Microphone Long Label";
             wait(10);
             var ptLong = btn.mapToItem(dc, 0, 0);
             verify(ptLong.x > 304);
             compare(Math.round(ptLong.y), 12);
+
+            compare(dc.color, Deck.surface);
+            dc.nested = true;
+            wait(10);
+            compare(dc.color, Deck.alpha(Deck.bg, 0.35));
+            dc.nested = false;
+            wait(10);
+            compare(dc.color, Deck.surface);
 
             dc.width = 300;
             wait(10);
