@@ -86,7 +86,9 @@ Rectangle {
         Column {
             id: infoCol
             x: 0
-            y: 0
+            y: innerBox.actionsWrapped
+                ? 0
+                : Math.max(0, Math.round((innerBox.headerHeight - infoCol.implicitHeight) / 2))
             width: (innerBox.actionsWrapped || !innerBox.hasActions)
                 ? innerBox.width
                 : (root.groupActions
@@ -194,7 +196,9 @@ Rectangle {
                 : (root.groupActions
                     ? (infoCol.width + Deck.space12)
                     : Math.max(0, innerBox.width - width))
-            y: innerBox.actionsWrapped ? (infoCol.implicitHeight + Deck.space8) : 0
+            y: innerBox.actionsWrapped
+                ? (infoCol.implicitHeight + Deck.space8)
+                : Math.max(0, Math.round((innerBox.headerHeight - actionsFlow.implicitHeight) / 2))
             width: innerBox.actionsWrapped ? innerBox.width : innerBox.inlineActionsWidth
             spacing: Deck.space8
         }

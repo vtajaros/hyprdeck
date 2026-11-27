@@ -446,18 +446,25 @@ Item {
             var ptShort = btn.mapToItem(dc, 0, 0);
             // cardPadding (12) + defaultDeviceInfoColumnWidth (280) + space12 (12) = 304
             compare(Math.round(ptShort.x), 304);
-            compare(Math.round(ptShort.y), 12);
+            compare(Math.round(ptShort.y), Math.round((dc.height - btn.height) / 2));
 
             dc.subtitle = "Profile: Wired connection 1 · IP: 192.168.1.9/24 · GW: 192.168.1.1\nDNS: 8.8.8.8";
             wait(10);
             compare(Math.round(btn.mapToItem(dc, 0, 0).x), 304);
+            compare(Math.round(btn.mapToItem(dc, 0, 0).y), Math.round((dc.height - btn.height) / 2));
             dc.subtitle = "Audio";
 
             dc.title = "Raptor Lake-P/U/H cAVS Digital Microphone Long Label";
             wait(10);
             var ptLong = btn.mapToItem(dc, 0, 0);
             verify(ptLong.x > 304);
-            compare(Math.round(ptLong.y), 12);
+            compare(Math.round(ptLong.y), Math.round((dc.height - btn.height) / 2));
+
+            dc.groupActions = false;
+            wait(10);
+            var ptRight = btn.mapToItem(dc, 0, 0);
+            verify(ptRight.x > 700);
+            dc.groupActions = true;
 
             compare(dc.color, Deck.surface);
             dc.nested = true;
