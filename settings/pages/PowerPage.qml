@@ -48,6 +48,7 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
+        widthProfile: "form"
 
         header: PageHeader {
             title: "Power"
@@ -117,29 +118,15 @@ Item {
             message: "No battery, CPU cpufreq, or hypridle backend detected."
         }
 
+        // Battery Section
         SectionCard {
-            visible: PowerService.available
+            visible: PowerService.available && !!PowerService.capabilities.has_battery
             width: viewport.innerWidth
             cardPadding: Deck.space16
-            spacing: Deck.space16
-
-            // Battery Section
-            Column {
-                visible: PowerService.available && !!PowerService.capabilities.has_battery
-                width: parent.width
-                spacing: 6
-
-            Text {
-                width: parent.width
-                text: "Battery (" + String(PowerService.battery.name || "BAT1") + ") — "
-                    + String(PowerService.battery.percentage !== undefined && PowerService.battery.percentage !== null ? PowerService.battery.percentage : "?") + "% · "
-                    + String(PowerService.battery.state || "unknown")
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.DemiBold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
-            }
+            spacing: 6
+            title: "Battery (" + String(PowerService.battery.name || "BAT1") + ") — "
+                + String(PowerService.battery.percentage !== undefined && PowerService.battery.percentage !== null ? PowerService.battery.percentage : "?") + "% · "
+                + String(PowerService.battery.state || "unknown")
 
             Text {
                 width: parent.width
@@ -185,37 +172,14 @@ Item {
             }
         }
 
-            Rectangle {
-                visible: !!PowerService.capabilities.has_battery && !!PowerService.cpu.available
-                width: parent.width
-                height: 1
-                color: Deck.alpha(Deck.muted, 0.14)
-            }
-
-            // Performance Section (EPP + Turbo)
-            Column {
-                visible: PowerService.available && !!PowerService.cpu.available
-                width: parent.width
-                spacing: Deck.space8
-
-            Text {
-                width: parent.width
-                text: "Performance (" + String(PowerService.cpu.driver || "cpu") + ", " + String(PowerService.cpu.cpu_count || 0) + " threads)"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.DemiBold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
-            }
-
-            Text {
-                width: parent.width
-                text: "Session only, resets on reboot, asks for your password."
-                font.family: Deck.fontFamily
-                font.pixelSize: 11
-                color: Deck.muted
-                wrapMode: Text.WordWrap
-            }
+        // Performance Section (EPP + Turbo)
+        SectionCard {
+            visible: PowerService.available && !!PowerService.cpu.available
+            width: viewport.innerWidth
+            cardPadding: Deck.space16
+            spacing: Deck.space12
+            title: "Performance (" + String(PowerService.cpu.driver || "cpu") + ", " + String(PowerService.cpu.cpu_count || 0) + " threads)"
+            subtitle: "Session only, resets on reboot, asks for your password."
 
             ChipFlow {
                 visible: !!PowerService.capabilities.can_write_epp
@@ -237,45 +201,23 @@ Item {
                 }
             }
 
-            Item {
-                id: turboRowBox
+            Rectangle {
                 visible: !!PowerService.capabilities.can_write_turbo
                 width: parent.width
-                readonly property bool wrapped: ResponsiveLogic.shouldWrapHeaderActions(
-                    turboRowBox.width, turboLblMetrics.advanceWidth, turboBtn.implicitWidth, Deck.space12
-                )
-                implicitHeight: wrapped
-                    ? (turboLbl.implicitHeight + Deck.space8 + turboBtn.height)
-                    : Math.max(turboLbl.implicitHeight, turboBtn.height)
-                height: implicitHeight
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
+            }
 
-                TextMetrics {
-                    id: turboLblMetrics
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    text: turboLbl.text
-                }
-
-                Text {
-                    id: turboLbl
-                    x: 0
-                    y: turboRowBox.wrapped ? 0 : Math.max(0, Math.round((turboRowBox.height - height) / 2))
-                    width: turboRowBox.wrapped
-                        ? turboRowBox.width
-                        : Math.max(0, turboRowBox.width - turboBtn.width - Deck.space12)
-                    text: "Intel Turbo Boost: " + (PowerService.cpu.turbo_enabled ? "Enabled" : "Disabled")
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.fg
-                    wrapMode: Text.WordWrap
-                }
+            ControlRow {
+                visible: !!PowerService.capabilities.can_write_turbo
+                width: parent.width
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Intel Turbo Boost: " + (PowerService.cpu.turbo_enabled ? "Enabled" : "Disabled")
 
                 ActionButton {
-                    id: turboBtn
-                    x: turboRowBox.wrapped ? 0 : Math.max(0, turboRowBox.width - width)
-                    y: turboRowBox.wrapped
-                        ? (turboLbl.implicitHeight + Deck.space8)
-                        : Math.max(0, Math.round((turboRowBox.height - height) / 2))
                     text: PowerService.cpu.turbo_enabled ? "Disable Turbo" : "Enable Turbo"
                     variant: PowerService.cpu.turbo_enabled ? "neutral" : "accent"
                     compact: true
@@ -285,265 +227,163 @@ Item {
             }
         }
 
-            Rectangle {
-                visible: !!PowerService.capabilities.hypridle_present && (!!PowerService.capabilities.has_battery || !!PowerService.cpu.available)
-                width: parent.width
-                height: 1
-                color: Deck.alpha(Deck.muted, 0.14)
-            }
+        // Screen Idle Section (hypridle)
+        SectionCard {
+            visible: PowerService.available && !!PowerService.capabilities.hypridle_present
+            width: viewport.innerWidth
+            cardPadding: Deck.space16
+            spacing: Deck.space12
+            title: "Screen Idle (hypridle: " + (PowerService.hypridle.running ? "running" : "stopped") + ")"
 
-            // Screen Idle Section (hypridle)
-            Column {
-                visible: PowerService.available && !!PowerService.capabilities.hypridle_present
-                width: parent.width
-                spacing: Deck.space8
-
-            Item {
-                id: idleHdrBox
-                width: parent.width
-                readonly property bool wrapped: ResponsiveLogic.shouldWrapHeaderActions(
-                    idleHdrBox.width, idleLblMetrics.advanceWidth, idleActions.implicitWidth, Deck.space8
-                )
-                implicitHeight: wrapped
-                    ? (idleLbl.implicitHeight + Deck.space8 + idleActions.height)
-                    : Math.max(idleLbl.implicitHeight, idleActions.height)
-                height: implicitHeight
-
-                TextMetrics {
-                    id: idleLblMetrics
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSize
-                    font.weight: Font.DemiBold
-                    text: idleLbl.text
-                }
-
-                Text {
-                    id: idleLbl
-                    x: 0
-                    y: idleHdrBox.wrapped ? 0 : Math.max(0, Math.round((idleHdrBox.height - height) / 2))
-                    width: idleHdrBox.wrapped
-                        ? idleHdrBox.width
-                        : Math.max(0, idleHdrBox.width - idleActions.width - Deck.space8)
-                    text: "Screen Idle (hypridle: " + (PowerService.hypridle.running ? "running" : "stopped") + ")"
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSize
-                    font.weight: Font.DemiBold
-                    color: Deck.fg
-                    wrapMode: Text.WordWrap
-                }
-
-                Row {
-                    id: idleActions
-                    x: idleHdrBox.wrapped ? 0 : Math.max(0, idleHdrBox.width - width)
-                    y: idleHdrBox.wrapped
-                        ? (idleLbl.implicitHeight + Deck.space8)
-                        : Math.max(0, Math.round((idleHdrBox.height - height) / 2))
-                    spacing: Deck.space8
-
-                    ActionButton {
-                        text: "Revert"
-                        compact: true
-                        enabled: root.draftsDirty && !PowerService.busy
-                        onClicked: root.syncDraftsFromState()
-                    }
-
-                    ActionButton {
-                        text: "Apply"
-                        variant: "accent"
-                        compact: true
-                        enabled: root.draftsDirty && root.idleValidationErr.length === 0 && !PowerService.busy
-                        onClicked: {
-                            root.draftsDirty = false;
-                            PowerService.setIdleTimeouts(
-                                pwrLogic.minToSec(root.draftDimMin),
-                                pwrLogic.minToSec(root.draftLockMin),
-                                pwrLogic.minToSec(root.draftDpmsMin)
-                            );
-                        }
+            headerAction: [
+                ActionButton {
+                    text: "Revert"
+                    compact: true
+                    enabled: root.draftsDirty && !PowerService.busy
+                    onClicked: root.syncDraftsFromState()
+                },
+                ActionButton {
+                    text: "Apply"
+                    variant: "accent"
+                    compact: true
+                    enabled: root.draftsDirty && root.idleValidationErr.length === 0 && !PowerService.busy
+                    onClicked: {
+                        root.draftsDirty = false;
+                        PowerService.setIdleTimeouts(
+                            pwrLogic.minToSec(root.draftDimMin),
+                            pwrLogic.minToSec(root.draftLockMin),
+                            pwrLogic.minToSec(root.draftDpmsMin)
+                        );
                     }
                 }
-            }
+            ]
 
             // Dim stepper
-            Item {
-                id: dimRowBox
+            ControlRow {
                 width: parent.width
-                implicitHeight: Math.max(dimLbl.implicitHeight, dimCtrls.height)
-                height: implicitHeight
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Dim screen"
 
-                Text {
-                    id: dimLbl
-                    objectName: "elideOk"
-                    x: 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(80, dimRowBox.width - dimCtrls.width - Deck.space8)
-                    text: "Dim screen"
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.fg
-                    elide: Text.ElideRight
+                ActionButton {
+                    text: "-"
+                    compact: true
+                    implicitWidth: 30
+                    enabled: root.draftDimMin > 1
+                    onClicked: { root.draftDimMin--; root.draftsDirty = true; }
                 }
 
-                Row {
-                    id: dimCtrls
-                    x: dimRowBox.width - width
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Deck.space8
+                Rectangle {
+                    width: 68
+                    height: 28
+                    radius: Deck.radiusSmall
+                    color: Deck.bg
+                    border.width: 1
+                    border.color: Deck.alpha(Deck.muted, 0.3)
 
-                    ActionButton {
-                        text: "-"
-                        compact: true
-                        implicitWidth: 30
-                        enabled: root.draftDimMin > 1
-                        onClicked: { root.draftDimMin--; root.draftsDirty = true; }
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.draftDimMin + " min"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.fg
                     }
+                }
 
-                    Rectangle {
-                        width: 68
-                        height: 28
-                        radius: Deck.radiusSmall
-                        color: Deck.bg
-                        border.width: 1
-                        border.color: Deck.alpha(Deck.muted, 0.3)
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.draftDimMin + " min"
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            color: Deck.fg
-                        }
-                    }
-
-                    ActionButton {
-                        text: "+"
-                        compact: true
-                        implicitWidth: 30
-                        enabled: root.draftDimMin < 1440
-                        onClicked: { root.draftDimMin++; root.draftsDirty = true; }
-                    }
+                ActionButton {
+                    text: "+"
+                    compact: true
+                    implicitWidth: 30
+                    enabled: root.draftDimMin < 1440
+                    onClicked: { root.draftDimMin++; root.draftsDirty = true; }
                 }
             }
 
             // Lock stepper
-            Item {
-                id: lockRowBox
+            ControlRow {
                 width: parent.width
-                implicitHeight: Math.max(lockLbl.implicitHeight, lockCtrls.height)
-                height: implicitHeight
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Lock session"
 
-                Text {
-                    id: lockLbl
-                    objectName: "elideOk"
-                    x: 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(80, lockRowBox.width - lockCtrls.width - Deck.space8)
-                    text: "Lock session"
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.fg
-                    elide: Text.ElideRight
+                ActionButton {
+                    text: "-"
+                    compact: true
+                    implicitWidth: 30
+                    enabled: root.draftLockMin > 1
+                    onClicked: { root.draftLockMin--; root.draftsDirty = true; }
                 }
 
-                Row {
-                    id: lockCtrls
-                    x: lockRowBox.width - width
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Deck.space8
+                Rectangle {
+                    width: 68
+                    height: 28
+                    radius: Deck.radiusSmall
+                    color: Deck.bg
+                    border.width: 1
+                    border.color: Deck.alpha(Deck.muted, 0.3)
 
-                    ActionButton {
-                        text: "-"
-                        compact: true
-                        implicitWidth: 30
-                        enabled: root.draftLockMin > 1
-                        onClicked: { root.draftLockMin--; root.draftsDirty = true; }
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.draftLockMin + " min"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.fg
                     }
+                }
 
-                    Rectangle {
-                        width: 68
-                        height: 28
-                        radius: Deck.radiusSmall
-                        color: Deck.bg
-                        border.width: 1
-                        border.color: Deck.alpha(Deck.muted, 0.3)
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.draftLockMin + " min"
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            color: Deck.fg
-                        }
-                    }
-
-                    ActionButton {
-                        text: "+"
-                        compact: true
-                        implicitWidth: 30
-                        enabled: root.draftLockMin < 1440
-                        onClicked: { root.draftLockMin++; root.draftsDirty = true; }
-                    }
+                ActionButton {
+                    text: "+"
+                    compact: true
+                    implicitWidth: 30
+                    enabled: root.draftLockMin < 1440
+                    onClicked: { root.draftLockMin++; root.draftsDirty = true; }
                 }
             }
 
             // DPMS off stepper
-            Item {
-                id: dpmsRowBox
+            ControlRow {
                 width: parent.width
-                implicitHeight: Math.max(dpmsLbl.implicitHeight, dpmsCtrls.height)
-                height: implicitHeight
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Turn off display"
 
-                Text {
-                    id: dpmsLbl
-                    objectName: "elideOk"
-                    x: 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(80, dpmsRowBox.width - dpmsCtrls.width - Deck.space8)
-                    text: "Turn off display"
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.fg
-                    elide: Text.ElideRight
+                ActionButton {
+                    text: "-"
+                    compact: true
+                    implicitWidth: 30
+                    enabled: root.draftDpmsMin > 1
+                    onClicked: { root.draftDpmsMin--; root.draftsDirty = true; }
                 }
 
-                Row {
-                    id: dpmsCtrls
-                    x: dpmsRowBox.width - width
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Deck.space8
+                Rectangle {
+                    width: 68
+                    height: 28
+                    radius: Deck.radiusSmall
+                    color: Deck.bg
+                    border.width: 1
+                    border.color: Deck.alpha(Deck.muted, 0.3)
 
-                    ActionButton {
-                        text: "-"
-                        compact: true
-                        implicitWidth: 30
-                        enabled: root.draftDpmsMin > 1
-                        onClicked: { root.draftDpmsMin--; root.draftsDirty = true; }
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.draftDpmsMin + " min"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.fg
                     }
+                }
 
-                    Rectangle {
-                        width: 68
-                        height: 28
-                        radius: Deck.radiusSmall
-                        color: Deck.bg
-                        border.width: 1
-                        border.color: Deck.alpha(Deck.muted, 0.3)
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.draftDpmsMin + " min"
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            color: Deck.fg
-                        }
-                    }
-
-                    ActionButton {
-                        text: "+"
-                        compact: true
-                        implicitWidth: 30
-                        enabled: root.draftDpmsMin < 1440
-                        onClicked: { root.draftDpmsMin++; root.draftsDirty = true; }
-                    }
+                ActionButton {
+                    text: "+"
+                    compact: true
+                    implicitWidth: 30
+                    enabled: root.draftDpmsMin < 1440
+                    onClicked: { root.draftDpmsMin++; root.draftsDirty = true; }
                 }
             }
 
@@ -558,96 +398,57 @@ Item {
             }
         }
 
-            Rectangle {
-                visible: !!PowerService.lidSleep.available && (!!PowerService.capabilities.has_battery || !!PowerService.cpu.available || !!PowerService.capabilities.hypridle_present)
+        // Lid and Sleep Section
+        SectionCard {
+            visible: PowerService.available && !!PowerService.lidSleep.available
+            width: viewport.innerWidth
+            cardPadding: Deck.space16
+            spacing: Deck.space8
+            title: "Lid & Sleep"
+            subtitle: "When laptop lid closes — asks for your password; updates systemd-logind for battery and AC."
+
+            ChipFlow {
                 width: parent.width
-                height: 1
-                color: Deck.alpha(Deck.muted, 0.14)
+                layoutClass: viewport.layoutClass
+                layoutShort: viewport.layoutShort
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { mode: "suspend", label: "Sleep" },
+                        { mode: "lock", label: "Lock" },
+                        { mode: "ignore", label: "Do Nothing" }
+                    ]
+                    delegate: ActionButton {
+                        required property var modelData
+                        readonly property bool isActive: String(PowerService.lidSleep.handle_lid_switch || "suspend") === modelData.mode
+                        text: modelData.label
+                        compact: true
+                        variant: isActive ? "accent" : "neutral"
+                        enabled: !PowerService.busy
+                        onClicked: PowerService.setLidAction(modelData.mode)
+                    }
+                }
             }
 
-            // Lid and Sleep Section
-            Column {
-                visible: PowerService.available && !!PowerService.lidSleep.available
+            Text {
                 width: parent.width
-                spacing: Deck.space8
+                text: "Sleep mode: " + String(PowerService.lidSleep.mem_sleep || "unknown")
+                font.family: Deck.fontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
+                wrapMode: Text.WordWrap
+            }
 
-                Text {
-                    width: parent.width
-                    text: "Lid & Sleep"
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSize
-                    font.weight: Font.DemiBold
-                    color: Deck.fg
-                    wrapMode: Text.WordWrap
-                }
-
-                Column {
-                    width: parent.width
-                    spacing: 4
-
-                    Text {
-                        width: parent.width
-                        text: "When Laptop Lid Closes"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        font.weight: Font.DemiBold
-                        color: Deck.fg
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Text {
-                        width: parent.width
-                        text: "Asks for your password; updates systemd-logind for battery and AC."
-                        font.family: Deck.fontFamily
-                        font.pixelSize: 11
-                        color: Deck.muted
-                        wrapMode: Text.WordWrap
-                    }
-
-                    ChipFlow {
-                        width: parent.width
-                        layoutClass: viewport.layoutClass
-                        layoutShort: viewport.layoutShort
-                        spacing: 6
-
-                        Repeater {
-                            model: [
-                                { mode: "suspend", label: "Sleep" },
-                                { mode: "lock", label: "Lock" },
-                                { mode: "ignore", label: "Do Nothing" }
-                            ]
-                            delegate: ActionButton {
-                                required property var modelData
-                                readonly property bool isActive: String(PowerService.lidSleep.handle_lid_switch || "suspend") === modelData.mode
-                                text: modelData.label
-                                compact: true
-                                variant: isActive ? "primary" : "default"
-                                enabled: !PowerService.busy
-                                onClicked: PowerService.setLidAction(modelData.mode)
-                            }
-                        }
-                    }
-                }
-
-                Text {
-                    width: parent.width
-                    text: "Sleep mode: " + String(PowerService.lidSleep.mem_sleep || "unknown")
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.muted
-                    wrapMode: Text.WordWrap
-                }
-
-                Text {
-                    width: parent.width
-                    text: "Lid switch: battery=" + String(PowerService.lidSleep.handle_lid_switch || "suspend")
-                        + " · ac=" + String(PowerService.lidSleep.handle_lid_switch_external_power || "suspend")
-                        + " · docked=" + String(PowerService.lidSleep.handle_lid_switch_docked || "ignore")
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.muted
-                    wrapMode: Text.WordWrap
-                }
+            Text {
+                width: parent.width
+                text: "Lid switch: battery=" + String(PowerService.lidSleep.handle_lid_switch || "suspend")
+                    + " · ac=" + String(PowerService.lidSleep.handle_lid_switch_external_power || "suspend")
+                    + " · docked=" + String(PowerService.lidSleep.handle_lid_switch_docked || "ignore")
+                font.family: Deck.fontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
+                wrapMode: Text.WordWrap
             }
         }
     }

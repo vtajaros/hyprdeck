@@ -100,6 +100,7 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
+        widthProfile: "form"
 
         header: PageHeader {
             title: "Input"
@@ -251,31 +252,16 @@ Item {
             visible: root.activeTab === "keyboard"
 
             // Layouts & Variants Card
-            Rectangle {
+            SectionCard {
                 width: parent.width
-                height: layoutCol.implicitHeight + 24
-                radius: Deck.radiusMedium
-                color: Deck.surface
-                border.width: 1
-                border.color: Deck.alpha(Deck.muted, 0.16)
+                cardPadding: Deck.space12
+                spacing: Deck.space8
+                title: "Keyboard Layouts & Variants"
 
                 Column {
                     id: layoutCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 12
+                    width: parent.width
                     spacing: Deck.space8
-
-                    Text {
-                        width: parent.width
-                        text: "Keyboard Layouts & Variants"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSize
-                        font.weight: Font.Medium
-                        color: Deck.fg
-                        wrapMode: Text.WordWrap
-                    }
 
                     Repeater {
                         model: root._keyboardLayouts()
@@ -490,193 +476,143 @@ Item {
             }
 
             // Collapsed-by-default Advanced: XKB Options
-            Rectangle {
-                width: parent.width
-                height: xkbCol.implicitHeight + 24
-                radius: Deck.radiusMedium
-                color: Deck.surface
-                border.width: 1
-                border.color: Deck.alpha(Deck.muted, 0.16)
+            SectionCard {
                 visible: (InputService.xkb.option_groups || []).length > 0
+                width: parent.width
+                cardPadding: Deck.space12
+                spacing: Deck.space8
+                title: "Advanced: XKB options (" + root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "").length + " selected)"
+
+                headerAction: ActionButton {
+                    text: root.xkbExpanded ? "Hide" : "Show"
+                    compact: true
+                    onClicked: root.xkbExpanded = !root.xkbExpanded
+                }
 
                 Column {
                     id: xkbCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 12
+                    visible: root.xkbExpanded
+                    width: parent.width
                     spacing: Deck.space8
 
-                    Item {
-                        id: xkbHdrBox
+                    // Selected row
+                    Column {
                         width: parent.width
-                        readonly property bool wrapped: ResponsiveLogic.shouldWrapHeaderActions(
-                            xkbHdrBox.width, xkbHdrMetrics.advanceWidth, xkbToggleBtn.implicitWidth, Deck.space8
-                        )
-                        implicitHeight: wrapped
-                            ? (xkbHdrTxt.implicitHeight + Deck.space8 + xkbToggleBtn.height)
-                            : Math.max(xkbHdrTxt.implicitHeight, xkbToggleBtn.height)
-                        height: implicitHeight
-
-                        TextMetrics {
-                            id: xkbHdrMetrics
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSize
-                            font.weight: Font.Medium
-                            text: xkbHdrTxt.text
-                        }
+                        spacing: 4
+                        visible: root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "").length > 0
 
                         Text {
-                            id: xkbHdrTxt
-                            x: 0
-                            y: xkbHdrBox.wrapped ? 0 : Math.max(0, Math.round((xkbHdrBox.height - height) / 2))
-                            width: xkbHdrBox.wrapped
-                                ? xkbHdrBox.width
-                                : Math.max(0, xkbHdrBox.width - xkbToggleBtn.width - Deck.space8)
-                            text: "Advanced: XKB options (" + root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "").length + " selected)"
+                            text: "Selected"
                             font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSize
+                            font.pixelSize: Deck.fontSizeSmall
                             font.weight: Font.Medium
-                            color: Deck.fg
-                            wrapMode: Text.WordWrap
+                            color: Deck.accent
                         }
 
-                        ActionButton {
-                            id: xkbToggleBtn
-                            x: xkbHdrBox.wrapped ? 0 : Math.max(0, xkbHdrBox.width - width)
-                            y: xkbHdrBox.wrapped
-                                ? (xkbHdrTxt.implicitHeight + Deck.space8)
-                                : Math.max(0, Math.round((xkbHdrBox.height - height) / 2))
-                            text: root.xkbExpanded ? "Hide" : "Show"
-                            compact: true
-                            onClicked: root.xkbExpanded = !root.xkbExpanded
+                        ChipFlow {
+                            width: parent.width
+                            layoutClass: viewport.layoutClass
+                            layoutShort: viewport.layoutShort
+                            spacing: 6
+
+                            Repeater {
+                                model: root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "")
+                                delegate: ActionButton {
+                                    required property string modelData
+                                    text: modelData + " ✕"
+                                    compact: true
+                                    width: Math.min(implicitWidth, xkbCol.width)
+                                    variant: "accent"
+                                    onClicked: root._toggleXkbOption(modelData, [])
+                                }
+                            }
                         }
                     }
 
-                    Column {
-                        visible: root.xkbExpanded
-                        width: parent.width
+                    // Search + Common/All toggle
+                    Flow {
+                        readonly property bool stacked: xkbCol.width < 380
+                        width: xkbCol.width
                         spacing: Deck.space8
 
-                        // Selected row
-                        Column {
-                            width: parent.width
+                        TextField {
+                            id: xkbSearchField
+                            width: (parent.stacked || !xkbAllBtn.visible)
+                                ? xkbCol.width
+                                : Math.max(120, xkbCol.width - xkbAllBtn.width - Deck.space8)
+                            height: 28
+                            placeholderText: "Search XKB options..."
+                            placeholderTextColor: Deck.alpha(Deck.muted, 0.6)
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            color: Deck.fg
+                            verticalAlignment: TextInput.AlignVCenter
+                            selectByMouse: true
+                            selectionColor: Deck.alpha(Deck.accent, 0.35)
+                            selectedTextColor: Deck.fg
+                            leftPadding: 8
+                            rightPadding: 8
+                            text: root.xkbQuery
+                            onTextChanged: root.xkbQuery = text
+                            background: Rectangle {
+                                radius: Deck.radiusSmall
+                                color: Deck.bg
+                                border.width: 1
+                                border.color: parent.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
+                            }
+                        }
+
+                        ActionButton {
+                            id: xkbAllBtn
+                            visible: root.xkbQuery.trim().length === 0
+                            text: root.xkbShowAllGroups ? "Common only" : "All groups"
+                            compact: true
+                            variant: root.xkbShowAllGroups ? "accent" : "neutral"
+                            onClicked: root.xkbShowAllGroups = !root.xkbShowAllGroups
+                        }
+                    }
+
+                    Repeater {
+                        model: {
+                            var groups = InputService.xkb.option_groups || [];
+                            if (root.xkbQuery.trim().length > 0) {
+                                return inputLogic.filterXkbOptionGroups(groups, root.xkbQuery);
+                            }
+                            return root.xkbShowAllGroups ? groups : inputLogic.commonXkbGroups(groups);
+                        }
+                        delegate: Column {
+                            required property var modelData
+                            width: xkbCol.width
                             spacing: 4
-                            visible: root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "").length > 0
 
                             Text {
-                                text: "Selected"
+                                width: parent.width
+                                text: modelData.description || modelData.group || ""
                                 font.family: Deck.fontFamily
                                 font.pixelSize: Deck.fontSizeSmall
                                 font.weight: Font.Medium
                                 color: Deck.accent
+                                wrapMode: Text.WordWrap
                             }
 
                             ChipFlow {
+                                id: xkbFlow
                                 width: parent.width
                                 layoutClass: viewport.layoutClass
                                 layoutShort: viewport.layoutShort
                                 spacing: 6
 
                                 Repeater {
-                                    model: root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "")
+                                    model: modelData.options || []
                                     delegate: ActionButton {
-                                        required property string modelData
-                                        text: modelData + " ✕"
+                                        required property var modelData
+                                        readonly property string optCode: String(modelData.code || "")
+                                        readonly property string optLabel: String(modelData.description || modelData.code || "")
+                                        text: optLabel
                                         compact: true
-                                        width: Math.min(implicitWidth, xkbCol.width)
-                                        variant: "accent"
-                                        onClicked: root._toggleXkbOption(modelData, [])
-                                    }
-                                }
-                            }
-                        }
-
-                        // Search + Common/All toggle
-                        Flow {
-                            readonly property bool stacked: xkbCol.width < 380
-                            width: xkbCol.width
-                            spacing: Deck.space8
-
-                            TextField {
-                                id: xkbSearchField
-                                width: (parent.stacked || !xkbAllBtn.visible)
-                                    ? xkbCol.width
-                                    : Math.max(120, xkbCol.width - xkbAllBtn.width - Deck.space8)
-                                height: 28
-                                placeholderText: "Search XKB options..."
-                                placeholderTextColor: Deck.alpha(Deck.muted, 0.6)
-                                font.family: Deck.fontFamily
-                                font.pixelSize: Deck.fontSizeSmall
-                                color: Deck.fg
-                                verticalAlignment: TextInput.AlignVCenter
-                                selectByMouse: true
-                                selectionColor: Deck.alpha(Deck.accent, 0.35)
-                                selectedTextColor: Deck.fg
-                                leftPadding: 8
-                                rightPadding: 8
-                                text: root.xkbQuery
-                                onTextChanged: root.xkbQuery = text
-                                background: Rectangle {
-                                    radius: Deck.radiusSmall
-                                    color: Deck.bg
-                                    border.width: 1
-                                    border.color: parent.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
-                                }
-                            }
-
-                            ActionButton {
-                                id: xkbAllBtn
-                                visible: root.xkbQuery.trim().length === 0
-                                text: root.xkbShowAllGroups ? "Common only" : "All groups"
-                                compact: true
-                                variant: root.xkbShowAllGroups ? "accent" : "neutral"
-                                onClicked: root.xkbShowAllGroups = !root.xkbShowAllGroups
-                            }
-                        }
-
-                        Repeater {
-                            model: {
-                                var groups = InputService.xkb.option_groups || [];
-                                if (root.xkbQuery.trim().length > 0) {
-                                    return inputLogic.filterXkbOptionGroups(groups, root.xkbQuery);
-                                }
-                                return root.xkbShowAllGroups ? groups : inputLogic.commonXkbGroups(groups);
-                            }
-                            delegate: Column {
-                                required property var modelData
-                                width: xkbCol.width
-                                spacing: 4
-
-                                Text {
-                                    width: parent.width
-                                    text: modelData.description || modelData.group || ""
-                                    font.family: Deck.fontFamily
-                                    font.pixelSize: Deck.fontSizeSmall
-                                    font.weight: Font.Medium
-                                    color: Deck.accent
-                                    wrapMode: Text.WordWrap
-                                }
-
-                                ChipFlow {
-                                    id: xkbFlow
-                                    width: parent.width
-                                    layoutClass: viewport.layoutClass
-                                    layoutShort: viewport.layoutShort
-                                    spacing: 6
-
-                                    Repeater {
-                                        model: modelData.options || []
-                                        delegate: ActionButton {
-                                            required property var modelData
-                                            readonly property string optCode: String(modelData.code || "")
-                                            readonly property string optLabel: String(modelData.description || modelData.code || "")
-                                            text: optLabel
-                                            compact: true
-                                            width: Math.min(implicitWidth, xkbFlow.width)
-                                            variant: root._hasXkbOption(optCode) ? "accent" : "neutral"
-                                            onClicked: root._toggleXkbOption(optCode, [])
-                                        }
+                                        width: Math.min(implicitWidth, xkbFlow.width)
+                                        variant: root._hasXkbOption(optCode) ? "accent" : "neutral"
+                                        onClicked: root._toggleXkbOption(optCode, [])
                                     }
                                 }
                             }
@@ -686,51 +622,31 @@ Item {
             }
 
             // Test box
-            Rectangle {
+            SectionCard {
                 width: parent.width
-                height: testCol.implicitHeight + 20
-                radius: Deck.radiusMedium
-                color: Deck.surface
-                border.width: 1
-                border.color: Deck.alpha(Deck.muted, 0.16)
+                cardPadding: Deck.space12
+                spacing: Deck.space8
+                title: "Keyboard Test Area"
 
-                Column {
-                    id: testCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 10
-                    spacing: 6
-
-                    Text {
-                        width: parent.width
-                        text: "Keyboard Test Area"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        font.weight: Font.Medium
-                        color: Deck.muted
-                    }
-
-                    TextField {
-                        width: parent.width
-                        height: 32
-                        placeholderText: "Type here to test layout..."
-                        placeholderTextColor: Deck.alpha(Deck.muted, 0.6)
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSize
-                        color: Deck.fg
-                        verticalAlignment: TextInput.AlignVCenter
-                        selectByMouse: true
-                        selectionColor: Deck.alpha(Deck.accent, 0.35)
-                        selectedTextColor: Deck.fg
-                        leftPadding: 8
-                        rightPadding: 8
-                        background: Rectangle {
-                            radius: Deck.radiusSmall
-                            color: Deck.bg
-                            border.width: 1
-                            border.color: parent.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
-                        }
+                TextField {
+                    width: parent.width
+                    height: 32
+                    placeholderText: "Type here to test layout..."
+                    placeholderTextColor: Deck.alpha(Deck.muted, 0.6)
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSize
+                    color: Deck.fg
+                    verticalAlignment: TextInput.AlignVCenter
+                    selectByMouse: true
+                    selectionColor: Deck.alpha(Deck.accent, 0.35)
+                    selectedTextColor: Deck.fg
+                    leftPadding: 8
+                    rightPadding: 8
+                    background: Rectangle {
+                        radius: Deck.radiusSmall
+                        color: Deck.bg
+                        border.width: 1
+                        border.color: parent.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
                     }
                 }
             }
@@ -807,32 +723,30 @@ Item {
         }
 
         // DEVICES TAB
-        Column {
-            width: viewport.innerWidth
-            spacing: Deck.space8
+        SectionCard {
             visible: root.activeTab === "devices"
+            width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
+            spacing: Deck.space8
+            title: "Input Devices (" + inputLogic.filterDevices(InputService.devices, root.showVirtualDevices).length + ")"
 
-            Flow {
+            headerAction: ActionButton {
                 visible: root._hiddenVirtualCount() > 0 || root.showVirtualDevices
-                width: parent.width
-                spacing: Deck.space12
-
-                ActionButton {
-                    text: root.showVirtualDevices
-                        ? "Hide virtual devices"
-                        : ("Show virtual devices (" + root._hiddenVirtualCount() + " hidden)")
-                    compact: true
-                    variant: root.showVirtualDevices ? "accent" : "neutral"
-                    onClicked: root.showVirtualDevices = !root.showVirtualDevices
-                }
+                text: root.showVirtualDevices
+                    ? "Hide virtual"
+                    : ("Show virtual (" + root._hiddenVirtualCount() + ")")
+                compact: true
+                variant: root.showVirtualDevices ? "accent" : "neutral"
+                onClicked: root.showVirtualDevices = !root.showVirtualDevices
             }
 
             Repeater {
                 model: inputLogic.filterDevices(InputService.devices, root.showVirtualDevices)
                 delegate: DeviceCard {
                     required property var modelData
-                    width: viewport.innerWidth
-                    cardPadding: viewport.cardPadding
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
                     highlighted: InputService.draftDevices.hasOwnProperty(modelData.name)
                     title: String(modelData.name || "")
                     badges: [

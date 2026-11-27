@@ -20,6 +20,7 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
+        widthProfile: "form"
 
         header: PageHeader {
             title: "Audio"
@@ -76,19 +77,19 @@ Item {
         }
 
         // Output Sinks
-        Column {
+        SectionCard {
             visible: AudioService.outputs.length > 0 || AudioService.inputs.length > 0 || AudioService.streams.length > 0
             width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
             spacing: Deck.space8
+            title: "Output Devices (" + AudioService.outputs.length + ")"
 
-            Text {
-                width: parent.width
-                text: "Output Devices (" + AudioService.outputs.length + ")"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.Bold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
+            headerAction: ActionButton {
+                visible: root.outputParts.inactive.length > 0
+                text: root.showInactiveOutputs ? "Hide inactive" : ("Show " + root.outputParts.inactive.length + " inactive")
+                compact: true
+                variant: root.showInactiveOutputs ? "accent" : "neutral"
+                onClicked: root.showInactiveOutputs = !root.showInactiveOutputs
             }
 
             Repeater {
@@ -96,8 +97,9 @@ Item {
                 delegate: DeviceCard {
                     id: outCard
                     required property var modelData
-                    width: viewport.innerWidth
-                    cardPadding: viewport.cardPadding
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
                     highlighted: !!outCard.modelData.is_default
                     title: String(outCard.modelData.description || outCard.modelData.name || "Output")
                     badges: [
@@ -203,57 +205,22 @@ Item {
                     ]
                 }
             }
-
-            SectionCard {
-                visible: root.outputParts.inactive.length > 0
-                width: viewport.innerWidth
-                cardPadding: viewport.cardPadding
-
-                Item {
-                    id: outInactBox
-                    width: parent.width
-                    implicitHeight: Math.max(outInactTxt.implicitHeight, outInactiveBtn.height)
-                    height: implicitHeight
-
-                    Text {
-                        id: outInactTxt
-                        x: 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, outInactBox.width - outInactiveBtn.width - Deck.space12)
-                        text: root.outputParts.inactive.length + (root.outputParts.inactive.length === 1 ? " inactive output" : " inactive outputs")
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: Deck.muted
-                        wrapMode: Text.WordWrap
-                    }
-
-                    ActionButton {
-                        id: outInactiveBtn
-                        x: outInactBox.width - width
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.showInactiveOutputs ? "Hide" : "Show"
-                        compact: true
-                        variant: root.showInactiveOutputs ? "accent" : "neutral"
-                        onClicked: root.showInactiveOutputs = !root.showInactiveOutputs
-                    }
-                }
-            }
         }
 
         // Input Sources
-        Column {
+        SectionCard {
             visible: AudioService.outputs.length > 0 || AudioService.inputs.length > 0 || AudioService.streams.length > 0
             width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
             spacing: Deck.space8
+            title: "Input Devices (" + AudioService.inputs.length + ")"
 
-            Text {
-                width: parent.width
-                text: "Input Devices (" + AudioService.inputs.length + ")"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.Bold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
+            headerAction: ActionButton {
+                visible: root.inputParts.inactive.length > 0
+                text: root.showInactiveInputs ? "Hide inactive" : ("Show " + root.inputParts.inactive.length + " inactive")
+                compact: true
+                variant: root.showInactiveInputs ? "accent" : "neutral"
+                onClicked: root.showInactiveInputs = !root.showInactiveInputs
             }
 
             Repeater {
@@ -261,8 +228,9 @@ Item {
                 delegate: DeviceCard {
                     id: inCard
                     required property var modelData
-                    width: viewport.innerWidth
-                    cardPadding: viewport.cardPadding
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
                     highlighted: !!inCard.modelData.is_default
                     title: String(inCard.modelData.description || inCard.modelData.name || "Input")
                     badges: [
@@ -359,58 +327,15 @@ Item {
                     ]
                 }
             }
-
-            SectionCard {
-                visible: root.inputParts.inactive.length > 0
-                width: viewport.innerWidth
-                cardPadding: viewport.cardPadding
-
-                Item {
-                    id: inInactBox
-                    width: parent.width
-                    implicitHeight: Math.max(inInactTxt.implicitHeight, inInactiveBtn.height)
-                    height: implicitHeight
-
-                    Text {
-                        id: inInactTxt
-                        x: 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, inInactBox.width - inInactiveBtn.width - Deck.space12)
-                        text: root.inputParts.inactive.length + (root.inputParts.inactive.length === 1 ? " inactive input" : " inactive inputs")
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: Deck.muted
-                        wrapMode: Text.WordWrap
-                    }
-
-                    ActionButton {
-                        id: inInactiveBtn
-                        x: inInactBox.width - width
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.showInactiveInputs ? "Hide" : "Show"
-                        compact: true
-                        variant: root.showInactiveInputs ? "accent" : "neutral"
-                        onClicked: root.showInactiveInputs = !root.showInactiveInputs
-                    }
-                }
-            }
         }
 
         // Playback Streams (Read-Only)
-        Column {
+        SectionCard {
             visible: AudioService.outputs.length > 0 || AudioService.inputs.length > 0 || AudioService.streams.length > 0
             width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
             spacing: Deck.space8
-
-            Text {
-                width: parent.width
-                text: "Playback Streams (" + AudioService.streams.length + ")"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.Bold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
-            }
+            title: "Playback Streams (" + AudioService.streams.length + ")"
 
             Text {
                 visible: AudioService.streams.length === 0
@@ -427,8 +352,9 @@ Item {
                 delegate: DeviceCard {
                     id: streamRow
                     required property var modelData
-                    width: viewport.innerWidth
-                    cardPadding: viewport.cardPadding
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
                     title: String(streamRow.modelData.app || "Application")
                         + (streamRow.modelData.name ? (" — " + streamRow.modelData.name) : "")
                     subtitle: "Sink: " + String(streamRow.modelData.sink || "unknown")
