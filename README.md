@@ -18,6 +18,7 @@ HyprDeck provides a unified **System Settings** application for configuring Hypr
 - **Network** — NetworkManager status, Wi-Fi scanning/connection, and saved profiles.
 - **Themes** — Wallpaper, GTK (`settings.ini`), icon/cursor themes, and Qt (`qt6ct.conf`).
 - **Power** — Battery health, CPU EPP/turbo controls, `hypridle.conf` dim/lock/DPMS timeouts, and sleep info.
+- **Default Applications** — Common and advanced MIME / URL scheme associations with quick Open With selection.
 - **System Info** — Hardware, kernel, Hyprland, and session summary.
 - **Keyboard Shortcuts** — Status overview and quick launcher into Keybind Studio.
 - **Backups** — Snapshot browser grouped by file, unified diff viewer, safe restore with pre-restore snapshots, automatic rollback on reload failure, and one-click **Undo**.
@@ -29,7 +30,7 @@ HyprDeck provides a unified **System Settings** application for configuring Hypr
 
 ### Responsive Layout
 
-- Adaptive sidebar (`full` / `narrow` / `rail`), wrapping controls, clamped modals, and horizontal safety scrolling across desktop, tiled, and compact window sizes.
+- Per-page width profiles (`form: 740px`, `list: 840px`, `dense: 800px`, `grid: 1020px`), `±24px` hysteresis-stabilized breakpoints (`compact` / `medium` / `wide` / `expanded` / `xl`) and adaptive sidebar (`full` / `narrow` / `rail`), grouped setting/device rows, clamped modals, and horizontal safety scrolling across maximized, half-tiled, and compact window sizes.
 
 ---
 
@@ -111,6 +112,9 @@ Run the full verification suite (backend tests, QML unit tests, `qmllint`, theme
 
 ```bash
 ./scripts/hyprdeck-check
+
+# Strict responsive layout gate across all 1.0x/1.25x/1.5x sizes and hysteresis sweeps
+./scripts/hyprdeck-layout-check --strict --target all
 ```
 
 Generate offscreen layout contact sheets in `build/layout-shots/`:

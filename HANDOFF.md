@@ -1,12 +1,12 @@
 # HyprDeck — Engineering Handoff
 
 **Project Root**: `/home/delata/Shared/Projects/hyprdeck`  
-**Current Date**: November 8, 2026  
-**Status**: Phases 1, 2a, 2b-0, 2b-1, 2b-2a, 3a, 4a, and 3b are **100% Complete & Verified**.  
-**Test Suite**: 148/148 backend unit tests passing in ~4.8s (`python3 -m unittest discover -s backend/tests -v`).  
-**QML Unit Tests**: 19/19 tests passing in offscreen runner (`qmltestrunner`).  
-**QML Lint**: `qmllint` passing with 0 errors / 0 warnings across all 34 QML files.  
-**Live Verification**: Tested on real user Hyprland config (123 active binds, 3 disabled binds, exact oracle match against `hyprctl binds -j`).
+**Current Date**: November 27, 2026  
+**Status**: Keybind Studio & System Settings UI (including Responsive Layout Redesign Phases 0–5) are **Complete & Verified**.  
+**Test Suite**: 385/385 backend unit tests passing (`python3 -m unittest discover -s backend/tests -v`).  
+**QML Unit Tests**: 74/74 tests passing in offscreen runner (`43` frontend + `31` settings via `qmltestrunner`).  
+**QML Lint**: `/usr/lib/qt6/bin/qmllint` passing with 0 errors / 0 warnings across all 87 QML files.  
+**Responsive Layout Audit**: `./scripts/hyprdeck-layout-check --strict --target all` passing with 0 violations across all 346 checks.
 
 ---
 
@@ -22,7 +22,7 @@
 3. **Safe Editing Engine (Preview-First, Atomic Writes & Rollback)**:
    - Modifications (`disable`, `enable`, `delete`, `replace`, `add`, `restore`) operate via line-oriented edit plans.
    - 3-Layer Verification before disk writes: syntax validation -> sandbox recorder check -> bind set diff.
-   - Pre-edit atomic backups saved to `~/.local/share/hks/backups/`.
+   - Pre-edit atomic backups saved to `~/.local/share/hyprdeck/backups/` (`HYPRDECK_BACKUP_DIR` override supported).
    - If `hyprctl reload` fails after an edit, HyprDeck automatically rolls back to the immediate backup.
 4. **Native Desktop UI (Quickshell / QML)**:
    - Built on **Quickshell 0.3.2** (QtQuick / QML) using Qt Quick Controls Basic style.
@@ -116,24 +116,31 @@ hyprdeck/
 │       ├── test_serializer.py          # JSON serialization tests
 │       └── test_skeleton.py            # Baseline skeleton tests
 ├── frontend/
-│   ├── shell.qml                       # Mode router & IPC receiver
+│   ├── shell.qml                       # Mode router & IPC receiver (Keybind Studio / Popup)
 │   ├── WindowShell.qml                 # Desktop window application
 │   ├── PopupShell.qml                  # Layershell HUD overlay
 │   ├── theme/
-│   │   ├── Deck.qml                    # Theme singleton & color tokens
+│   │   ├── Deck.qml                    # Theme singleton, tokens & width profiles (single source of truth)
 │   │   └── qmldir
 │   ├── components/
 │   │   ├── ActionButton.qml            # Styled push button
 │   │   ├── CategoryChips.qml           # Category filter pills
+│   │   ├── ControlRow.qml              # Left-grouped responsive setting row primitive
+│   │   ├── DeviceCard.qml              # Left-grouped device/entry card (supports `nested: bool`)
 │   │   ├── EditConfirmDialog.qml       # Diff review modal & warning banners
 │   │   ├── EmptyState.qml              # Empty placeholder view
 │   │   ├── KeybindEditDialog.qml       # Edit & Add keybinding modal dialog
 │   │   ├── KeybindRecorder.qml         # Interactive keyboard shortcut recorder
 │   │   ├── KeybindRow.qml              # Keybinding row delegate
-│   │   ├── keymap.js                   # Keycode / keysym translation table
 │   │   ├── Keycap.qml                  # Styled keyboard badge
+│   │   ├── LayoutAudit.js              # Headless geometry, clipping, overlap & stretch auditor
+│   │   ├── PageHeader.qml              # Standardized header + right-aligned actions
+│   │   ├── PageViewport.qml            # Centered width-profile stage & responsive scroll container
+│   │   ├── ResponsiveLogic.qml         # Layout class, profile caps & ±24px hysteresis helpers
 │   │   ├── SearchField.qml             # Search input field
+│   │   ├── SectionCard.qml             # Card container with responsive title/subtitle & headerAction
 │   │   ├── SidebarItem.qml             # Sidebar navigation tab
+│   │   ├── keymap.js                   # Keycode / keysym translation table
 │   │   └── qmldir
 │   ├── services/
 │   │   ├── ConflictCheckService.qml    # Reactive conflict evaluator
@@ -158,22 +165,64 @@ hyprdeck/
 │       │       └── Quickshell.qml
 │       ├── tst_components.qml          # QtTest headless component verification
 │       └── tst_keymap.qml              # QtTest keymap translation test
+├── settings/                           # HyprDeck System Settings QML app
+│   ├── shell.qml                       # Settings shell & debug/audit IPC handlers
+│   ├── WindowShell.qml                 # Adaptive sidebar window shell
+│   ├── theme -> ../frontend/theme      # Symlinked single source of truth
+│   ├── shared_components -> ../frontend/components
+│   ├── keybind_studio -> ../frontend   # Symlinked Keybind Studio pages
+│   ├── components/                     # Page logic modules & SettingRow (wraps ControlRow)
+│   ├── pages/                          # 13 settings pages (form / list / dense / grid profiles)
+│   ├── services/                       # Settings, Display, Input, Audio, BT, Network, Themes, Power, Apps, System, Keyboard, Backups
+│   └── tests/                          # QtTest headless settings control & responsive logic tests
 └── scripts/
-    ├── hyprdeck-check                  # Verification runner (tests + guards)
+    ├── hyprdeck-brand-check            # Brand consistency guard
+    ├── hyprdeck-check                  # 7-step full verification runner
+    ├── hyprdeck-layout-check           # Headless multi-scale + hysteresis layout auditor
     ├── hyprdeck-popup                  # Layershell popup toggle launcher
     ├── hyprdeck-recorder-test          # Standalone recorder harness launcher
-    └── hyprdeck-window                 # Desktop window toggle launcher
+    ├── hyprdeck-scene-check            # Headless QML scene-warning guard
+    ├── hyprdeck-settings               # System Settings window launcher / IPC toggle
+    ├── hyprdeck-token-check            # Deck.* theme token reference guard
+    └── hyprdeck-window                 # Keybind Studio desktop window launcher
 ```
 
 ---
 
-## 3. Verified System State & Baseline Health
+## 3. Verified System State, Layout Contract & Verification
 
-- **Unit Tests**: 148 backend tests passing (`Ran 148 tests in 4.840s`, OK).
-- **QML Component Tests**: 19 tests passing in `qmltestrunner` (11 keymap tests + 8 headless UI component tests).
-- **QML Lint**: 0 errors, 0 warnings across all 34 files.
-- **Oracle Agreement**: Exactly 123 active binds in running Hyprland match parsed output. 3 binds are disabled via disabled-bind comments (`-- HKS-disabled:`), reconciling $126 - 3 = 123$.
-- **Git State**: Clean branch `main`, zero uncommitted tags or release commits.
+### Verification Baseline
+- **Backend Unit Tests**: 385/385 passing (`python3 -m unittest discover -s backend/tests -v`).
+- **QML Tests (`qmltestrunner`)**: 43 frontend + 31 settings = 74/74 passing offscreen.
+- **QML Lint**: `/usr/lib/qt6/bin/qmllint` passing with 0 errors / 0 warnings across 87 QML files.
+- **Responsive Layout Audit**: `./scripts/hyprdeck-layout-check --strict --target all` passing cleanly (`0` violations across `346` checks).
+
+### Settings UI Responsive Layout Contract
+- **Logical Coordinate Measurement**: Qt/Quickshell (`win.width`) and Hyprland (`hyprctl clients -j`) report **logical px** (verified on Wayland `1920×1200 @ 1.25×` as `1502×880` maximized and `741×880` half-tiled); `grim` captures physical pixels (`1877×1100` / `926×1100`).
+- **Per-Page Width Profiles** (`frontend/theme/Deck.qml` & `ResponsiveLogic.maxWidthForProfile`):
+  - `form` (`740px`): `OptionsPage` (`appearance`, `desktop`), `DisplayPage`, `InputPage`, `AudioPage`, `ThemesPage`, `PowerPage`, `SystemPage`.
+  - `list` (`840px`): `BluetoothPage`, `NetworkPage`.
+  - `dense` (`800px`): `KeyboardPage`.
+  - `grid` (`1020px`): `DefaultAppsPage`, `BackupsPage`.
+- **Breakpoints & Hysteresis (`±24px`)**:
+  - Layout classes (`ResponsiveLogic.computeLayoutClass`): `< 440 compact`, `440–679 medium`, `680–819 wide`, `820–939 expanded`, `>= 940 xl`.
+  - Sidebar modes (`ResponsiveLogic.sidebarModeForWindowWidth`): `< 760 rail (64px)`, `760–1099 narrow (196px)`, `>= 1100 full (230px)`.
+  - Two-column gate: `PageViewport.twoColumns` requires `allowTwoColumns && innerWidth >= Deck.twoColumnMinInnerWidth (900)`. `BackupsLogic.layoutMode`: `split >= 900`, `stacked 600..899`, `compact < 600`.
+- **Left-Grouped Control & Device Primitives**:
+  - `ControlRow` (`labelColumnWidth: 260`, `SettingRow` `320`) groups controls beside the label instead of stranding them on the far-right card edge.
+  - `DeviceCard` (`infoColumnWidth: 280`, `naturalInfoWidth: titleMetrics.advanceWidth`, `nested: bool`) aligns action clusters beside title/info and keeps label-to-control gaps within the `<= 300px` audit limit.
+
+### How to Run the Verification & Layout Audit
+```bash
+# Full 7-step verification suite (backend, qmltestrunner, qmllint, tokens, scene warnings, layout audit, brand guard)
+./scripts/hyprdeck-check
+
+# Strict layout audit across 1.0x/1.25x/1.5x max+half, narrow, ultrawide, and hysteresis sweeps
+./scripts/hyprdeck-layout-check --strict --target all
+
+# Offscreen PNG + contact sheet generator (writes to build/layout-shots/)
+python3 scripts/ui-capture/capture_layout_matrix.py --target all
+```
 
 ---
 
