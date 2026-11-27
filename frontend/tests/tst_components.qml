@@ -92,6 +92,25 @@ Item {
         }
     }
 
+    Component {
+        id: pageViewportComp
+        PageViewport {
+            width: 760
+            height: 300
+            maxContentWidth: 400
+            header: PageHeader {
+                width: 400
+                title: "Header"
+                subtitle: "Sticky"
+            }
+            Rectangle {
+                width: 400
+                height: 800
+                color: Deck.surface
+            }
+        }
+    }
+
     TestCase {
         id: testCase
         name: "ComponentHeadlessTests"
@@ -526,6 +545,44 @@ Item {
             wait(10);
             compare(dd.currentLabel, "Breeze");
             dd.destroy();
+        }
+
+        // 11. PageViewport scrolls from side gutters & header band and shows scrollbar only when needed
+        function test_page_viewport_scroll_gutters_and_scrollbar() {
+            var vp = pageViewportComp.createObject(testRoot);
+            verify(vp !== null);
+            wait(20);
+            var vf = vp.verticalFlickable;
+            verify(vf !== null);
+            compare(Math.round(vf.width), 760);
+            verify(vp.verticalScrollNeeded, "scrollbar should be needed when overflowing");
+
+            var stage = findChild(vp, "pageViewportStage");
+            verify(stage !== null);
+            verify(stage.x > 100, "stage centered with >100px left/right gutters: x=" + stage.x);
+
+            // Wheel in left gutter (outside centered stage)
+            mouseWheel(vp, 20, 200, 0, -120);
+            wait(120);
+            verify(vf.contentY > 0, "left gutter wheel scrolls viewport (contentY=" + vf.contentY + ")");
+
+            // Wheel in right gutter (outside centered stage)
+            var yAfterLeft = vf.contentY;
+            mouseWheel(vp, 740, 200, 0, -120);
+            wait(120);
+            verify(vf.contentY > yAfterLeft, "right gutter wheel scrolls viewport");
+
+            // Wheel over sticky header band (above vFlick)
+            var yAfterRight = vf.contentY;
+            mouseWheel(vp, 20, 24, 0, 120);
+            wait(100);
+            verify(vf.contentY < yAfterRight, "header band wheel scrolls viewport");
+
+            // Shrink content height below viewport height -> scrollbar no longer needed
+            vp.height = 1200;
+            wait(20);
+            compare(vp.verticalScrollNeeded, false);
+            vp.destroy();
         }
     }
 }

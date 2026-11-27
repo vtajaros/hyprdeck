@@ -12,6 +12,7 @@ Item {
     property string selectedSubmap: "All"
     property int expandedIndex: -1
     property int selectedIndex: 0
+    property alias scrollTarget: listView
     signal requestClose()
 
     property real savedScrollY: 0

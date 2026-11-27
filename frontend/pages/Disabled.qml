@@ -8,6 +8,8 @@ import "../components"
 Item {
     id: root
 
+    property alias scrollTarget: listView
+
     readonly property int count: KeybindData.disabledBinds ? KeybindData.disabledBinds.length : 0
 
     function formatSource(file, line) {

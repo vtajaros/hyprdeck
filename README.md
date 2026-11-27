@@ -15,8 +15,8 @@ HyprDeck provides a unified **System Settings** application for configuring Hypr
 - **Input** — Keyboard layouts, XKB options, mouse, touchpad, and per-device overrides.
 - **Audio** — PipeWire/Pulse sinks and sources, volume/mute controls, and default device switching.
 - **Bluetooth** — Adapter power, bounded scanning, pairing, trust, connect, and device removal.
-- **Network** — NetworkManager status, Wi-Fi scanning/connection, and saved profiles.
-- **Themes** — Wallpaper, GTK (`settings.ini`), icon/cursor themes, and Qt (`qt6ct.conf`).
+- **Network** — NetworkManager status, responsive 2-column device and Wi-Fi cards with centered connect/disconnect actions, scanning, and saved profiles.
+- **Themes** — Wallpaper, compact `DropdownSelect` pickers for GTK (`settings.ini`), icon themes (highlighting wallpaper-matched recommendations), cursor theme/size, and Qt (`qt6ct.conf` widget style & color schemes), plus consistency checks.
 - **Power** — Battery health, CPU EPP/turbo controls, `hypridle.conf` dim/lock/DPMS timeouts, and sleep info.
 - **Default Applications** — Common and advanced MIME / URL scheme associations with quick Open With selection.
 - **System Info** — Hardware, kernel, Hyprland, and session summary.
@@ -30,7 +30,7 @@ HyprDeck provides a unified **System Settings** application for configuring Hypr
 
 ### Responsive Layout
 
-- Per-page width profiles (`form: 740px`, `list: 840px`, `dense: 800px`, `grid: 1020px`), `±24px` hysteresis-stabilized breakpoints (`compact` / `medium` / `wide` / `expanded` / `xl`) and adaptive sidebar (`full` / `narrow` / `rail`), grouped setting/device rows, clamped modals, and horizontal safety scrolling across maximized, half-tiled, and compact window sizes.
+- Per-page width profiles (`form: 740px`, `list: 840px`, `dense: 800px`, `grid: 1020px`), `±24px` hysteresis-stabilized breakpoints (`compact` / `medium` / `wide` / `expanded` / `xl`) and adaptive sidebar (`full` / `narrow` / `rail`), grouped setting/device rows, shared `DropdownSelect` popups, clamped modals, full-viewport vertical scrolling across side gutters and sticky headers with conditional edge scrollbars, and horizontal safety scrolling across maximized, half-tiled, and compact window sizes.
 
 ---
 

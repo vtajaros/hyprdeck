@@ -156,4 +156,35 @@ QtObject {
             height: Math.min(ph, maxH)
         };
     }
+
+    function scrollFlickableByWheel(flick, event) {
+        if (!flick || !event) {
+            if (event)
+                event.accepted = false;
+            return false;
+        }
+        var maxY = Math.max(0, flick.contentHeight - flick.height);
+        if (maxY <= 0) {
+            event.accepted = false;
+            return false;
+        }
+        var dy = 0;
+        if (event.pixelDelta && event.pixelDelta.y !== 0) {
+            dy = event.pixelDelta.y;
+        } else if (event.angleDelta && event.angleDelta.y !== 0) {
+            dy = (event.angleDelta.y / 120.0) * 72;
+        }
+        if (dy === 0) {
+            event.accepted = false;
+            return false;
+        }
+        var nextY = Math.max(0, Math.min(maxY, flick.contentY - dy));
+        if (Math.abs(nextY - flick.contentY) > 0.1) {
+            flick.contentY = nextY;
+            event.accepted = true;
+            return true;
+        }
+        event.accepted = false;
+        return false;
+    }
 }

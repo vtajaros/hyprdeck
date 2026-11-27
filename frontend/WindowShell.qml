@@ -62,6 +62,11 @@ FloatingWindow {
         return allBindsPage;
     }
 
+    function _scrollActivePageFromWheel(event) {
+        var page = activePageItem();
+        ResponsiveLogic.scrollFlickableByWheel(page ? page.scrollTarget : null, event);
+    }
+
     function activeAuditTarget() {
         if (EditService.dialogOpen) return confirmDialog;
         if (editDialog.recorderRef && editDialog.recorderRef.opened) return editDialog.recorderRef.contentItem;
@@ -318,6 +323,7 @@ FloatingWindow {
                     clip: true
 
                     Item {
+                        id: centerPageHost
                         width: Math.min(horizontalSafetyScroller.contentWidth, 1100)
                         height: horizontalSafetyScroller.height
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -362,6 +368,40 @@ FloatingWindow {
                             id: settingsPage
                             anchors.fill: parent
                             visible: win.currentPage === "settings"
+                        }
+                    }
+
+                    // Side gutters outside the 1100px centered container forward wheel scrolling
+                    // to the active page's Flickable/ListView on wide windows.
+                    Item {
+                        visible: centerPageHost.x > 0
+                        x: 0
+                        y: 0
+                        width: centerPageHost.x
+                        height: horizontalSafetyScroller.height
+
+                        WheelHandler {
+                            target: null
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: function(event) {
+                                win._scrollActivePageFromWheel(event);
+                            }
+                        }
+                    }
+
+                    Item {
+                        visible: centerPageHost.x + centerPageHost.width < horizontalSafetyScroller.contentWidth
+                        x: centerPageHost.x + centerPageHost.width
+                        y: 0
+                        width: Math.max(0, horizontalSafetyScroller.contentWidth - (centerPageHost.x + centerPageHost.width))
+                        height: horizontalSafetyScroller.height
+
+                        WheelHandler {
+                            target: null
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: function(event) {
+                                win._scrollActivePageFromWheel(event);
+                            }
                         }
                     }
                 }

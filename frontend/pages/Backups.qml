@@ -8,6 +8,8 @@ import "../components"
 Item {
     id: root
 
+    property alias scrollTarget: listView
+
     Component.onCompleted: {
         EditService.loadBackups();
     }

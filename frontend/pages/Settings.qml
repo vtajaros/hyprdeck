@@ -8,6 +8,7 @@ import "../components"
 Item {
     id: root
 
+    property alias scrollTarget: mainFlick
     property var confirmingDeleteOrphan: null
 
     onVisibleChanged: {
@@ -18,6 +19,7 @@ Item {
     }
 
     Flickable {
+        id: mainFlick
         anchors.fill: parent
         contentWidth: width
         contentHeight: contentCol.implicitHeight + 48
