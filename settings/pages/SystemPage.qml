@@ -55,6 +55,7 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
+        widthProfile: "form"
 
         header: PageHeader {
             title: "System Info"

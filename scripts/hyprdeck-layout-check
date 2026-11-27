@@ -59,10 +59,8 @@ PHASE4_PENDING_PAGES = {
     "audio": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
     "bluetooth": {"stage_too_wide", "row_overstretched", "missing_width_profile"},
     "network": {"stage_too_wide", "row_overstretched", "missing_width_profile"},
-    "themes": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
     "power": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
     "apps": {"stage_too_wide", "card_too_wide", "row_overstretched", "out_of_bounds", "text_clipped", "missing_width_profile"},
-    "sysinfo": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
     "keyboard": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
     "backups": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
 }

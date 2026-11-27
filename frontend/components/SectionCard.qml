@@ -58,62 +58,72 @@ Rectangle {
                 }
                 return total;
             }
+            readonly property bool hasTitleBlock: root.title.length > 0 || root.subtitle.length > 0
             readonly property bool hasActions: actionsNaturalWidth > 0
-            readonly property bool wrapped: hasActions && ResponsiveLogic.shouldWrapHeaderActions(
+            readonly property bool wrapped: hasActions && hasTitleBlock && ResponsiveLogic.shouldWrapHeaderActions(
                 headerBox.width, titleMetrics.advanceWidth, actionsNaturalWidth, Deck.space12
             )
             readonly property real inlineActionsWidth: (!wrapped && hasActions)
                 ? Math.min(actionsNaturalWidth, headerBox.width)
                 : 0
-            readonly property real rowMaxHeight: Math.max(titleTxt.visible ? titleTxt.implicitHeight : 0, headerActionFlow.implicitHeight)
+            readonly property real rowMaxHeight: Math.max(
+                hasTitleBlock ? headerTextCol.implicitHeight : 0,
+                hasActions ? headerActionFlow.implicitHeight : 0
+            )
 
-            visible: root.title.length > 0 || hasActions
+            visible: hasTitleBlock || headerActionFlow.children.length > 0
             width: parent.width
-            implicitHeight: visible
+            implicitHeight: (hasTitleBlock || hasActions)
                 ? (wrapped
-                    ? ((titleTxt.visible ? titleTxt.implicitHeight + Deck.space8 : 0) + headerActionFlow.implicitHeight)
+                    ? (headerTextCol.implicitHeight + Deck.space8 + headerActionFlow.implicitHeight)
                     : rowMaxHeight)
                 : 0
             height: implicitHeight
 
-            Text {
-                id: titleTxt
-                visible: root.title.length > 0
+            Column {
+                id: headerTextCol
+                visible: headerBox.hasTitleBlock
                 x: 0
                 y: headerBox.wrapped ? 0 : Math.max(0, Math.round((headerBox.rowMaxHeight - height) / 2))
                 width: headerBox.wrapped
                     ? headerBox.width
                     : Math.max(0, headerBox.width - headerBox.inlineActionsWidth - (headerBox.hasActions ? Deck.space12 : 0))
-                text: root.title
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                font.weight: Font.DemiBold
-                color: Deck.fg
-                wrapMode: Text.WordWrap
+                spacing: 2
+
+                Text {
+                    id: titleTxt
+                    visible: root.title.length > 0
+                    width: parent.width
+                    text: root.title
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSize
+                    font.weight: Font.DemiBold
+                    color: Deck.fg
+                    wrapMode: Text.WordWrap
+                }
+
+                Text {
+                    visible: root.subtitle.length > 0
+                    width: parent.width
+                    text: root.subtitle
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: Deck.muted
+                    wrapMode: Text.WordWrap
+                }
             }
 
             Flow {
                 id: headerActionFlow
                 property int _rev: 0
                 onChildrenChanged: _rev++
-                visible: headerBox.hasActions
                 x: headerBox.wrapped ? 0 : Math.max(0, headerBox.width - width)
                 y: headerBox.wrapped
-                    ? (titleTxt.visible ? titleTxt.implicitHeight + Deck.space8 : 0)
+                    ? (headerBox.hasTitleBlock ? headerTextCol.implicitHeight + Deck.space8 : 0)
                     : Math.max(0, Math.round((headerBox.rowMaxHeight - height) / 2))
                 width: headerBox.wrapped ? headerBox.width : headerBox.inlineActionsWidth
                 spacing: Deck.space8
             }
-        }
-
-        Text {
-            visible: root.subtitle.length > 0
-            width: parent.width
-            text: root.subtitle
-            font.family: Deck.fontFamily
-            font.pixelSize: Deck.fontSizeSmall
-            color: Deck.muted
-            wrapMode: Text.WordWrap
         }
     }
 }

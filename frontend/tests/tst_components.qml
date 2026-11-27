@@ -425,6 +425,11 @@ Item {
             wait(10);
             var hbtn = findChild(card, "hdrBtn");
             verify(hbtn !== null);
+            hbtn.visible = false;
+            wait(10);
+            hbtn.visible = true;
+            wait(10);
+            compare(hbtn.visible, true);
             var hpt = hbtn.mapToItem(card, 0, 0);
             // Right-aligned inside 740 card with 12px padding -> 740 - 12 - 90 = 638
             verify(hpt.x >= 620);
