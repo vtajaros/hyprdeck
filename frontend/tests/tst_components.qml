@@ -62,6 +62,23 @@ Item {
         }
     }
 
+    Component {
+        id: deviceCardComp
+        DeviceCard {
+            width: 840
+            title: "YSD Speaker"
+            subtitle: "Audio"
+            actions: [
+                ActionButton {
+                    objectName: "devBtn"
+                    text: "Connect"
+                    compact: true
+                    implicitWidth: 88
+                }
+            ]
+        }
+    }
+
     TestCase {
         id: testCase
         name: "ComponentHeadlessTests"
@@ -412,6 +429,32 @@ Item {
             // Right-aligned inside 740 card with 12px padding -> 740 - 12 - 90 = 638
             verify(hpt.x >= 620);
             card.destroy();
+        }
+
+        // 9. DeviceCard grouped actions alignment and narrow wrapping
+        function test_device_card_grouped_actions() {
+            var dc = deviceCardComp.createObject(testRoot);
+            verify(dc !== null);
+            wait(10);
+            var btn = findChild(dc, "devBtn");
+            verify(btn !== null);
+            var ptShort = btn.mapToItem(dc, 0, 0);
+            // cardPadding (12) + defaultDeviceInfoColumnWidth (280) + space12 (12) = 304
+            compare(Math.round(ptShort.x), 304);
+            compare(Math.round(ptShort.y), 12);
+
+            dc.title = "Raptor Lake-P/U/H cAVS Digital Microphone Long Label";
+            wait(10);
+            var ptLong = btn.mapToItem(dc, 0, 0);
+            verify(ptLong.x > 304);
+            compare(Math.round(ptLong.y), 12);
+
+            dc.width = 300;
+            wait(10);
+            var ptNarrow = btn.mapToItem(dc, 0, 0);
+            compare(Math.round(ptNarrow.x), 12);
+            verify(ptNarrow.y > 12);
+            dc.destroy();
         }
     }
 }

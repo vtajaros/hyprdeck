@@ -73,6 +73,7 @@ Singleton {
     readonly property int twoColumnThreshold: 1200
     readonly property int twoColumnMinInnerWidth: 900
     readonly property int defaultLabelColumnWidth: 260
+    readonly property int defaultDeviceInfoColumnWidth: 280
     readonly property int minContentScrollWidth: 320
     readonly property int minWindowWidth: 360
     readonly property int minWindowHeight: 320

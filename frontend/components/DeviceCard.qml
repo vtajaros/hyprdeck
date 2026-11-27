@@ -12,8 +12,38 @@ Rectangle {
     property bool highlighted: false
     property real cardPadding: Deck.space12
     property real minInfoWidth: 210
+    property bool groupActions: true
+    property real infoColumnWidth: Deck.defaultDeviceInfoColumnWidth
     property alias actions: actionsFlow.data
     property alias extraContent: extraSlot.data
+
+    TextMetrics {
+        id: titleMetrics
+        font.family: Deck.fontFamily
+        font.pixelSize: Deck.fontSize
+        font.weight: Font.DemiBold
+        text: root.title
+    }
+
+    TextMetrics {
+        id: subtitleMetrics
+        font.family: Deck.fontFamily
+        font.pixelSize: Deck.fontSizeSmall
+        text: root.subtitle
+    }
+
+    TextMetrics {
+        id: detailMetrics
+        font.family: Deck.fontFamily
+        font.pixelSize: Deck.fontSizeSmall
+        text: root.detailText
+    }
+
+    readonly property real naturalInfoWidth: Math.max(
+        titleMetrics.advanceWidth,
+        subtitleMetrics.advanceWidth,
+        detailMetrics.advanceWidth
+    )
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: innerBox.implicitHeight + (root.cardPadding * 2)
@@ -52,6 +82,7 @@ Rectangle {
         readonly property real inlineActionsWidth: (!actionsWrapped && hasActions)
             ? Math.min(actionsNaturalWidth, innerBox.width)
             : 0
+        readonly property real maxInfoWidth: Math.max(0, innerBox.width - innerBox.inlineActionsWidth - (innerBox.hasActions ? Deck.space12 : 0))
         readonly property real headerHeight: actionsWrapped
             ? (infoCol.implicitHeight + (hasActions ? Deck.space8 + actionsFlow.implicitHeight : 0))
             : Math.max(infoCol.implicitHeight, actionsFlow.implicitHeight)
@@ -71,9 +102,11 @@ Rectangle {
             id: infoCol
             x: 0
             y: 0
-            width: innerBox.actionsWrapped
+            width: (innerBox.actionsWrapped || !innerBox.hasActions)
                 ? innerBox.width
-                : Math.max(0, innerBox.width - innerBox.inlineActionsWidth - (innerBox.hasActions ? Deck.space12 : 0))
+                : (root.groupActions
+                    ? Math.min(innerBox.maxInfoWidth, Math.max(root.infoColumnWidth, Math.ceil(root.naturalInfoWidth) + 2))
+                    : innerBox.maxInfoWidth)
             spacing: Deck.space4
 
             Text {
@@ -171,7 +204,11 @@ Rectangle {
             id: actionsFlow
             property int _rev: 0
             onChildrenChanged: _rev++
-            x: innerBox.actionsWrapped ? 0 : Math.max(0, innerBox.width - width)
+            x: innerBox.actionsWrapped
+                ? 0
+                : (root.groupActions
+                    ? (infoCol.width + Deck.space12)
+                    : Math.max(0, innerBox.width - width))
             y: innerBox.actionsWrapped ? (infoCol.implicitHeight + Deck.space8) : 0
             width: innerBox.actionsWrapped ? innerBox.width : innerBox.inlineActionsWidth
             spacing: Deck.space8

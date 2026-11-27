@@ -48,6 +48,25 @@ PAGE_EXPECTED_MAX_WIDTH = {
     "backups": 1020,
 }
 
+# Temporary Phase 4 staging allowlist. Each page entry must match the EXACT set
+# of suppressed check types still failing on that unmigrated page; shrinks per
+# Phase 4 commit and MUST be deleted before Phase 4 ends (--strict fails if present).
+PHASE4_PENDING_PAGES = {
+    "appearance": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
+    "desktop": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
+    "display": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
+    "input": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
+    "audio": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
+    "bluetooth": {"stage_too_wide", "row_overstretched", "missing_width_profile"},
+    "network": {"stage_too_wide", "row_overstretched", "missing_width_profile"},
+    "themes": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
+    "power": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
+    "apps": {"stage_too_wide", "card_too_wide", "row_overstretched", "out_of_bounds", "text_clipped", "missing_width_profile"},
+    "sysinfo": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
+    "keyboard": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
+    "backups": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
+}
+
 # (page_id, sub_tab, details_on, expand_all, label)
 SETTINGS_PROBES = (
     ("appearance", "", False, False, "appearance"),
@@ -354,7 +373,21 @@ def main() -> int:
         action="store_true",
         help="Also generate PNG screenshots + contact sheets via capture_layout_matrix.py",
     )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail if PHASE4_PENDING_PAGES still exists (final Phase 4 gate)",
+    )
     args = parser.parse_args()
+
+    strict_mode = args.strict or (os.environ.get("HYPRDECK_LAYOUT_STRICT") == "1")
+    pending_pages = globals().get("PHASE4_PENDING_PAGES")
+    if strict_mode and pending_pages is not None:
+        print("hyprdeck-layout-check: FAILED (--strict): PHASE4_PENDING_PAGES must be removed once Phase 4 is complete.")
+        return 1
+    if pending_pages is not None and len(pending_pages) == 0:
+        print("hyprdeck-layout-check: FAILED: empty PHASE4_PENDING_PAGES dict must be deleted once Phase 4 is complete.")
+        return 1
 
     repo_root = Path(__file__).resolve().parent.parent
     quick = (os.environ.get("HYPRDECK_LAYOUT_QUICK") or os.environ.get("HKS_LAYOUT_QUICK")) == "1"
@@ -381,6 +414,49 @@ def main() -> int:
         viols, n = _audit_frontend_mode(repo_root, "card", "card", CARD_MATRIX, ("all",))
         all_violations.extend(viols)
         total_checks += n
+
+    if pending_pages is not None and args.target in ("settings", "all"):
+        def _page_id_from_view(view_str: str) -> str:
+            if not view_str.startswith("settings:"):
+                return ""
+            rest = view_str[len("settings:"):]
+            return rest.split(":", 1)[0]
+
+        observed_pending: dict[str, set[str]] = {pg: set() for pg in pending_pages}
+        suppressed_counts: dict[str, int] = {}
+        kept_violations: list[tuple[str, str, str, str, str]] = []
+        for pg, sz, tp, it, dt in all_violations:
+            pid = _page_id_from_view(pg)
+            allowed = pending_pages.get(pid)
+            if allowed and tp in allowed:
+                observed_pending[pid].add(tp)
+                suppressed_counts[tp] = suppressed_counts.get(tp, 0) + 1
+            else:
+                kept_violations.append((pg, sz, tp, it, dt))
+        all_violations = kept_violations
+
+        kept_warnings: list[tuple[str, str, str]] = []
+        for pg, tp, dt in all_warnings:
+            pid = _page_id_from_view(pg)
+            allowed = pending_pages.get(pid)
+            if allowed and tp in allowed:
+                observed_pending[pid].add(tp)
+                suppressed_counts[tp] = suppressed_counts.get(tp, 0) + 1
+            else:
+                kept_warnings.append((pg, tp, dt))
+        all_warnings = kept_warnings
+
+        if not quick:
+            for pid, expected_types in sorted(pending_pages.items()):
+                missing = sorted(expected_types - observed_pending.get(pid, set()))
+                if missing:
+                    all_violations.append((
+                        f"settings:{pid}", "-", "stale_pending_entry", pid,
+                        f"PHASE4_PENDING_PAGES lists {missing} for '{pid}' but none failed",
+                    ))
+        if suppressed_counts:
+            summary = ", ".join(f"{k}={v}" for k, v in sorted(suppressed_counts.items()))
+            print(f"hyprdeck-layout-check: Phase 4 pending ({len(pending_pages)} pages): suppressed {summary}")
 
     if all_warnings:
         print(f"hyprdeck-layout-check: {len(all_warnings)} warning(s):")
