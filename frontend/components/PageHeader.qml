@@ -3,6 +3,7 @@ import "../theme"
 
 Item {
     id: root
+    objectName: "pageHeader"
 
     property string title: ""
     property string subtitle: ""

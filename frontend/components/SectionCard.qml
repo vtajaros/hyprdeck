@@ -38,6 +38,7 @@ Rectangle {
 
         Item {
             id: headerBox
+            objectName: "sectionCardHeader"
 
             readonly property real actionsNaturalWidth: {
                 var _trigger = headerActionFlow._rev;

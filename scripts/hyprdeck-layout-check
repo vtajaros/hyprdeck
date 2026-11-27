@@ -12,25 +12,41 @@ import time
 from pathlib import Path
 
 FULL_MATRIX = (
-    (1880, 1130, "full"),
-    (1240, 1130, "two-thirds"),
+    (1880, 1100, "1.0x-max"),
+    (1502, 880, "1.25x-max"),
+    (1252, 733, "1.5x-max"),
     (1030, 1130, "master-55%"),
-    (930, 1130, "half"),
+    (930, 1100, "1.0x-half"),
     (930, 560, "half-short"),
-    (610, 1130, "third"),
+    (741, 880, "1.25x-half"),
+    (617, 733, "1.5x-half"),
     (455, 1130, "quarter"),
-    (1326, 738, "laptop-full"),
-    (655, 738, "laptop-half"),
     (3400, 1380, "ultrawide"),
 )
 
 QUICK_MATRIX = (
-    (1880, 1130, "full"),
-    (1030, 1130, "master-55%"),
-    (930, 1130, "half"),
-    (610, 1130, "third"),
+    (1502, 880, "1.25x-max"),
+    (741, 880, "1.25x-half"),
+    (1252, 733, "1.5x-max"),
+    (930, 1100, "1.0x-half"),
     (455, 1130, "quarter"),
 )
+
+PAGE_EXPECTED_MAX_WIDTH = {
+    "appearance": 740,
+    "desktop": 740,
+    "display": 740,
+    "input": 740,
+    "audio": 740,
+    "themes": 740,
+    "power": 740,
+    "sysinfo": 740,
+    "bluetooth": 840,
+    "network": 840,
+    "keyboard": 800,
+    "apps": 1020,
+    "backups": 1020,
+}
 
 # (page_id, sub_tab, details_on, expand_all, label)
 SETTINGS_PROBES = (
@@ -50,6 +66,7 @@ SETTINGS_PROBES = (
     ("themes", "", False, False, "themes"),
     ("themes", "", True, True, "themes:all+hints"),
     ("power", "", False, False, "power"),
+    ("apps", "", False, False, "apps"),
     ("sysinfo", "", False, False, "sysinfo"),
     ("keyboard", "", False, False, "keyboard"),
     ("backups", "", False, False, "backups"),
@@ -108,19 +125,72 @@ def _wait_ipc(pid: int, target: str) -> bool:
     return False
 
 
-def _audit_settings(repo_root: Path, matrix: tuple[tuple[int, int, str], ...]) -> tuple[list[tuple[str, str, str, str, str]], int]:
+def _probe_meta(pid: int, w: int, h: int = 880) -> tuple[str, str]:
+    subprocess.run(
+        [
+            "quickshell", "ipc", "--pid", str(pid), "call", "settings",
+            "debugConfigureLayoutProbe", str(w), str(h), "appearance", "", "false", "false",
+        ],
+        check=True, capture_output=True, text=True, timeout=5,
+    )
+    time.sleep(0.05)
+    aud = subprocess.run(
+        ["quickshell", "ipc", "--pid", str(pid), "call", "settings", "debugAuditCurrentLayoutWithMax", "740"],
+        check=True, capture_output=True, text=True, timeout=5,
+    )
+    data = json.loads(aud.stdout.strip())
+    return str(data.get("sidebarMode", "")), str(data.get("layoutClass", ""))
+
+
+def _audit_hysteresis_sweeps(pid: int) -> tuple[list[tuple[str, str, str, str, str]], int]:
+    violations: list[tuple[str, str, str, str, str]] = []
+    checks = 0
+
+    def check_sweep(tag: str, init_w: int, widths: tuple[int, ...], field: str, expected: str) -> None:
+        nonlocal checks
+        sb, lc = _probe_meta(pid, init_w)
+        got = sb if field == "sidebarMode" else lc
+        checks += 1
+        if got != expected:
+            violations.append(("sweep:" + tag, f"{init_w}x880", "hysteresis_flap", field, f"init got={got} expected={expected}"))
+            return
+        for w in widths:
+            sb, lc = _probe_meta(pid, w)
+            got = sb if field == "sidebarMode" else lc
+            checks += 1
+            if got != expected:
+                violations.append(("sweep:" + tag, f"{w}x880", "hysteresis_flap", field, f"flapped to {got} (expected {expected})"))
+
+    # Sidebar 760 +/- 24px hysteresis (736..784)
+    check_sweep("sidebar-760-rail", 700, (741, 755, 765, 775, 760, 745, 741), "sidebarMode", "rail")
+    check_sweep("sidebar-760-narrow", 800, (790, 765, 750, 741, 760, 780), "sidebarMode", "narrow")
+    # Sidebar 1100 +/- 24px hysteresis (1076..1124)
+    check_sweep("sidebar-1100-narrow", 1050, (1050, 1090, 1110, 1120, 1100, 1085), "sidebarMode", "narrow")
+    check_sweep("sidebar-1100-full", 1150, (1130, 1105, 1090, 1080, 1100, 1120), "sidebarMode", "full")
+    # layoutClass 940 xl +/- 24px hysteresis (with full sidebar 230 + 48 outer = 278px -> winW 1194..1242)
+    check_sweep("xl-940-stay-xl", 1502, (1238, 1218, 1200, 1198, 1215, 1235), "layoutClass", "xl")
+    check_sweep("xl-940-stay-exp", 1170, (1170, 1205, 1225, 1235, 1215, 1190), "layoutClass", "expanded")
+    return violations, checks
+
+
+def _audit_settings(repo_root: Path, matrix: tuple[tuple[int, int, str], ...]) -> tuple[list[tuple[str, str, str, str, str]], list[tuple[str, str, str]], int]:
+    import tempfile
     shell_qml = repo_root / "settings" / "shell.qml"
+    log_file = tempfile.TemporaryFile("w+")
     proc = subprocess.Popen(
         ["quickshell", "-p", str(shell_qml)],
         env=_base_env(repo_root),
-        stdout=subprocess.PIPE,
+        stdout=log_file,
         stderr=subprocess.STDOUT,
         text=True,
     )
     violations: list[tuple[str, str, str, str, str]] = []
+    warnings: list[tuple[str, str, str]] = []
+    seen_warnings: set[tuple[str, str]] = set()
+    sweep_checks = 0
     try:
         if not _wait_ipc(proc.pid, "settings"):
-            return ([("settings", "-", "startup", "quickshell", "IPC did not become ready")], 0)
+            return ([("settings", "-", "startup", "quickshell", "IPC did not become ready")], [], 0)
         for _ in range(40):
             res = subprocess.run(
                 ["quickshell", "ipc", "--pid", str(proc.pid), "call", "settings", "debugState"],
@@ -142,6 +212,7 @@ def _audit_settings(repo_root: Path, matrix: tuple[tuple[int, int, str], ...]) -
                     or st["system"]["loading"]
                     or st["keyboard"]["loading"]
                     or st.get("backups", {}).get("loading", False)
+                    or st.get("defaultApps", {}).get("loading", False)
                 ):
                     break
             time.sleep(0.15)
@@ -150,6 +221,7 @@ def _audit_settings(repo_root: Path, matrix: tuple[tuple[int, int, str], ...]) -
             size_label = f"{w}x{h} ({tag})"
             first = True
             for page_id, sub_tab, details_on, expand_all, label in SETTINGS_PROBES:
+                expected_max = PAGE_EXPECTED_MAX_WIDTH.get(page_id, 0)
                 subprocess.run(
                     [
                         "quickshell", "ipc", "--pid", str(proc.pid), "call", "settings",
@@ -161,7 +233,7 @@ def _audit_settings(repo_root: Path, matrix: tuple[tuple[int, int, str], ...]) -
                 time.sleep(0.10 if first else 0.06)
                 first = False
                 aud = subprocess.run(
-                    ["quickshell", "ipc", "--pid", str(proc.pid), "call", "settings", "debugAuditCurrentLayout"],
+                    ["quickshell", "ipc", "--pid", str(proc.pid), "call", "settings", "debugAuditCurrentLayoutWithMax", str(expected_max)],
                     check=True, capture_output=True, text=True, timeout=5,
                 )
                 data = json.loads(aud.stdout.strip())
@@ -170,18 +242,29 @@ def _audit_settings(repo_root: Path, matrix: tuple[tuple[int, int, str], ...]) -
                         f"settings:{label}", size_label, v.get("type", ""), v.get("item", ""),
                         f"{v.get('detail', '')} [{v.get('path', '')}]",
                     ))
+                for wn in data.get("warnings", []):
+                    key = (page_id, wn.get("type", ""))
+                    if key not in seen_warnings:
+                        seen_warnings.add(key)
+                        warnings.append((f"settings:{page_id}", wn.get("type", ""), wn.get("detail", "")))
+
+        sweep_viols, sweep_checks = _audit_hysteresis_sweeps(proc.pid)
+        violations.extend(sweep_viols)
     finally:
         proc.terminate()
         try:
-            logs, _ = proc.communicate(timeout=5)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
-            logs, _ = proc.communicate(timeout=5)
+            proc.wait(timeout=5)
+        log_file.seek(0)
+        logs = log_file.read()
+        log_file.close()
 
     for ln in logs.splitlines():
         if "Binding loop" in ln:
             violations.append(("settings:runtime", "-", "binding_loop", "QML", ln.strip()))
-    return violations, len(matrix) * len(SETTINGS_PROBES)
+    return violations, warnings, len(matrix) * len(SETTINGS_PROBES) + sweep_checks
 
 
 def _audit_frontend_mode(
@@ -191,14 +274,16 @@ def _audit_frontend_mode(
     matrix: tuple[tuple[int, int, str], ...],
     views: tuple[str, ...],
 ) -> tuple[list[tuple[str, str, str, str, str]], int]:
+    import tempfile
     shell_qml = repo_root / "frontend" / "shell.qml"
     env = _base_env(repo_root)
     env["HYPRDECK_MODE"] = mode
     env["HKS_MODE"] = mode
+    log_file = tempfile.TemporaryFile("w+")
     proc = subprocess.Popen(
         ["quickshell", "-p", str(shell_qml)],
         env=env,
-        stdout=subprocess.PIPE,
+        stdout=log_file,
         stderr=subprocess.STDOUT,
         text=True,
     )
@@ -242,10 +327,13 @@ def _audit_frontend_mode(
     finally:
         proc.terminate()
         try:
-            logs, _ = proc.communicate(timeout=5)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
-            logs, _ = proc.communicate(timeout=5)
+            proc.wait(timeout=5)
+        log_file.seek(0)
+        logs = log_file.read()
+        log_file.close()
 
     for ln in logs.splitlines():
         if "Binding loop" in ln:
@@ -273,11 +361,13 @@ def main() -> int:
     matrix = QUICK_MATRIX if quick else FULL_MATRIX
 
     all_violations: list[tuple[str, str, str, str, str]] = []
+    all_warnings: list[tuple[str, str, str]] = []
     total_checks = 0
 
     if args.target in ("settings", "all"):
-        viols, n = _audit_settings(repo_root, matrix)
+        viols, warns, n = _audit_settings(repo_root, matrix)
         all_violations.extend(viols)
+        all_warnings.extend(warns)
         total_checks += n
     if args.target in ("keybind-studio", "all"):
         viols, n = _audit_frontend_mode(repo_root, "window", "keybind-studio", matrix, KEYBIND_VIEWS)
@@ -292,11 +382,16 @@ def main() -> int:
         all_violations.extend(viols)
         total_checks += n
 
+    if all_warnings:
+        print(f"hyprdeck-layout-check: {len(all_warnings)} warning(s):")
+        for pg, tp, dt in all_warnings:
+            print(f"  {pg:<22} {tp:<24} {dt}")
+
     if all_violations:
-        print(f"hyprdeck-layout-check: {len(all_violations)} violation(s) across {total_checks} target-size-view check(s):")
-        print(f"{'VIEW':<28} {'SIZE':<22} {'TYPE':<16} {'ITEM':<32} DETAIL")
+        print(f"hyprdeck-layout-check: {len(all_violations)} violation(s) across {total_checks} check(s):")
+        print(f"{'VIEW':<28} {'SIZE':<22} {'TYPE':<18} {'ITEM':<32} DETAIL")
         for pg, sz, tp, it, dt in all_violations[:120]:
-            print(f"{pg:<28} {sz:<22} {tp:<16} {it[:30]:<32} {dt}")
+            print(f"{pg:<28} {sz:<22} {tp:<18} {it[:30]:<32} {dt}")
         if len(all_violations) > 120:
             print(f"... and {len(all_violations) - 120} more")
         return 1

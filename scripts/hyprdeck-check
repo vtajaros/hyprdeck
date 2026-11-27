@@ -40,13 +40,21 @@ echo
 
 # 3. Frontend & Settings QML Lint
 echo "[3/7] Running qmllint on frontend and settings files..."
-if command -v qmllint >/dev/null 2>&1; then
+if [ -x /usr/lib/qt6/bin/qmllint ]; then
+    QMLLINT="/usr/lib/qt6/bin/qmllint"
+elif command -v qmllint >/dev/null 2>&1; then
+    QMLLINT="qmllint"
+else
+    QMLLINT=""
+fi
+
+if [ -n "$QMLLINT" ]; then
     QML_FILES=($(find frontend settings -name "*.qml" | sort))
     echo "Found ${#QML_FILES[@]} QML files."
-    qmllint "${QML_FILES[@]}"
+    "$QMLLINT" "${QML_FILES[@]}"
     echo "qmllint passed with 0 errors/warnings."
 else
-    echo "qmllint not found; skipping QML static analysis."
+    echo "WARNING: qmllint not found at /usr/lib/qt6/bin/qmllint or in PATH; QML static analysis SKIPPED!" >&2
 fi
 echo
 

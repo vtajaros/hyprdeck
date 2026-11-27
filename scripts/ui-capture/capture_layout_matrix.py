@@ -16,10 +16,10 @@ import time
 from pathlib import Path
 
 CAPTURE_SIZES = (
-    (1880, 1130),
-    (1030, 1130),
-    (930, 1130),
-    (610, 1130),
+    (1880, 1100),
+    (1502, 880),
+    (1252, 733),
+    (741, 880),
     (455, 1130),
 )
 
@@ -33,6 +33,7 @@ CAPTURE_PAGES = (
     ("network", ""),
     ("themes", ""),
     ("power", ""),
+    ("apps", ""),
     ("sysinfo", ""),
     ("keyboard", ""),
     ("backups", ""),
@@ -86,6 +87,7 @@ def _wait_services(pid: int) -> None:
                 or st["system"]["loading"]
                 or st["keyboard"]["loading"]
                 or st.get("backups", {}).get("loading", False)
+                or st.get("defaultApps", {}).get("loading", False)
             ):
                 return
         time.sleep(0.15)

@@ -451,15 +451,38 @@ ShellRoot {
             return JSON.stringify({ ok: true, seq: winItem.lastGrabSeq, status: winItem.lastGrabStatus });
         }
 
+        function _findViewportMeta(node) {
+            if (!node || !node.visible) return null;
+            if (node.widthProfile !== undefined && node.maxContentWidth !== undefined && node.innerWidth !== undefined) {
+                return { widthProfile: String(node.widthProfile || ""), layoutClass: String(node.layoutClass || "") };
+            }
+            var kids = node.children || [];
+            for (var i = 0; i < kids.length; i++) {
+                var hit = _findViewportMeta(kids[i]);
+                if (hit) return hit;
+            }
+            return null;
+        }
+
         function debugAuditCurrentLayout(): string {
+            return debugAuditCurrentLayoutWithMax(0);
+        }
+
+        function debugAuditCurrentLayoutWithMax(expectedMaxWidth: int): string {
             if (!root.debugEnabled) return root._debugDisabledJson();
             var winItem = winLoader.item;
             if (!winItem) return JSON.stringify({ ok: false, error: "window not loaded" });
             var pageRoot = winItem.activePageItem();
             if (!pageRoot) return JSON.stringify({ ok: false, error: "no active page" });
 
-            var res = LayoutAudit.auditItem(pageRoot, { noWrap: Text.NoWrap, elideNone: Text.ElideNone });
+            var res = LayoutAudit.auditItem(
+                pageRoot,
+                { noWrap: Text.NoWrap, elideNone: Text.ElideNone },
+                { expectedMaxWidth: expectedMaxWidth, checkProfile: true, stretchThreshold: 300 }
+            );
+            var vpMeta = _findViewportMeta(pageRoot);
             var violations = res.violations || [];
+            var warnings = res.warnings || [];
             return JSON.stringify({
                 ok: true,
                 page: winItem.currentPage,
@@ -467,8 +490,13 @@ ShellRoot {
                 winHeight: winItem.effectiveWinHeight,
                 viewportWidth: pageRoot.width,
                 viewportHeight: pageRoot.height,
+                sidebarMode: winItem.sidebarMode,
+                layoutClass: vpMeta ? vpMeta.layoutClass : (pageRoot.layoutClass !== undefined ? String(pageRoot.layoutClass) : ""),
+                widthProfile: vpMeta ? vpMeta.widthProfile : "",
                 violationCount: violations.length,
-                violations: violations.slice(0, 50)
+                violations: violations.slice(0, 50),
+                warningCount: warnings.length,
+                warnings: warnings.slice(0, 50)
             });
         }
 
@@ -666,6 +694,9 @@ ShellRoot {
                     count: BackupsService.backups.length,
                     loading: BackupsService.loading,
                     error: BackupsService.error
+                },
+                defaultApps: {
+                    loading: DefaultAppsService.loading
                 }
             });
         }
