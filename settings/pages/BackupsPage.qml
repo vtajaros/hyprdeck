@@ -86,6 +86,8 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
+        widthProfile: "grid"
+        allowTwoColumns: true
 
         header: PageHeader {
             title: "Backups"
@@ -244,7 +246,7 @@ Item {
             }
         }
 
-        // Main responsive container (split >= 1200, stacked 700..1199, compact < 700)
+        // Main responsive container (split >= 900, stacked 600..899, compact < 600)
         GridLayout {
             visible: root.filteredBackups.length > 0
             width: viewport.innerWidth
@@ -255,7 +257,7 @@ Item {
             // Snapshots list card
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredWidth: root.mode === "split" ? Math.round(viewport.innerWidth * 0.44) : viewport.innerWidth
+                Layout.preferredWidth: root.mode === "split" ? Math.round((viewport.innerWidth - Deck.space12) * 0.42) : viewport.innerWidth
                 Layout.preferredHeight: root.mode === "split" ? 480 : (root.mode === "stacked" ? 260 : 380)
                 radius: Deck.radius
                 color: Deck.surface
@@ -301,6 +303,7 @@ Item {
                                 spacing: Deck.space8
 
                                 Text {
+                                    objectName: "elideOk"
                                     Layout.fillWidth: true
                                     text: rowItem.modelData.file_name || rowItem.modelData.id
                                     color: Deck.fg
@@ -349,6 +352,7 @@ Item {
                                 spacing: Deck.space8
 
                                 Text {
+                                    objectName: "elideOk"
                                     Layout.fillWidth: true
                                     text: rowItem.modelData.created_at + " · " + logic.formatBytes(rowItem.modelData.size)
                                     color: Deck.muted
@@ -374,7 +378,7 @@ Item {
             Rectangle {
                 visible: root.mode !== "compact"
                 Layout.fillWidth: true
-                Layout.preferredWidth: root.mode === "split" ? Math.round(viewport.innerWidth * 0.54) : viewport.innerWidth
+                Layout.preferredWidth: root.mode === "split" ? Math.round((viewport.innerWidth - Deck.space12) * 0.58) : viewport.innerWidth
                 Layout.preferredHeight: 480
                 radius: Deck.radius
                 color: Deck.surface
@@ -388,6 +392,7 @@ Item {
                     spacing: Deck.space8
 
                     RowLayout {
+                        objectName: "sectionCardHeader"
                         Layout.fillWidth: true
                         spacing: Deck.space8
 
@@ -396,6 +401,7 @@ Item {
                             spacing: 2
 
                             Text {
+                                objectName: "elideOk"
                                 width: parent.width
                                 text: root.selectedRecord ? root.selectedRecord.file_name : "Select a snapshot"
                                 color: Deck.fg
@@ -406,6 +412,7 @@ Item {
                             }
 
                             Text {
+                                objectName: "elideOk"
                                 width: parent.width
                                 text: root.selectedRecord ? root.selectedRecord.original_path : ""
                                 color: Deck.muted
@@ -530,10 +537,12 @@ Item {
                 spacing: Deck.space8
 
                 RowLayout {
+                    objectName: "sectionCardHeader"
                     Layout.fillWidth: true
                     spacing: Deck.space8
 
                     Text {
+                        objectName: "elideOk"
                         Layout.fillWidth: true
                         text: root.selectedRecord ? root.selectedRecord.file_name : ""
                         color: Deck.fg

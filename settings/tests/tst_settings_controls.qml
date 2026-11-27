@@ -580,8 +580,10 @@ TestCase {
         compare(backupsLogic.canRestore(sorted[1], true), false); // busy
         compare(backupsLogic.canRestore({ available: false, is_current: false }, false), false);
 
-        compare(backupsLogic.layoutMode(1250), "split");
-        compare(backupsLogic.layoutMode(900), "stacked");
+        compare(backupsLogic.layoutMode(1020), "split");
+        compare(backupsLogic.layoutMode(900), "split");
+        compare(backupsLogic.layoutMode(700), "stacked");
+        compare(backupsLogic.layoutMode(637), "stacked");
         compare(backupsLogic.layoutMode(500), "compact");
 
         compare(backupsLogic.classifyDiffLine("+added"), "add");

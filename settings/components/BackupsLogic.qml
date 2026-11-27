@@ -96,8 +96,8 @@ QtObject {
 
     function layoutMode(viewportWidth) {
         var w = Number(viewportWidth || 0);
-        if (w >= 1200) return "split";
-        if (w >= 700) return "stacked";
+        if (w >= 900) return "split";
+        if (w >= 600) return "stacked";
         return "compact";
     }
 

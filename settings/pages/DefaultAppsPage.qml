@@ -193,6 +193,7 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
+        widthProfile: "grid"
         allowTwoColumns: true
 
         header: PageHeader {
@@ -257,13 +258,17 @@ Item {
             cardPadding: Deck.space16
             spacing: Deck.space12
 
-            Row {
+            Flow {
+                id: searchBarFlow
                 width: parent.width
                 spacing: Deck.space12
+                readonly property bool stacked: width < (180 + summaryTxt.implicitWidth + Deck.space12)
 
                 SearchField {
                     id: appSearch
-                    width: Math.max(180, parent.width - summaryTxt.implicitWidth - Deck.space12)
+                    width: searchBarFlow.stacked
+                        ? searchBarFlow.width
+                        : Math.max(180, searchBarFlow.width - summaryTxt.implicitWidth - Deck.space12)
                     height: 34
                     placeholder: "Search file extension (.pdf, .mp4), MIME type, or app..."
                     onTextChanged: root.searchQuery = text
@@ -271,13 +276,16 @@ Item {
 
                 Text {
                     id: summaryTxt
-                    anchors.verticalCenter: parent.verticalCenter
+                    width: searchBarFlow.stacked ? searchBarFlow.width : implicitWidth
+                    height: searchBarFlow.stacked ? implicitHeight : 34
+                    verticalAlignment: Text.AlignVCenter
                     text: DefaultAppsService.loading
                         ? "Loading..."
                         : (root.essentialAssociations.length + " common  •  " + root.advancedAssociations.length + " advanced")
                     font.family: Deck.fontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     color: Deck.muted
+                    wrapMode: Text.WordWrap
                 }
             }
 
@@ -291,7 +299,7 @@ Item {
                         required property string modelData
                         text: modelData
                         compact: true
-                        variant: root.selectedCategory === modelData ? "primary" : "default"
+                        variant: root.selectedCategory === modelData ? "accent" : "neutral"
                         onClicked: root.selectedCategory = modelData
                     }
                 }
@@ -333,6 +341,8 @@ Item {
                         id: essRow
                         width: parent.width
                         readonly property bool narrow: width < 360
+                        readonly property real maxLeftW: Math.max(0, width - essPickerBtn.width - Deck.space12)
+                        readonly property bool groupInline: !narrow && !viewport.twoColumns
                         implicitHeight: narrow
                             ? (essLeft.implicitHeight + Deck.space8 + essPickerBtn.height)
                             : Math.max(essLeft.implicitHeight, essPickerBtn.height)
@@ -341,10 +351,10 @@ Item {
                         Row {
                             id: essLeft
                             x: 0
-                            y: 0
+                            y: essRow.narrow ? 0 : Math.max(0, Math.round((essRow.height - height) / 2))
                             width: essRow.narrow
                                 ? essRow.width
-                                : Math.max(0, essRow.width - essPickerBtn.width - Deck.space12)
+                                : (essRow.groupInline ? Math.min(essRow.maxLeftW, 340) : essRow.maxLeftW)
                             spacing: Deck.space12
 
                             Rectangle {
@@ -371,6 +381,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    objectName: "elideOk"
                                     width: parent.width
                                     text: essCard.modelData.label || essCard.modelData.mime_type
                                     font.family: Deck.fontFamily
@@ -381,6 +392,7 @@ Item {
                                 }
 
                                 Text {
+                                    objectName: "elideOk"
                                     width: parent.width
                                     text: essCard.modelData.mime_type
                                         + (essCard.extList.length > 0 ? ("  •  " + essCard.extList.join(" ")) : "")
@@ -394,10 +406,14 @@ Item {
 
                         ActionButton {
                             id: essPickerBtn
-                            x: essRow.narrow ? 0 : Math.max(0, essRow.width - width)
-                            y: essRow.narrow ? (essLeft.implicitHeight + Deck.space8) : 0
+                            x: essRow.narrow
+                                ? 0
+                                : (essRow.groupInline ? (essLeft.width + Deck.space12) : Math.max(0, essRow.width - width))
+                            y: essRow.narrow
+                                ? (essLeft.implicitHeight + Deck.space8)
+                                : Math.max(0, Math.round((essRow.height - height) / 2))
                             compact: true
-                            variant: essCard.hasDefault ? "primary" : "default"
+                            variant: essCard.hasDefault ? "neutral" : "accent"
                             enabled: !DefaultAppsService.busy
                             text: (essCard.hasDefault
                                 ? (root.appIcon(essCard.modelData.default_desktop_id, essCard.modelData.default_app_name, essCard.modelData.category)
@@ -416,48 +432,13 @@ Item {
             width: viewport.innerWidth
             cardPadding: Deck.space12
             spacing: Deck.space8
+            title: "Advanced File Associations (" + root.advancedAssociations.length + ")"
+            subtitle: "Additional MIME types and system file associations."
 
-            Item {
-                width: parent.width
-                implicitHeight: Math.max(advHdrCol.implicitHeight, advToggleBtn.height)
-                height: implicitHeight
-
-                Column {
-                    id: advHdrCol
-                    anchors.left: parent.left
-                    anchors.right: advToggleBtn.left
-                    anchors.rightMargin: Deck.space12
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-
-                    Text {
-                        width: parent.width
-                        text: "Advanced File Associations (" + root.advancedAssociations.length + ")"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSize
-                        font.weight: Font.DemiBold
-                        color: Deck.fg
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        width: parent.width
-                        text: "Additional MIME types and system file associations."
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: Deck.muted
-                        elide: Text.ElideRight
-                    }
-                }
-
-                ActionButton {
-                    id: advToggleBtn
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    compact: true
-                    text: root.advancedExpanded ? "Hide Advanced" : "Show Advanced"
-                    onClicked: root.showAdvanced = !root.showAdvanced
-                }
+            headerAction: ActionButton {
+                compact: true
+                text: root.advancedExpanded ? "Hide Advanced" : "Show Advanced"
+                onClicked: root.showAdvanced = !root.showAdvanced
             }
         }
 
@@ -483,6 +464,8 @@ Item {
                         id: advRow
                         width: parent.width
                         readonly property bool narrow: width < 360
+                        readonly property real maxLeftW: Math.max(0, width - advPickerBtn.width - Deck.space12)
+                        readonly property bool groupInline: !narrow && !viewport.twoColumns
                         implicitHeight: narrow
                             ? (advLeft.implicitHeight + Deck.space8 + advPickerBtn.height)
                             : Math.max(advLeft.implicitHeight, advPickerBtn.height)
@@ -491,10 +474,10 @@ Item {
                         Row {
                             id: advLeft
                             x: 0
-                            y: 0
+                            y: advRow.narrow ? 0 : Math.max(0, Math.round((advRow.height - height) / 2))
                             width: advRow.narrow
                                 ? advRow.width
-                                : Math.max(0, advRow.width - advPickerBtn.width - Deck.space12)
+                                : (advRow.groupInline ? Math.min(advRow.maxLeftW, 340) : advRow.maxLeftW)
                             spacing: Deck.space12
 
                             Rectangle {
@@ -521,6 +504,7 @@ Item {
                                 spacing: 2
 
                                 Text {
+                                    objectName: "elideOk"
                                     width: parent.width
                                     text: advCard.modelData.label || advCard.modelData.mime_type
                                     font.family: Deck.fontFamily
@@ -531,6 +515,7 @@ Item {
                                 }
 
                                 Text {
+                                    objectName: "elideOk"
                                     width: parent.width
                                     text: advCard.modelData.mime_type
                                         + (advCard.extList.length > 0 ? ("  •  " + advCard.extList.join(" ")) : "")
@@ -545,10 +530,14 @@ Item {
 
                         ActionButton {
                             id: advPickerBtn
-                            x: advRow.narrow ? 0 : Math.max(0, advRow.width - width)
-                            y: advRow.narrow ? (advLeft.implicitHeight + Deck.space8) : 0
+                            x: advRow.narrow
+                                ? 0
+                                : (advRow.groupInline ? (advLeft.width + Deck.space12) : Math.max(0, advRow.width - width))
+                            y: advRow.narrow
+                                ? (advLeft.implicitHeight + Deck.space8)
+                                : Math.max(0, Math.round((advRow.height - height) / 2))
                             compact: true
-                            variant: advCard.hasDefault ? "primary" : "default"
+                            variant: advCard.hasDefault ? "neutral" : "accent"
                             enabled: !DefaultAppsService.busy
                             text: (advCard.hasDefault
                                 ? (root.appIcon(advCard.modelData.default_desktop_id, advCard.modelData.default_app_name, advCard.modelData.category)

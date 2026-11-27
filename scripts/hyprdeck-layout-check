@@ -48,14 +48,6 @@ PAGE_EXPECTED_MAX_WIDTH = {
     "backups": 1020,
 }
 
-# Temporary Phase 4 staging allowlist. Each page entry must match the EXACT set
-# of suppressed check types still failing on that unmigrated page; shrinks per
-# Phase 4 commit and MUST be deleted before Phase 4 ends (--strict fails if present).
-PHASE4_PENDING_PAGES = {
-    "apps": {"stage_too_wide", "card_too_wide", "row_overstretched", "out_of_bounds", "text_clipped", "missing_width_profile"},
-    "backups": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
-}
-
 # (page_id, sub_tab, details_on, expand_all, label)
 SETTINGS_PROBES = (
     ("appearance", "", False, False, "appearance"),
