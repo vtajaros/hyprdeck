@@ -52,8 +52,6 @@ PAGE_EXPECTED_MAX_WIDTH = {
 # of suppressed check types still failing on that unmigrated page; shrinks per
 # Phase 4 commit and MUST be deleted before Phase 4 ends (--strict fails if present).
 PHASE4_PENDING_PAGES = {
-    "appearance": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
-    "desktop": {"stage_too_wide", "card_too_wide", "missing_width_profile"},
     "display": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
     "input": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},
     "audio": {"stage_too_wide", "card_too_wide", "row_overstretched", "missing_width_profile"},

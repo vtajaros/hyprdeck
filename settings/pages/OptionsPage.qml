@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import "../theme"
 import "../shared_components"
 import "../components"
@@ -32,7 +31,7 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
-        allowTwoColumns: true
+        widthProfile: "form"
 
         header: PageHeader {
             title: root.searchQuery.trim().length > 0
@@ -107,21 +106,16 @@ Item {
             message: "Try a different search query."
         }
 
-        // Two columns at >= 1200px viewport width; single column below (equal row heights via GridLayout)
-        GridLayout {
+        Column {
             visible: root.filteredOptions.length > 0
             width: viewport.innerWidth
-            columns: viewport.twoColumns ? 2 : 1
-            columnSpacing: viewport.columnSpacing
-            rowSpacing: viewport.columnSpacing
+            spacing: viewport.sectionSpacing
 
             Repeater {
                 model: root.filteredOptions
                 delegate: SettingRow {
                     required property var modelData
-                    Layout.preferredWidth: viewport.twoColumnCardWidth
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    width: parent.width
                     option: modelData
                     currentValue: SettingsService.effectiveValue(modelData)
                     modified: SettingsService.isOptionModified(modelData)
