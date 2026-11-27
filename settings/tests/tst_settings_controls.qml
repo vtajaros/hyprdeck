@@ -423,10 +423,13 @@ TestCase {
         compare(ResponsiveLogic.computeLayoutClass(440, ""), "medium");
         compare(ResponsiveLogic.computeLayoutClass(679, ""), "medium");
         compare(ResponsiveLogic.computeLayoutClass(680, ""), "wide");
-        compare(ResponsiveLogic.computeLayoutClass(999, ""), "wide");
-        compare(ResponsiveLogic.computeLayoutClass(1000, ""), "expanded");
+        compare(ResponsiveLogic.computeLayoutClass(819, ""), "wide");
+        compare(ResponsiveLogic.computeLayoutClass(820, ""), "expanded");
+        compare(ResponsiveLogic.computeLayoutClass(939, ""), "expanded");
+        compare(ResponsiveLogic.computeLayoutClass(940, ""), "xl");
+        compare(ResponsiveLogic.computeLayoutClass(1224, ""), "xl");
 
-        // +/- 24px hysteresis around 440, 680, 1000
+        // +/- 24px hysteresis around 440, 680, 820, 940
         compare(ResponsiveLogic.computeLayoutClass(455, "compact"), "compact");
         compare(ResponsiveLogic.computeLayoutClass(464, "compact"), "medium");
         compare(ResponsiveLogic.computeLayoutClass(425, "medium"), "medium");
@@ -437,20 +440,63 @@ TestCase {
         compare(ResponsiveLogic.computeLayoutClass(660, "wide"), "wide");
         compare(ResponsiveLogic.computeLayoutClass(655, "wide"), "medium");
 
-        compare(ResponsiveLogic.computeLayoutClass(1015, "wide"), "wide");
-        compare(ResponsiveLogic.computeLayoutClass(1024, "wide"), "expanded");
-        compare(ResponsiveLogic.computeLayoutClass(980, "expanded"), "expanded");
-        compare(ResponsiveLogic.computeLayoutClass(975, "expanded"), "wide");
+        compare(ResponsiveLogic.computeLayoutClass(835, "wide"), "wide");
+        compare(ResponsiveLogic.computeLayoutClass(844, "wide"), "expanded");
+        compare(ResponsiveLogic.computeLayoutClass(800, "expanded"), "expanded");
+        compare(ResponsiveLogic.computeLayoutClass(795, "expanded"), "wide");
+
+        compare(ResponsiveLogic.computeLayoutClass(955, "expanded"), "expanded");
+        compare(ResponsiveLogic.computeLayoutClass(964, "expanded"), "xl");
+        compare(ResponsiveLogic.computeLayoutClass(920, "xl"), "xl");
+        compare(ResponsiveLogic.computeLayoutClass(915, "xl"), "expanded");
+
+        // Sweep oscillation around 940: once xl, oscillating 920..960 never flaps
+        var cls = ResponsiveLogic.computeLayoutClass(1224, "");
+        compare(cls, "xl");
+        var sweep = [960, 935, 920, 945, 918, 955];
+        for (var i = 0; i < sweep.length; i++) {
+            cls = ResponsiveLogic.computeLayoutClass(sweep[i], cls);
+            compare(cls, "xl");
+        }
     }
 
     function test_responsive_sidebar_modes_and_short_viewport() {
         compare(ResponsiveLogic.sidebarModeForWindowWidth(1880), "full");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(1502), "full");
         compare(ResponsiveLogic.sidebarModeForWindowWidth(1100), "full");
         compare(ResponsiveLogic.sidebarModeForWindowWidth(1099), "narrow");
         compare(ResponsiveLogic.sidebarModeForWindowWidth(930), "narrow");
         compare(ResponsiveLogic.sidebarModeForWindowWidth(760), "narrow");
         compare(ResponsiveLogic.sidebarModeForWindowWidth(759), "rail");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(741), "rail");
         compare(ResponsiveLogic.sidebarModeForWindowWidth(455), "rail");
+
+        // +/- 24px hysteresis around 760 and 1100
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(775, "rail"), "rail");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(784, "rail"), "narrow");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(741, "narrow"), "narrow");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(735, "narrow"), "rail");
+
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(1115, "narrow"), "narrow");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(1124, "narrow"), "full");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(1080, "full"), "full");
+        compare(ResponsiveLogic.sidebarModeForWindowWidth(1075, "full"), "narrow");
+
+        // Half-tile oscillation around 741..775 stays "rail" with zero flapping
+        var mode = ResponsiveLogic.sidebarModeForWindowWidth(741, "");
+        compare(mode, "rail");
+        var halfSweep = [741, 755, 765, 775, 760, 745];
+        for (var j = 0; j < halfSweep.length; j++) {
+            mode = ResponsiveLogic.sidebarModeForWindowWidth(halfSweep[j], mode);
+            compare(mode, "rail");
+        }
+
+        compare(ResponsiveLogic.maxWidthForProfile("form"), 740);
+        compare(ResponsiveLogic.maxWidthForProfile("list"), 840);
+        compare(ResponsiveLogic.maxWidthForProfile("dense"), 800);
+        compare(ResponsiveLogic.maxWidthForProfile("grid"), 1020);
+        compare(ResponsiveLogic.maxWidthForProfile(""), 1100);
+        compare(ResponsiveLogic.maxWidthForProfile("unknown"), 1100);
 
         compare(ResponsiveLogic.sidebarWidthForMode("full"), 230);
         compare(ResponsiveLogic.sidebarWidthForMode("narrow"), 196);
@@ -483,11 +529,13 @@ TestCase {
         compare(ResponsiveLogic.keybindRowModeForClass("cozy"), "two-line");
         compare(ResponsiveLogic.keybindRowModeForClass("wide"), "columns");
         compare(ResponsiveLogic.keybindRowModeForClass("expanded"), "columns");
+        compare(ResponsiveLogic.keybindRowModeForClass("xl"), "columns");
 
         compare(ResponsiveLogic.keybindActionsCollapsed("compact"), true);
         compare(ResponsiveLogic.keybindActionsCollapsed("medium"), true);
         compare(ResponsiveLogic.keybindActionsCollapsed("wide"), false);
         compare(ResponsiveLogic.keybindActionsCollapsed("expanded"), false);
+        compare(ResponsiveLogic.keybindActionsCollapsed("xl"), false);
 
         var c1 = ResponsiveLogic.clampDialogSize(640, 580, 1000, 700);
         compare(c1.width, 640);

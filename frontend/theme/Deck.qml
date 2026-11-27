@@ -66,7 +66,13 @@ Singleton {
 
     // Responsive layout thresholds & sizes
     readonly property int contentMaxWidth: 1100
+    readonly property int contentWidthForm: 740
+    readonly property int contentWidthList: 840
+    readonly property int contentWidthDense: 800
+    readonly property int contentWidthGrid: 1020
     readonly property int twoColumnThreshold: 1200
+    readonly property int twoColumnMinInnerWidth: 900
+    readonly property int defaultLabelColumnWidth: 260
     readonly property int minContentScrollWidth: 320
     readonly property int minWindowWidth: 360
     readonly property int minWindowHeight: 320

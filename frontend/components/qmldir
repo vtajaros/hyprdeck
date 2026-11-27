@@ -16,3 +16,4 @@ PageViewport 1.0 PageViewport.qml
 PageHeader 1.0 PageHeader.qml
 DeviceCard 1.0 DeviceCard.qml
 ChipFlow 1.0 ChipFlow.qml
+ControlRow 1.0 ControlRow.qml

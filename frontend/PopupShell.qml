@@ -5,7 +5,6 @@ import "theme"
 import "services"
 import "components"
 import "pages"
-import "../theme"
 
 Item {
     id: root

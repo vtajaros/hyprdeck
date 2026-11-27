@@ -32,6 +32,36 @@ Item {
         AllKeybindings {}
     }
 
+    Component {
+        id: controlRowComp
+        ControlRow {
+            width: 740
+            title: "Dim screen"
+            description: "Minutes before dimming."
+            ActionButton {
+                objectName: "ctrlBtn"
+                text: "10 min"
+                compact: true
+                implicitWidth: 96
+            }
+        }
+    }
+
+    Component {
+        id: sectionCardActionComp
+        SectionCard {
+            width: 740
+            title: "Icon Theme"
+            subtitle: "Follows wallpaper"
+            headerAction: ActionButton {
+                objectName: "hdrBtn"
+                text: "Show all"
+                compact: true
+                implicitWidth: 90
+            }
+        }
+    }
+
     TestCase {
         id: testCase
         name: "ComponentHeadlessTests"
@@ -351,6 +381,37 @@ Item {
 
             page.destroy();
             KeybindData.binds = [];
+        }
+
+        // 8. ControlRow grouped vs stacked placement and SectionCard headerAction
+        function test_control_row_and_section_card_header_action() {
+            var row = controlRowComp.createObject(testRoot);
+            verify(row !== null);
+            wait(10);
+            compare(row.stacked, false);
+            var btn = findChild(row, "ctrlBtn");
+            verify(btn !== null);
+            var ptWide = btn.mapToItem(row, 0, 0);
+            // cardPadding (12) + labelColumnWidth (260) + space12 (12) = 284
+            compare(Math.round(ptWide.x), 284);
+
+            row.width = 300;
+            wait(10);
+            compare(row.stacked, true);
+            var ptNarrow = btn.mapToItem(row, 0, 0);
+            compare(Math.round(ptNarrow.x), 12);
+            verify(ptNarrow.y > 12);
+            row.destroy();
+
+            var card = sectionCardActionComp.createObject(testRoot);
+            verify(card !== null);
+            wait(10);
+            var hbtn = findChild(card, "hdrBtn");
+            verify(hbtn !== null);
+            var hpt = hbtn.mapToItem(card, 0, 0);
+            // Right-aligned inside 740 card with 12px padding -> 740 - 12 - 90 = 638
+            verify(hpt.x >= 620);
+            card.destroy();
         }
     }
 }

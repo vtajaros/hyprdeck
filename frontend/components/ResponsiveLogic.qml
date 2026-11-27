@@ -5,11 +5,23 @@ import "../theme"
 QtObject {
     id: root
 
-    // Breakpoint thresholds with +/- 24px hysteresis band around 440, 680, 1000.
+    function maxWidthForProfile(profile) {
+        if (profile === "form")
+            return Deck.contentWidthForm;
+        if (profile === "list")
+            return Deck.contentWidthList;
+        if (profile === "dense")
+            return Deck.contentWidthDense;
+        if (profile === "grid")
+            return Deck.contentWidthGrid;
+        return Deck.contentMaxWidth;
+    }
+
+    // Breakpoint thresholds with +/- 24px hysteresis band around 440, 680, 820, 940.
     function computeLayoutClass(width, prevClass) {
         var w = Number(width);
         if (isNaN(w) || w <= 0) {
-            if (prevClass === "compact" || prevClass === "medium" || prevClass === "wide" || prevClass === "expanded")
+            if (prevClass === "compact" || prevClass === "medium" || prevClass === "wide" || prevClass === "expanded" || prevClass === "xl")
                 return prevClass;
             return "compact";
         }
@@ -21,20 +33,25 @@ QtObject {
             if (w >= 440 - hyst && w < 680 + hyst)
                 return "medium";
         } else if (prevClass === "wide") {
-            if (w >= 680 - hyst && w < 1000 + hyst)
+            if (w >= 680 - hyst && w < 820 + hyst)
                 return "wide";
         } else if (prevClass === "expanded") {
-            if (w >= 1000 - hyst)
+            if (w >= 820 - hyst && w < 940 + hyst)
                 return "expanded";
+        } else if (prevClass === "xl") {
+            if (w >= 940 - hyst)
+                return "xl";
         }
 
         if (w < 440)
             return "compact";
         if (w < 680)
             return "medium";
-        if (w < 1000)
+        if (w < 820)
             return "wide";
-        return "expanded";
+        if (w < 940)
+            return "expanded";
+        return "xl";
     }
 
     function isLayoutShort(height) {
@@ -44,10 +61,25 @@ QtObject {
         return h < 640;
     }
 
-    function sidebarModeForWindowWidth(winWidth) {
+    function sidebarModeForWindowWidth(winWidth, prevMode) {
         var w = Number(winWidth);
-        if (isNaN(w) || w <= 0)
+        if (isNaN(w) || w <= 0) {
+            if (prevMode === "rail" || prevMode === "narrow" || prevMode === "full")
+                return prevMode;
             return "rail";
+        }
+        var hyst = 24;
+        if (prevMode === "rail") {
+            if (w < Deck.sidebarCompactThreshold + hyst)
+                return "rail";
+        } else if (prevMode === "narrow") {
+            if (w >= Deck.sidebarCompactThreshold - hyst && w < Deck.sidebarFullThreshold + hyst)
+                return "narrow";
+        } else if (prevMode === "full") {
+            if (w >= Deck.sidebarFullThreshold - hyst)
+                return "full";
+        }
+
         if (w >= Deck.sidebarFullThreshold)
             return "full";
         if (w >= Deck.sidebarCompactThreshold)

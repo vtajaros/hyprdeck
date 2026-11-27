@@ -5,7 +5,6 @@ import "theme"
 import "services"
 import "components"
 import "pages"
-import "../theme"
 
 FloatingWindow {
     id: win
@@ -22,9 +21,18 @@ FloatingWindow {
     property int debugOverrideHeight: 0
     readonly property int effectiveWinWidth: debugOverrideWidth > 0 ? debugOverrideWidth : win.width
     readonly property int effectiveWinHeight: debugOverrideHeight > 0 ? debugOverrideHeight : win.height
-    readonly property string sidebarMode: ResponsiveLogic.sidebarModeForWindowWidth(win.effectiveWinWidth)
+    property string sidebarMode: ResponsiveLogic.sidebarModeForWindowWidth(win.effectiveWinWidth, "")
     readonly property bool compactRail: win.sidebarMode === "rail"
     readonly property int sidebarWidth: ResponsiveLogic.sidebarWidthForMode(win.sidebarMode)
+
+    function _updateSidebarMode() {
+        var next = ResponsiveLogic.sidebarModeForWindowWidth(win.effectiveWinWidth, win.sidebarMode);
+        if (next !== win.sidebarMode) {
+            win.sidebarMode = next;
+        }
+    }
+
+    onEffectiveWinWidthChanged: _updateSidebarMode()
     property string railTipText: ""
     property real railTipY: 0
     property int lastGrabSeq: 0

@@ -5,7 +5,8 @@ Item {
     id: root
 
     property bool allowTwoColumns: false
-    property real maxContentWidth: Deck.contentMaxWidth
+    property string widthProfile: ""
+    property real maxContentWidth: ResponsiveLogic.maxWidthForProfile(root.widthProfile)
     property alias header: headerSlot.data
     property alias contentItem: bodyCol
     property alias verticalFlickable: vFlick
@@ -22,7 +23,7 @@ Item {
         Deck.minContentScrollWidth,
         Math.min(Math.max(0, root.width - root.outerMargin * 2), root.maxContentWidth)
     )
-    readonly property bool twoColumns: root.allowTwoColumns && root.width >= Deck.twoColumnThreshold
+    readonly property bool twoColumns: root.allowTwoColumns && root.innerWidth >= Deck.twoColumnMinInnerWidth
     readonly property int columnSpacing: Deck.space12
     readonly property real twoColumnCardWidth: root.twoColumns
         ? Math.floor((root.innerWidth - root.columnSpacing) / 2)
@@ -51,6 +52,7 @@ Item {
 
         Item {
             id: stage
+            objectName: "pageViewportStage"
             x: Math.max(root.outerMargin, Math.floor((hFlick.contentWidth - width) / 2))
             y: 0
             width: root.innerWidth

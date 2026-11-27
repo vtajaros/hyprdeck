@@ -9,14 +9,24 @@ Rectangle {
     property bool highlighted: false
     property real cardPadding: Deck.space12
     property alias spacing: innerCol.spacing
+    property alias headerAction: headerActionFlow.data
     default property alias content: innerCol.data
 
+    width: parent ? parent.width : implicitWidth
     implicitHeight: innerCol.implicitHeight + (root.cardPadding * 2)
     height: implicitHeight
     radius: Deck.radiusMedium
     color: Deck.surface
     border.width: 1
     border.color: root.highlighted ? Deck.accent : Deck.alpha(Deck.muted, 0.18)
+
+    TextMetrics {
+        id: titleMetrics
+        font.family: Deck.fontFamily
+        font.pixelSize: Deck.fontSize
+        font.weight: Font.DemiBold
+        text: root.title
+    }
 
     Column {
         id: innerCol
@@ -26,13 +36,73 @@ Rectangle {
         anchors.margins: root.cardPadding
         spacing: Deck.space8
 
-        Text {
-            visible: root.title.length > 0
-            text: root.title
-            font.family: Deck.fontFamily
-            font.pixelSize: Deck.fontSize
-            font.weight: Font.DemiBold
-            color: Deck.fg
+        Item {
+            id: headerBox
+
+            readonly property real actionsNaturalWidth: {
+                var _trigger = headerActionFlow._rev;
+                var total = 0;
+                var count = 0;
+                var kids = headerActionFlow.children;
+                for (var i = 0; i < kids.length; i++) {
+                    var c = kids[i];
+                    if (c && c.visible) {
+                        var cw = c.implicitWidth > 0 ? c.implicitWidth : c.width;
+                        if (cw > 0) {
+                            if (count > 0) total += headerActionFlow.spacing;
+                            total += cw;
+                            count++;
+                        }
+                    }
+                }
+                return total;
+            }
+            readonly property bool hasActions: actionsNaturalWidth > 0
+            readonly property bool wrapped: hasActions && ResponsiveLogic.shouldWrapHeaderActions(
+                headerBox.width, titleMetrics.advanceWidth, actionsNaturalWidth, Deck.space12
+            )
+            readonly property real inlineActionsWidth: (!wrapped && hasActions)
+                ? Math.min(actionsNaturalWidth, headerBox.width)
+                : 0
+            readonly property real rowMaxHeight: Math.max(titleTxt.visible ? titleTxt.implicitHeight : 0, headerActionFlow.implicitHeight)
+
+            visible: root.title.length > 0 || hasActions
+            width: parent.width
+            implicitHeight: visible
+                ? (wrapped
+                    ? ((titleTxt.visible ? titleTxt.implicitHeight + Deck.space8 : 0) + headerActionFlow.implicitHeight)
+                    : rowMaxHeight)
+                : 0
+            height: implicitHeight
+
+            Text {
+                id: titleTxt
+                visible: root.title.length > 0
+                x: 0
+                y: headerBox.wrapped ? 0 : Math.max(0, Math.round((headerBox.rowMaxHeight - height) / 2))
+                width: headerBox.wrapped
+                    ? headerBox.width
+                    : Math.max(0, headerBox.width - headerBox.inlineActionsWidth - (headerBox.hasActions ? Deck.space12 : 0))
+                text: root.title
+                font.family: Deck.fontFamily
+                font.pixelSize: Deck.fontSize
+                font.weight: Font.DemiBold
+                color: Deck.fg
+                wrapMode: Text.WordWrap
+            }
+
+            Flow {
+                id: headerActionFlow
+                property int _rev: 0
+                onChildrenChanged: _rev++
+                visible: headerBox.hasActions
+                x: headerBox.wrapped ? 0 : Math.max(0, headerBox.width - width)
+                y: headerBox.wrapped
+                    ? (titleTxt.visible ? titleTxt.implicitHeight + Deck.space8 : 0)
+                    : Math.max(0, Math.round((headerBox.rowMaxHeight - height) / 2))
+                width: headerBox.wrapped ? headerBox.width : headerBox.inlineActionsWidth
+                spacing: Deck.space8
+            }
         }
 
         Text {
