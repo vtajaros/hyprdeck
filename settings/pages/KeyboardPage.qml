@@ -16,125 +16,98 @@ Item {
     property int expandedIndex: -1
     property int selectedIndex: 0
 
-    property string layoutClass: "expanded"
-    readonly property bool layoutShort: ResponsiveLogic.isLayoutShort(root.height)
-    readonly property int outerMargin: Deck.scaledSpace(Deck.space24, root.layoutClass, root.layoutShort)
-    readonly property real innerWidth: Math.min(
-        Math.max(0, root.width - root.outerMargin * 2),
-        Deck.contentMaxWidth
-    )
-
     readonly property var filteredBinds: StudioServices.KeybindData.filter(
         root.searchText,
         root.selectedCategory,
         root.selectedSubmap
     )
 
-    function _updateLayoutClass() {
-        var usable = Math.max(Deck.minContentScrollWidth, root.width - Deck.space24 * 2);
-        var next = ResponsiveLogic.computeLayoutClass(usable, root.layoutClass);
-        if (next !== root.layoutClass) {
-            root.layoutClass = next;
-        }
-    }
-
-    Component.onCompleted: _updateLayoutClass()
-    onWidthChanged: _updateLayoutClass()
-
-    // Centered Header + View Switcher matching PageViewport
-    Column {
-        id: topHeaderCol
-        width: root.innerWidth
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: root.outerMargin
-        spacing: Deck.space12
-
-        PageHeader {
-            width: parent.width
-            title: "Keyboard Shortcuts"
-            subtitle: "Inspect, search, record, and edit Hyprland keybindings."
-
-            ActionButton {
-                text: "Refresh"
-                compact: true
-                enabled: !StudioServices.KeybindData.loading
-                onClicked: StudioServices.KeybindData.reload()
-            }
-
-            ActionButton {
-                visible: KeyboardService.available
-                text: "Pop Out"
-                compact: true
-                enabled: !KeyboardService.busy
-                onClicked: KeyboardService.openWindow()
-            }
-        }
-
-        ChipFlow {
-            width: parent.width
-            layoutClass: root.layoutClass
-            layoutShort: root.layoutShort
-            spacing: 6
-
-            ActionButton {
-                text: "All Keybindings (" + (StudioServices.KeybindData.binds ? StudioServices.KeybindData.binds.length : 0) + ")"
-                compact: true
-                variant: root.activeTab === "all" ? "primary" : "default"
-                onClicked: root.activeTab = "all"
-            }
-
-            ActionButton {
-                text: "Conflicts (" + (StudioServices.KeybindData.conflicts ? StudioServices.KeybindData.conflicts.length : 0) + ")"
-                compact: true
-                variant: root.activeTab === "conflicts" ? "primary" : "default"
-                onClicked: root.activeTab = "conflicts"
-            }
-
-            ActionButton {
-                text: "Disabled (" + (StudioServices.KeybindData.disabledBinds ? StudioServices.KeybindData.disabledBinds.length : 0) + ")"
-                compact: true
-                variant: root.activeTab === "disabled" ? "primary" : "default"
-                onClicked: root.activeTab = "disabled"
-            }
-
-            ActionButton {
-                text: "Backups (" + (StudioServices.EditService.backups ? StudioServices.EditService.backups.length : 0) + ")"
-                compact: true
-                variant: root.activeTab === "backups" ? "primary" : "default"
-                onClicked: root.activeTab = "backups"
-            }
-
-            ActionButton {
-                text: "Studio Settings"
-                compact: true
-                variant: root.activeTab === "settings" ? "primary" : "default"
-                onClicked: root.activeTab = "settings"
-            }
-        }
-    }
-
-    // Unified scrolling PageViewport for All Keybindings (two-column card grid)
     PageViewport {
-        id: allViewport
-        visible: root.activeTab === "all"
-        anchors.top: topHeaderCol.bottom
-        anchors.topMargin: Deck.space8
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        allowTwoColumns: true
+        id: viewport
+        anchors.fill: parent
+        widthProfile: "dense"
 
-        readonly property string cardLayoutClass: ResponsiveLogic.computeLayoutClass(
-            allViewport.twoColumnCardWidth,
-            allViewport.layoutClass
+        readonly property string rowLayoutClass: ResponsiveLogic.computeLayoutClass(
+            viewport.innerWidth,
+            viewport.layoutClass
         )
 
-        // Search + Add Keybind + Category Chips Card
-        SectionCard {
-            width: allViewport.innerWidth
-            cardPadding: Deck.space12
-            spacing: Deck.space12
+        header: [
+            PageHeader {
+                width: viewport.innerWidth
+                title: "Keyboard Shortcuts"
+                subtitle: "Inspect, search, record, and edit Hyprland keybindings."
+
+                ActionButton {
+                    text: "Refresh"
+                    compact: true
+                    enabled: !StudioServices.KeybindData.loading
+                    onClicked: StudioServices.KeybindData.reload()
+                }
+
+                ActionButton {
+                    visible: KeyboardService.available
+                    text: "Pop Out"
+                    compact: true
+                    enabled: !KeyboardService.busy
+                    onClicked: KeyboardService.openWindow()
+                }
+            },
+
+            ChipFlow {
+                width: viewport.innerWidth
+                layoutClass: viewport.layoutClass
+                layoutShort: viewport.layoutShort
+                spacing: 6
+
+                ActionButton {
+                    text: "All Keybindings (" + (StudioServices.KeybindData.binds ? StudioServices.KeybindData.binds.length : 0) + ")"
+                    compact: true
+                    variant: root.activeTab === "all" ? "primary" : "default"
+                    onClicked: root.activeTab = "all"
+                }
+
+                ActionButton {
+                    text: "Conflicts (" + (StudioServices.KeybindData.conflicts ? StudioServices.KeybindData.conflicts.length : 0) + ")"
+                    compact: true
+                    variant: root.activeTab === "conflicts" ? "primary" : "default"
+                    onClicked: root.activeTab = "conflicts"
+                }
+
+                ActionButton {
+                    text: "Disabled (" + (StudioServices.KeybindData.disabledBinds ? StudioServices.KeybindData.disabledBinds.length : 0) + ")"
+                    compact: true
+                    variant: root.activeTab === "disabled" ? "primary" : "default"
+                    onClicked: root.activeTab = "disabled"
+                }
+
+                ActionButton {
+                    text: "Backups (" + (StudioServices.EditService.backups ? StudioServices.EditService.backups.length : 0) + ")"
+                    compact: true
+                    variant: root.activeTab === "backups" ? "primary" : "default"
+                    onClicked: root.activeTab = "backups"
+                }
+
+                ActionButton {
+                    text: "Studio Settings"
+                    compact: true
+                    variant: root.activeTab === "settings" ? "primary" : "default"
+                    onClicked: root.activeTab = "settings"
+                }
+            }
+        ]
+
+        // All Keybindings Tab
+        Column {
+            visible: root.activeTab === "all"
+            width: viewport.innerWidth
+            spacing: viewport.sectionSpacing
+
+            // Search + Add Keybind + Category Chips Card
+            SectionCard {
+                width: parent.width
+                cardPadding: Deck.space12
+                spacing: Deck.space12
 
             Item {
                 id: searchRow
@@ -241,144 +214,142 @@ Item {
             }
         }
 
-        // Loading state
-        SectionCard {
-            visible: StudioServices.KeybindData.loading && (!StudioServices.KeybindData.binds || StudioServices.KeybindData.binds.length === 0)
-            width: allViewport.innerWidth
-            cardPadding: Deck.space24
-            spacing: Deck.space8
+            // Loading state
+            SectionCard {
+                visible: StudioServices.KeybindData.loading && (!StudioServices.KeybindData.binds || StudioServices.KeybindData.binds.length === 0)
+                width: parent.width
+                cardPadding: Deck.space24
+                spacing: Deck.space8
 
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Scanning keybindings..."
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSize
-                color: Deck.muted
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "Scanning keybindings..."
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSize
+                    color: Deck.muted
+                }
             }
-        }
 
-        // Error state
-        EmptyState {
-            visible: !StudioServices.KeybindData.loading && StudioServices.KeybindData.error.length > 0
-            width: allViewport.innerWidth
-            height: 220
-            icon: ""
-            title: "Failed to scan configuration"
-            message: StudioServices.KeybindData.error
-            buttonText: "Retry Scan"
-            onButtonClicked: StudioServices.KeybindData.reload()
-        }
-
-        // Empty search state
-        EmptyState {
-            visible: (!StudioServices.KeybindData.loading || (StudioServices.KeybindData.binds && StudioServices.KeybindData.binds.length > 0))
-                && !StudioServices.KeybindData.error
-                && root.filteredBinds.length === 0
-            width: allViewport.innerWidth
-            height: 220
-            icon: ""
-            title: "No keybindings match your search"
-            message: "Try searching for another key, description, or action."
-            buttonText: root.searchText ? "Clear Search" : ""
-            onButtonClicked: {
-                bindSearch.text = "";
-                root.searchText = "";
-                root.selectedCategory = "All";
-                root.selectedSubmap = "All";
+            // Error state
+            EmptyState {
+                visible: !StudioServices.KeybindData.loading && StudioServices.KeybindData.error.length > 0
+                width: parent.width
+                height: 220
+                icon: ""
+                title: "Failed to scan configuration"
+                message: StudioServices.KeybindData.error
+                buttonText: "Retry Scan"
+                onButtonClicked: StudioServices.KeybindData.reload()
             }
-        }
 
-        // Two-column Keybindings Grid (scrolls as one unified page)
-        Flow {
-            visible: (!StudioServices.KeybindData.loading || (StudioServices.KeybindData.binds && StudioServices.KeybindData.binds.length > 0))
-                && !StudioServices.KeybindData.error
-                && root.filteredBinds.length > 0
-            width: allViewport.innerWidth
-            spacing: allViewport.columnSpacing
+            // Empty search state
+            EmptyState {
+                visible: (!StudioServices.KeybindData.loading || (StudioServices.KeybindData.binds && StudioServices.KeybindData.binds.length > 0))
+                    && !StudioServices.KeybindData.error
+                    && root.filteredBinds.length === 0
+                width: parent.width
+                height: 220
+                icon: ""
+                title: "No keybindings match your search"
+                message: "Try searching for another key, description, or action."
+                buttonText: root.searchText ? "Clear Search" : ""
+                onButtonClicked: {
+                    bindSearch.text = "";
+                    root.searchText = "";
+                    root.selectedCategory = "All";
+                    root.selectedSubmap = "All";
+                }
+            }
 
-            Repeater {
-                model: (root.visible && root.activeTab === "all") ? root.filteredBinds : []
-                delegate: StudioComponents.KeybindRow {
-                    required property var modelData
-                    required property int index
-                    width: allViewport.twoColumnCardWidth
-                    layoutClass: allViewport.cardLayoutClass
-                    bindData: modelData
-                    isSelected: root.selectedIndex === index
-                    isExpanded: root.expandedIndex === index
-                    onToggleExpand: {
-                        root.selectedIndex = index;
-                        root.expandedIndex = (root.expandedIndex === index) ? -1 : index;
+            // Single-column Keybindings list (dense 800px at max -> 3-column KeybindRow with inline edit)
+            Column {
+                visible: (!StudioServices.KeybindData.loading || (StudioServices.KeybindData.binds && StudioServices.KeybindData.binds.length > 0))
+                    && !StudioServices.KeybindData.error
+                    && root.filteredBinds.length > 0
+                width: parent.width
+                spacing: Deck.space8
+
+                Repeater {
+                    model: (root.visible && root.activeTab === "all") ? root.filteredBinds : []
+                    delegate: StudioComponents.KeybindRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        layoutClass: viewport.rowLayoutClass
+                        bindData: modelData
+                        isSelected: root.selectedIndex === index
+                        isExpanded: root.expandedIndex === index
+                        onToggleExpand: {
+                            root.selectedIndex = index;
+                            root.expandedIndex = (root.expandedIndex === index) ? -1 : index;
+                        }
                     }
+                }
+            }
+
+            // Companion Warning Banner
+            Rectangle {
+                visible: (StudioServices.EditService.companionWarning.length > 0) || StudioServices.KeybindData.hasCompanionConf
+                width: parent.width
+                height: Math.max(28, companionTxt.implicitHeight + 10)
+                radius: Deck.radiusSmall
+                color: Deck.alpha(Deck.muted, 0.12)
+                border.width: 1
+                border.color: Deck.alpha(Deck.muted, 0.25)
+
+                Text {
+                    id: companionTxt
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    wrapMode: Text.WordWrap
+                    text: "hyprland.conf is not modified by HyprDeck"
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: Deck.muted
+                    font.italic: true
                 }
             }
         }
 
-        // Companion Warning Banner
-        Rectangle {
-            visible: (StudioServices.EditService.companionWarning.length > 0) || StudioServices.KeybindData.hasCompanionConf
-            width: allViewport.innerWidth
-            height: Math.max(28, companionTxt.implicitHeight + 10)
-            radius: Deck.radiusSmall
-            color: Deck.alpha(Deck.muted, 0.12)
-            border.width: 1
-            border.color: Deck.alpha(Deck.muted, 0.25)
+        // Embedded Keybind Studio Sub-pages (Conflicts / Disabled / Backups / Settings)
+        Item {
+            id: hksContent
+            visible: root.activeTab !== "all"
+            width: viewport.innerWidth
+            height: Math.max(420, viewport.verticalFlickable.height - viewport.outerMargin)
+            clip: true
 
-            Text {
-                id: companionTxt
+            StudioPages.Conflicts {
+                id: conflictsPage
                 anchors.fill: parent
-                anchors.margins: 8
-                wrapMode: Text.WordWrap
-                text: "hyprland.conf is not modified by HyprDeck"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-                font.italic: true
+                visible: root.activeTab === "conflicts"
+                onRequestShowInList: function(query) {
+                    bindSearch.text = query || "";
+                    root.searchText = query || "";
+                    root.selectedCategory = "All";
+                    root.selectedSubmap = "All";
+                    root.activeTab = "all";
+                }
+                onRequestClose: root.activeTab = "all"
             }
-        }
-    }
 
-    // Embedded Keybind Studio Sub-pages (Conflicts / Disabled / Backups / Settings)
-    Item {
-        id: hksContent
-        visible: root.activeTab !== "all"
-        width: Math.min(root.width, root.innerWidth + Deck.space16 * 2)
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: topHeaderCol.bottom
-        anchors.topMargin: Deck.space8
-        anchors.bottom: parent.bottom
-        clip: true
-
-        StudioPages.Conflicts {
-            id: conflictsPage
-            anchors.fill: parent
-            visible: root.activeTab === "conflicts"
-            onRequestShowInList: function(query) {
-                bindSearch.text = query || "";
-                root.searchText = query || "";
-                root.selectedCategory = "All";
-                root.selectedSubmap = "All";
-                root.activeTab = "all";
+            StudioPages.Disabled {
+                id: disabledPage
+                anchors.fill: parent
+                visible: root.activeTab === "disabled"
             }
-            onRequestClose: root.activeTab = "all"
-        }
 
-        StudioPages.Disabled {
-            id: disabledPage
-            anchors.fill: parent
-            visible: root.activeTab === "disabled"
-        }
+            StudioPages.Backups {
+                id: backupsPage
+                anchors.fill: parent
+                visible: root.activeTab === "backups"
+            }
 
-        StudioPages.Backups {
-            id: backupsPage
-            anchors.fill: parent
-            visible: root.activeTab === "backups"
-        }
-
-        StudioPages.Settings {
-            id: settingsPage
-            anchors.fill: parent
-            visible: root.activeTab === "settings"
+            StudioPages.Settings {
+                id: settingsPage
+                anchors.fill: parent
+                visible: root.activeTab === "settings"
+            }
         }
     }
 
