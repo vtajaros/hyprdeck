@@ -11,9 +11,66 @@ Item {
         id: themesLogic
     }
 
-    property bool showAllIcons: false
-    property bool showAllCursors: false
     property bool expandConflicts: false
+
+    function _iconDropdownModel() {
+        var raw = ThemesService.icons.installed || [];
+        var out = [];
+        for (var i = 0; i < raw.length; i++) {
+            var name = String(raw[i] || "");
+            out.push({
+                label: name === "Papirus-Dynamic" ? "Papirus-Dynamic ★" : name,
+                value: name
+            });
+        }
+        return out;
+    }
+
+    function _qtColorSchemeModel() {
+        var raw = ThemesService.qt.installed_color_schemes || [];
+        var out = [];
+        var i = 0;
+        var item = null;
+        for (i = 0; i < raw.length; i++) {
+            item = raw[i];
+            if (!item) continue;
+            out.push({
+                label: String(item.name || ""),
+                value: String(item.path || "")
+            });
+        }
+        return out;
+    }
+
+    function _qtColorSchemeBase(raw) {
+        var s = String(raw || "").trim();
+        var parts = [];
+        if (s.length === 0) return "";
+        parts = s.split("/");
+        return String(parts[parts.length - 1] || "").replace(/\.(conf|colors)$/i, "");
+    }
+
+    function _qtColorSchemeCurrentValue() {
+        var cur = String(ThemesService.qt.color_scheme_path || "");
+        var list = ThemesService.qt.installed_color_schemes || [];
+        var curBase = "";
+        var i = 0;
+        var item = null;
+        for (i = 0; i < list.length; i++) {
+            item = list[i];
+            if (item && String(item.path || "") === cur) return cur;
+        }
+        curBase = _qtColorSchemeBase(cur).toLowerCase();
+        if (curBase.length > 0) {
+            for (i = 0; i < list.length; i++) {
+                item = list[i];
+                if (item && _qtColorSchemeBase(item.path || item.name || "").toLowerCase() === curBase) {
+                    return String(item.path || "");
+                }
+            }
+        }
+        return cur;
+    }
 
     PageViewport {
         id: viewport
@@ -187,132 +244,135 @@ Item {
             ]
         }
 
-        // GTK Theme & Color Scheme
+        // Desktop Themes (GTK, Icon, Cursor)
         SectionCard {
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space12
-            title: "GTK Theme (" + String(ThemesService.gtk.effective_theme || "unset") + ")"
+            title: "Desktop Themes"
             subtitle: "Color scheme: " + ThemesService.colorScheme
 
-            ChipFlow {
+            ControlRow {
+                id: gtkRow
                 width: parent.width
-                layoutClass: viewport.layoutClass
-                layoutShort: viewport.layoutShort
-                spacing: 6
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "GTK Theme"
+                description: "Effective: " + String(ThemesService.gtk.effective_theme || "unset")
 
-                Repeater {
+                DropdownSelect {
+                    width: gtkRow.stacked ? gtkRow.contentInnerWidth : 260
                     model: ThemesService.gtk.installed || []
-                    delegate: ActionButton {
-                        required property string modelData
-                        text: modelData
-                        width: Math.min(implicitWidth, parent.width)
-                        variant: ThemesService.gtk.gsettings_theme === modelData ? "accent" : "neutral"
-                        compact: true
-                        enabled: !ThemesService.busy
-                        onClicked: ThemesService.setGtkTheme(modelData)
+                    currentValue: String(ThemesService.gtk.gsettings_theme || ThemesService.gtk.effective_theme || "")
+                    enabled: !ThemesService.busy
+                    onActivated: function(val) {
+                        ThemesService.setGtkTheme(val);
                     }
                 }
             }
-        }
 
-        // Icon Theme
-        SectionCard {
-            width: viewport.innerWidth
-            cardPadding: Deck.space16
-            spacing: Deck.space12
-            title: "Icon Theme (" + String(ThemesService.icons.gsettings_theme || "unset") + ")"
-            subtitle: themesLogic.iconBadgeText(ThemesService.icons.gsettings_theme)
-
-            headerAction: ActionButton {
-                visible: (ThemesService.icons.installed || []).length > themesLogic.visibleThemeChips(ThemesService.icons.installed || [], ThemesService.icons.gsettings_theme, false, 8).length || root.showAllIcons
-                text: root.showAllIcons ? "Show less" : ("Show all (" + (ThemesService.icons.installed || []).length + ")")
-                compact: true
-                variant: root.showAllIcons ? "accent" : "neutral"
-                onClicked: root.showAllIcons = !root.showAllIcons
-            }
-
-            ChipFlow {
+            Rectangle {
                 width: parent.width
-                layoutClass: viewport.layoutClass
-                layoutShort: viewport.layoutShort
-                spacing: 6
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
+            }
 
-                Repeater {
-                    model: themesLogic.visibleThemeChips(ThemesService.icons.installed || [], ThemesService.icons.gsettings_theme, root.showAllIcons, 8)
-                    delegate: ActionButton {
-                        required property string modelData
-                        text: modelData === "Papirus-Dynamic" ? "Papirus-Dynamic ★" : modelData
-                        width: Math.min(implicitWidth, parent.width)
-                        variant: ThemesService.icons.gsettings_theme === modelData ? "accent" : "neutral"
-                        compact: true
-                        enabled: !ThemesService.busy
-                        onClicked: ThemesService.setIconTheme(modelData)
+            ControlRow {
+                id: iconRow
+                width: parent.width
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Icon Theme"
+                description: themesLogic.iconBadgeText(ThemesService.icons.gsettings_theme)
+
+                DropdownSelect {
+                    width: iconRow.stacked ? iconRow.contentInnerWidth : 260
+                    model: root._iconDropdownModel()
+                    currentValue: String(ThemesService.icons.gsettings_theme || "")
+                    enabled: !ThemesService.busy
+                    onActivated: function(val) {
+                        ThemesService.setIconTheme(val);
                     }
                 }
             }
-        }
 
-        // Cursor (live)
-        SectionCard {
-            width: viewport.innerWidth
-            cardPadding: Deck.space16
-            spacing: Deck.space12
-            title: "Cursor (" + String(ThemesService.cursor.gsettings_theme || "unset") + ", size " + String(ThemesService.cursor.size || 24) + ")"
-            subtitle: "Applies live"
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
+            }
 
-            headerAction: [
+            ControlRow {
+                id: cursorRow
+                width: parent.width
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Cursor Theme"
+                description: "Applies live"
+
+                DropdownSelect {
+                    width: cursorRow.stacked ? cursorRow.contentInnerWidth : 260
+                    model: ThemesService.cursor.installed || []
+                    currentValue: String(ThemesService.cursor.gsettings_theme || "")
+                    enabled: !ThemesService.busy
+                    onActivated: function(val) {
+                        ThemesService.setCursor(val, Number(ThemesService.cursor.size || 24));
+                    }
+                }
+            }
+
+            ControlRow {
+                width: parent.width
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Cursor Size"
+                description: "Pointer size in pixels (16–64)"
+
                 ActionButton {
                     text: "-"
                     compact: true
-                    implicitWidth: 32
+                    implicitWidth: 30
                     enabled: !ThemesService.busy && Number(ThemesService.cursor.size || 24) > 16
                     onClicked: ThemesService.setCursor(
                         ThemesService.cursor.gsettings_theme || "Pop",
                         themesLogic.clampCursorSize(Number(ThemesService.cursor.size || 24) - 4)
                     )
-                },
+                }
+
+                Rectangle {
+                    width: 68
+                    height: 28
+                    radius: Deck.radiusSmall
+                    color: Deck.bg
+                    border.width: 1
+                    border.color: Deck.alpha(Deck.muted, 0.3)
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: String(ThemesService.cursor.size || 24) + " px"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.fg
+                    }
+                }
+
                 ActionButton {
                     text: "+"
                     compact: true
-                    implicitWidth: 32
+                    implicitWidth: 30
                     enabled: !ThemesService.busy && Number(ThemesService.cursor.size || 24) < 64
                     onClicked: ThemesService.setCursor(
                         ThemesService.cursor.gsettings_theme || "Pop",
                         themesLogic.clampCursorSize(Number(ThemesService.cursor.size || 24) + 4)
                     )
-                }
-            ]
-
-            ChipFlow {
-                width: parent.width
-                layoutClass: viewport.layoutClass
-                layoutShort: viewport.layoutShort
-                spacing: 6
-
-                Repeater {
-                    model: themesLogic.visibleThemeChips(ThemesService.cursor.installed || [], ThemesService.cursor.gsettings_theme, root.showAllCursors, 8)
-                    delegate: ActionButton {
-                        required property string modelData
-                        text: modelData
-                        width: Math.min(implicitWidth, parent.width)
-                        variant: ThemesService.cursor.gsettings_theme === modelData ? "accent" : "neutral"
-                        compact: true
-                        enabled: !ThemesService.busy
-                        onClicked: ThemesService.setCursor(modelData, Number(ThemesService.cursor.size || 24))
-                    }
-                }
-            }
-
-            Flow {
-                visible: (ThemesService.cursor.installed || []).length > themesLogic.visibleThemeChips(ThemesService.cursor.installed || [], ThemesService.cursor.gsettings_theme, false, 8).length || root.showAllCursors
-                width: parent.width
-
-                ActionButton {
-                    text: root.showAllCursors ? "Show less" : ("Show all (" + (ThemesService.cursor.installed || []).length + ")")
-                    compact: true
-                    variant: root.showAllCursors ? "accent" : "neutral"
-                    onClicked: root.showAllCursors = !root.showAllCursors
                 }
             }
         }
@@ -322,54 +382,52 @@ Item {
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space12
-            title: "Qt6ct Style (" + String(ThemesService.qt.style || "unset") + ")"
-            subtitle: "Qt apps pick this up after restart"
+            title: "Qt6ct"
+            subtitle: "Qt apps pick changes up after restart"
 
-            ChipFlow {
+            ControlRow {
+                id: qtStyleRow
                 width: parent.width
-                layoutClass: viewport.layoutClass
-                layoutShort: viewport.layoutShort
-                spacing: 6
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Widget Style"
 
-                Repeater {
+                DropdownSelect {
+                    width: qtStyleRow.stacked ? qtStyleRow.contentInnerWidth : 260
                     model: ThemesService.qt.installed_styles || []
-                    delegate: ActionButton {
-                        required property string modelData
-                        text: modelData
-                        width: Math.min(implicitWidth, parent.width)
-                        variant: ThemesService.qt.style === modelData ? "accent" : "neutral"
-                        compact: true
-                        enabled: !ThemesService.busy
-                        onClicked: ThemesService.setQt(modelData, null, null)
+                    currentValue: String(ThemesService.qt.style || "")
+                    enabled: !ThemesService.busy
+                    onActivated: function(val) {
+                        ThemesService.setQt(val, null, null);
                     }
                 }
             }
 
-            Text {
+            Rectangle {
                 width: parent.width
-                text: "Qt6ct Color Schemes"
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-                wrapMode: Text.WordWrap
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
             }
 
-            ChipFlow {
+            ControlRow {
+                id: qtColorRow
                 width: parent.width
-                layoutClass: viewport.layoutClass
-                layoutShort: viewport.layoutShort
-                spacing: 6
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: true
+                title: "Color Scheme"
 
-                Repeater {
-                    model: ThemesService.qt.installed_color_schemes || []
-                    delegate: ActionButton {
-                        required property var modelData
-                        text: String(modelData.name || "")
-                        width: Math.min(implicitWidth, parent.width)
-                        variant: ThemesService.qt.color_scheme_path === modelData.path ? "accent" : "neutral"
-                        compact: true
-                        enabled: !ThemesService.busy
-                        onClicked: ThemesService.setQt(null, null, modelData.path)
+                DropdownSelect {
+                    width: qtColorRow.stacked ? qtColorRow.contentInnerWidth : 260
+                    model: root._qtColorSchemeModel()
+                    currentValue: root._qtColorSchemeCurrentValue()
+                    fallbackLabel: root._qtColorSchemeBase(ThemesService.qt.color_scheme_path)
+                    enabled: !ThemesService.busy
+                    onActivated: function(val) {
+                        ThemesService.setQt(null, null, val);
                     }
                 }
             }

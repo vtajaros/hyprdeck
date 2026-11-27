@@ -79,6 +79,19 @@ Item {
         }
     }
 
+    Component {
+        id: dropdownComp
+        DropdownSelect {
+            dropdownWidth: 240
+            model: [
+                { label: "Papirus-Dynamic ★", value: "Papirus-Dynamic" },
+                { label: "Adwaita", value: "Adwaita" },
+                "Breeze"
+            ]
+            currentValue: "Papirus-Dynamic"
+        }
+    }
+
     TestCase {
         id: testCase
         name: "ComponentHeadlessTests"
@@ -480,6 +493,39 @@ Item {
             compare(Math.round(ptNarrow.x), 12);
             verify(ptNarrow.y > 12);
             dc.destroy();
+        }
+
+        // 10. DropdownSelect model normalization, selection, and popup close
+        function test_dropdown_select_model_and_activation() {
+            var gotVal = "";
+            var gotLbl = "";
+            var dd = dropdownComp.createObject(testRoot);
+            verify(dd !== null);
+            dd.activated.connect(function(v, l) {
+                gotVal = v;
+                gotLbl = l;
+            });
+            wait(10);
+            compare(dd.normalizedItems.length, 3);
+            compare(dd.currentLabel, "Papirus-Dynamic ★");
+            compare(dd.popupOpened, false);
+
+            dd.openMenu();
+            wait(20);
+            compare(dd.popupOpened, true);
+
+            var secondRow = findChild(dd.popupContent, "optRow_1");
+            verify(secondRow !== null);
+            mouseClick(secondRow);
+            wait(20);
+            compare(gotVal, "Adwaita");
+            compare(gotLbl, "Adwaita");
+            compare(dd.popupOpened, false);
+
+            dd.currentValue = "Breeze";
+            wait(10);
+            compare(dd.currentLabel, "Breeze");
+            dd.destroy();
         }
     }
 }

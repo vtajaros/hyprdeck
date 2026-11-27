@@ -35,8 +35,12 @@ function _isCompactInteractiveBox(it) {
     return hasMouse;
 }
 
+function _isDropdownSelect(it) {
+    return !!(it && it.isDropdownSelect === true);
+}
+
 function _isInteractiveControl(it) {
-    return _isActionBtn(it) || _isTextInputControl(it) || _isRawTextInput(it) || _isCompactInteractiveBox(it);
+    return _isActionBtn(it) || _isTextInputControl(it) || _isRawTextInput(it) || _isDropdownSelect(it) || _isCompactInteractiveBox(it);
 }
 
 function _isPageViewport(it) {
@@ -67,6 +71,9 @@ function _itemLabel(it) {
     if (it.objectName && it.objectName.length > 0) return it.objectName;
     if (_isActionBtn(it)) {
         return "Button(\"" + String(it.text || "") + "\")";
+    }
+    if (_isDropdownSelect(it)) {
+        return "Dropdown(\"" + String(it.currentLabel || "") + "\")";
     }
     if (it.text !== undefined && String(it.text).length > 0) {
         var s = String(it.text).replace(/\s+/g, " ").trim();
@@ -195,8 +202,9 @@ function auditItem(pageRoot, textEnums, opts) {
         var curPath = path ? (path + "/" + label) : label;
         var isBtn = _isActionBtn(node);
         var isIn = _isTextInputControl(node);
+        var isDd = _isDropdownSelect(node);
         var isTxt = _isTextItem(node);
-        var isOpaqueControl = isBtn || isIn;
+        var isOpaqueControl = isBtn || isIn || isDd;
 
         var nodeLimit = activeLimit;
         if (_isPageViewport(node)) {
