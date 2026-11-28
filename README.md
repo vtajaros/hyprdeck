@@ -1,8 +1,8 @@
 # HyprDeck
 
-**System Settings & Control Center for Hyprland** — built with Quickshell (QtQuick / QML) and a zero-dependency Python backend.
+**System Settings & Control Center for Hyprland** — built with Quickshell (QtQuick / QML) and a zero-dependency Python standard-library backend.
 
-HyprDeck provides a unified **System Settings** application for configuring Hyprland, displays, input, audio, networking, Bluetooth, themes, power, and config backups, alongside **Keybind Studio** for inspecting, recording, and safely editing `hyprland.lua` / `hyprland.conf` keybindings.
+HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck-settings`) for configuring Hyprland visuals, displays, input devices, audio, networking, Bluetooth, themes, power, default applications, keyboard shortcuts, and config backups, alongside **Keybind Studio** (`./scripts/hyprdeck-window`) and the **Popup HUD** (`./scripts/hyprdeck-popup`) for inspecting, recording, and safely editing `hyprland.lua` / `hyprland.conf` bindings.
 
 ---
 
@@ -10,48 +10,58 @@ HyprDeck provides a unified **System Settings** application for configuring Hypr
 
 ### HyprDeck Settings (`./scripts/hyprdeck-settings`)
 
-- **Appearance & Desktop** — Live `hyprctl eval` preview, staged writes to `hks-overrides.lua`, and per-section reset.
-- **Display** — Monitor arrangement, resolution, refresh rate, scale, transform, panel/DDC brightness (5% safety floor), and a 15-second revert-guard watchdog.
-- **Input** — Keyboard layouts, XKB options, mouse, touchpad, and per-device overrides.
-- **Audio** — PipeWire/Pulse sinks and sources, volume/mute controls, and default device switching.
-- **Bluetooth** — Adapter power, bounded scanning, pairing, trust, connect, and device removal.
-- **Network** — NetworkManager status, responsive 2-column device and Wi-Fi cards with centered connect/disconnect actions, scanning, and saved profiles.
-- **Themes** — Wallpaper, compact `DropdownSelect` pickers for GTK (`settings.ini`), icon themes (highlighting wallpaper-matched recommendations), cursor theme/size, and Qt (`qt6ct.conf` widget style & color schemes), plus consistency checks.
-- **Power** — Battery health, CPU EPP/turbo controls, `hypridle.conf` dim/lock/DPMS timeouts, and sleep info.
-- **Default Applications** — Common and advanced MIME / URL scheme associations with quick Open With selection.
-- **System Info** — Hardware, kernel, Hyprland, and session summary.
-- **Keyboard Shortcuts** — Status overview and quick launcher into Keybind Studio.
-- **Backups** — Snapshot browser grouped by file, unified diff viewer, safe restore with pre-restore snapshots, automatic rollback on reload failure, and one-click **Undo**.
+#### Hyprland Customization
+- **Appearance** — Interactive **Hyprland Live Preview Card** synced to the live wallpaper (with interactive Open, Close, and Resize controls), grouped 2-column compact boolean (`BoolToggleChip`) and enum (`EnumOptionChip`) cards, live `hyprctl eval` preview, staged writes to `hks-overrides.lua`, and wallpaper-accented **Reset to Defaults**.
+- **Desktop Behavior** — Window management, gaps/layout/tiling, focus, and animations arranged in grouped 2-column compact cards with live `hyprctl eval` preview and per-section reset.
+- **Keyboard Shortcuts** — Embedded Keybind Studio with 5 tabs (`All Keybindings`, `Conflicts`, `Disabled`, `Backups`, `Studio Settings`), smart collapsible **2-column app & category group cards** (*Spectacle & Screenshots*, *Quickshell & OSD*, *Media Playback*, *Brightness Controls*, *App Launchers*, *Window Management*, *Workspaces*, *System & Session*, *Mouse Actions*, plus auto-promoted apps with 3+ shortcuts) using chevron expand buttons, auto-expand on search/filter with **Expand All / Collapse All**, a 2-column compact shortcut grid that hides raw commands until click-to-expand, wallpaper-accented keycaps, and human-friendly labels for laptop `Fn` / `XF86` keys.
 
-### Keybind Studio & Popup (`./scripts/hyprdeck-window`, `./scripts/hyprdeck-popup`)
+#### Hardware & System Controls
+- **Display** — Monitor enable/disable, inline resolution & refresh rate selector, **Discord-style stepped clean-scale tick slider** (per-monitor integer-divisible sharp stops `>= 1x` with logical resolution readout), `Rotation` dropdown, VRR segmented toggle (automatically hidden on panels without VRR support), panel/DDC brightness slider with a 5% safety floor, `ⓘ` info tooltips, multi-monitor positioning/mirroring, and a 15-second revert-guard watchdog.
+- **Input** — Four dedicated sub-tabs: centered **Keyboard** form (layouts/variants, repeat rate & delay, NumLock, collapsible XKB options, live test area), 2-column compact **Mouse** & **Touchpad** cards, and a 2-column **Devices** grid.
+- **Audio** — PipeWire / PulseAudio output sinks and input sources, volume & mute controls, channel balance, and default device switching.
+- **Bluetooth** — Adapter power, discoverable/pairable toggles, bounded scanning, pairing, trust, connect/disconnect, and 2-column device cards.
+- **Network** — NetworkManager status, responsive 2-column device and Wi-Fi cards with centered connect/disconnect actions, active scanning, masked password prompt, and a collapsible **Saved Connections** card.
+- **Power** — Battery health, wattage rate, and AC telemetry; **Discord-style stepped CPU Performance (EPP) slider** (*Default*, *Performance*, *Balanced*, *Power Saver*, *Max Saver* — previews smoothly while dragging and applies on release); Intel Turbo Boost toggle with confirmation modal; `hypridle.conf` dim/lock/DPMS steppers with ordering validation; and **Lid & Sleep** (`Lid Close Action` dropdown for *Sleep*, *Lock*, or *Do Nothing* plus sleep mode telemetry).
+
+#### Desktop Integration & Recovery
+- **Themes** — Wallpaper switcher, compact `DropdownSelect` pickers for GTK (`settings.ini`), icon themes (highlighting wallpaper-matched recommendations), cursor theme/size, Qt (`qt6ct.conf` widget style & color schemes), and cross-toolkit consistency checks.
+- **Default Applications** — Common and advanced MIME / URL scheme associations with quick Open With selection.
+- **Backups** — Snapshot browser grouped by config file, unified diff viewer, safe restore with pre-restore snapshots, automatic rollback on reload failure, and one-click **Undo**.
+- **System Info** — Hardware, OS/kernel, Hyprland, Quickshell, memory/disk summary, and one-click Copy All.
+
+### Keybind Studio & Popup HUD (`./scripts/hyprdeck-window`, `./scripts/hyprdeck-popup`)
 
 - Dual-language parser (`hyprland.lua` and `hyprland.conf`) with live `hyprctl binds -j` oracle verification.
-- Conflict/duplicate detection, human-readable descriptions with persistent sidecar overrides (`~/.config/hyprdeck/descriptions.json`), interactive keybind recorder, and a Bar-embeddable card.
+- Conflict/duplicate detection, human-readable descriptions with persistent sidecar overrides (`~/.config/hyprdeck/descriptions.json`), interactive keybind recorder, and responsive compact/two-line/column rows.
 
-### Responsive Layout
+---
 
-- Per-page width profiles (`form: 740px`, `list: 840px`, `dense: 800px`, `grid: 1020px`), `±24px` hysteresis-stabilized breakpoints (`compact` / `medium` / `wide` / `expanded` / `xl`) and adaptive sidebar (`full` / `narrow` / `rail`), grouped setting/device rows, shared `DropdownSelect` popups, clamped modals, full-viewport vertical scrolling across side gutters and sticky headers with conditional edge scrollbars, and horizontal safety scrolling across maximized, half-tiled, and compact window sizes.
+## Theming & Responsive Layout
+
+- **Live Wallpaper Palette (`Deck.qml`)** — Syncs dynamically with Matugen palette output (`~/.config/quickshell/theme/colors.json`) with an offline graphite fallback, accent-tinted shortcut keycaps, and WCAG relative-luminance adaptive contrast (`Deck.contrastOn`) so active `ToggleSwitch` knobs stay high-contrast against light or dark wallpaper accents.
+- **Adaptive Width Profiles** — Per-page content widths (`form: 740px`, `list: 840px`, `dense: 800px`, `grid: 1020px`), `±24px` hysteresis-stabilized breakpoints (`compact` / `medium` / `wide` / `expanded` / `xl`), adaptive sidebar (`full` / `narrow` / `rail`), full-viewport scrolling across gutters/headers with conditional edge scrollbars, clamped modals, and automated multi-size verification via `LayoutAudit.js`.
 
 ---
 
 ## Safety Model
 
-Every config-mutating operation in HyprDeck is designed to fail closed and recover automatically:
+Every config-mutating or privileged operation in HyprDeck is designed to fail closed and recover cleanly:
 
-- **Staged validation**: Lua changes are staged in a temporary copy and validated before touching live config files.
-- **Concurrency & integrity checks**: Target files and backup snapshots are verified by SHA-256 before and after writes.
-- **Snapshots & rollback**: Edits and restores create snapshots in `~/.local/share/hyprdeck/backups` (`HYPRDECK_BACKUP_DIR` override supported). Failed post-write reloads roll back automatically.
-- **Display revert-guard**: Display changes require explicit confirmation within 15 seconds or revert automatically.
+- **Staged validation** — Lua changes are staged in a temporary copy and validated with `lua5.4` before touching live config files.
+- **Concurrency & integrity checks** — Target files and backup snapshots are verified by SHA-256 before and after writes.
+- **Snapshots & automatic rollback** — Edits and restores create snapshots in `~/.local/share/hyprdeck/backups` (`HYPRDECK_BACKUP_DIR` override supported). Failed post-write Hyprland reloads roll back automatically.
+- **Display revert-guard** — Monitor changes require explicit confirmation within 15 seconds or automatically revert via a watchdog process.
+- **Privileged safeguards** — System-level changes (CPU EPP/Turbo Boost, systemd-logind lid switch) prompt explicitly via `pkexec`.
 
 ---
 
 ## Requirements
 
-- **Python** `3.14+` (standard library only — no third-party Python packages)
-- **`lua5.4`** (for `hyprland.lua` parsing)
-- **`quickshell`** (Qt 6 / QtQuick desktop UI)
-- **`hyprctl`** / Hyprland (live state, `eval` preview, reload, and `--oracle` verification)
-- Optional runtime tools used by individual Settings pages: `pactl` / `wpctl`, `bluetoothctl`, `nmcli`, `hypridle`, `ddcutil` / `brightnessctl`, `pkexec`
+- **Python** `3.14+` (standard library only — zero third-party Python dependencies)
+- **`lua5.4`** (for `hyprland.lua` syntax validation and config parsing)
+- **`quickshell`** (Qt 6 / QtQuick Wayland shell runtime)
+- **`hyprctl`** / Hyprland (live monitor/input state, `eval` preview, config reload, and `--oracle` verification)
+- Optional runtime tools used by individual Settings pages: `pactl` / `wpctl`, `bluetoothctl`, `nmcli`, `hypridle`, `ddcutil` / `brightnessctl`, `pkexec`, `upower`
 
 ---
 
@@ -70,13 +80,17 @@ Every config-mutating operation in HyprDeck is designed to fail closed and recov
 ./scripts/hyprdeck-popup
 ```
 
-Running a launcher while the window is already running toggles it cleanly via Quickshell IPC.
+Running any launcher while its window is already active toggles or focuses it cleanly via Quickshell IPC.
 
 ### Useful CLI Commands
 
 ```bash
 # Inspect merged Hyprland settings state
 python3 -m backend.cli settings state
+
+# Inspect Display, Input, Audio, Bluetooth, Network, Power, or Themes JSON state
+python3 -m backend.cli settings display state --json
+python3 -m backend.cli settings power state --json
 
 # List, diff, or dry-run restore config backups
 python3 -m backend.cli settings backups list --json
@@ -91,13 +105,20 @@ python3 -m backend.cli conflicts
 python3 -m backend.cli migrate-data
 ```
 
+### Key Environment Overrides
+
+- `HYPRDECK_ROOT` — Override the repository root directory.
+- `HYPRDECK_BACKUP_DIR` — Override the backup snapshot directory (default `~/.local/share/hyprdeck/backups`).
+- `HYPRDECK_THEME_COLORS_PATH` — Override `colors.json` path for theme palette testing.
+- `HYPRDECK_SETTINGS_DEBUG=1` — Expose Quickshell IPC layout audit and inspection helpers.
+
 ---
 
 ## Repository Structure
 
 ```text
 settings/       HyprDeck Settings QML app (pages, services, components, tests)
-frontend/       Keybind Studio, Popup HUD, shared Deck theme, and responsive components
+frontend/       Keybind Studio, Popup HUD, shared Deck theme, and responsive UI primitives
 backend/        Stdlib-only Python CLI, config parsers, settings ops, backup/restore engine, tests
 scripts/        Launchers (hyprdeck-settings, hyprdeck-window, hyprdeck-popup) & verification guards
 shared/         JSON schemas (bindings.schema.json)
@@ -108,16 +129,16 @@ docs/           Runbook, roadmap, legacy compatibility inventory, and architectu
 
 ## Verification & Development
 
-Run the full verification suite (backend tests, QML unit tests, `qmllint`, theme token check, headless scene-warning check, multi-size responsive layout audit, and brand guard):
+Run the 7-stage verification pipeline (backend tests, frontend & settings QML tests, `qmllint`, `Deck.*` theme token check, headless scene-warning check, multi-size responsive layout audit, and brand guard):
 
 ```bash
 ./scripts/hyprdeck-check
 
-# Strict responsive layout gate across all 1.0x/1.25x/1.5x sizes and hysteresis sweeps
+# Strict responsive layout audit across 1.0x / 1.25x / 1.5x viewport matrix and hysteresis sweeps
 ./scripts/hyprdeck-layout-check --strict --target all
 ```
 
-Generate offscreen layout contact sheets in `build/layout-shots/`:
+Generate offscreen visual layout contact sheets in `build/layout-shots/`:
 
 ```bash
 python3 scripts/ui-capture/capture_layout_matrix.py --target all

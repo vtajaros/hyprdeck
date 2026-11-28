@@ -365,15 +365,14 @@ Item {
                         subtitle: modelData.binds.length === 1 ? "1 shortcut" : (modelData.binds.length + " shortcuts")
                         onHeaderClicked: root.toggleGroupExpanded(modelData.id)
 
-                        headerAction: [
-                            Text {
-                                text: groupCard.groupExpanded ? "▾  Collapse" : "▸  Expand"
-                                font.family: Deck.fontFamily
-                                font.pixelSize: Deck.fontSizeSmall
-                                font.weight: Font.DemiBold
-                                color: groupCard.groupExpanded ? Deck.accent : Deck.muted
-                            }
-                        ]
+                        headerAction: IconButton {
+                            iconText: groupCard.groupExpanded ? "󰅃" : "󰅀"
+                            iconPixelSize: 18
+                            implicitWidth: 32
+                            implicitHeight: 28
+                            tooltipText: groupCard.groupExpanded ? "Collapse group" : "Expand group"
+                            onClicked: root.toggleGroupExpanded(groupCard.modelData.id)
+                        }
 
                         Flow {
                             id: groupFlow
