@@ -167,4 +167,53 @@ QtObject {
         }
         return out;
     }
+
+    function findBestProfileForDevice(deviceObj, connections) {
+        if (!deviceObj) return null;
+        var conns = connections || [];
+        var activeUuid = String(deviceObj.active_uuid || "").toLowerCase();
+        if (activeUuid.length > 0) {
+            for (var i = 0; i < conns.length; i++) {
+                if (conns[i] && String(conns[i].uuid || "").toLowerCase() === activeUuid) {
+                    return conns[i];
+                }
+            }
+            return { uuid: activeUuid, name: String(deviceObj.active_connection || "") };
+        }
+        var dtype = String(deviceObj.type || "").toLowerCase();
+        var dname = String(deviceObj.name || "");
+        if (dtype === "ethernet" || dtype === "802-3-ethernet") {
+            var fallback = null;
+            for (var j = 0; j < conns.length; j++) {
+                var c = conns[j];
+                if (!c) continue;
+                var ct = String(c.type || "").toLowerCase();
+                if (ct !== "802-3-ethernet" && ct !== "ethernet") continue;
+                if (String(c.device || "") === dname) return c;
+                if (!fallback) fallback = c;
+            }
+            return fallback;
+        }
+        return null;
+    }
+
+    function splitCidr(cidrStr) {
+        var s = String(cidrStr || "").trim();
+        if (s.length === 0) return ({ ip: "", prefix: "" });
+        var idx = s.indexOf("/");
+        if (idx === -1) return ({ ip: s, prefix: "" });
+        return ({
+            ip: s.slice(0, idx).trim(),
+            prefix: s.slice(idx + 1).trim()
+        });
+    }
+
+    function combineCidr(ipStr, prefixStr) {
+        var ip = String(ipStr || "").trim();
+        var pref = String(prefixStr || "").trim();
+        if (ip.length === 0) return "";
+        if (ip.indexOf("/") !== -1) return ip;
+        if (pref.length === 0) return ip;
+        return ip + "/" + pref;
+    }
 }

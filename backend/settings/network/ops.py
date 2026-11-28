@@ -10,11 +10,19 @@ from typing import Any, Callable
 
 from backend.core.live_cmd import DEFAULT_LIVE_CMD_TIMEOUT_SECONDS, LiveRunner, run_live_cmd
 from backend.settings.network.state import (
+    VALID_IPV4_METHODS,
+    VALID_IPV6_METHODS,
+    get_connection_profile,
     get_network_state,
     nmcli_env,
     split_nmcli_terse_line,
+    validate_cidr_list,
+    validate_dns_list,
+    validate_dns_search_list,
+    validate_gateway,
     validate_iface_name,
     validate_ip_list,
+    validate_mtu,
     validate_uuid,
 )
 
@@ -491,3 +499,181 @@ def set_ipv4_dns(
             after=after_fields,
         )
     return {"ok": True, "before": before_fields, "after": after_fields, "error": None}
+
+
+def _build_ip_modify_args(
+    prefix: str,
+    cfg: dict[str, Any],
+    *,
+    version: int,
+    valid_methods: frozenset[str],
+) -> tuple[list[str], str]:
+    method = str(cfg.get("method") or "auto").strip().lower()
+    if method not in valid_methods:
+        raise ValueError(f"Unsupported IPv{version} method: {method!r}.")
+
+    args: list[str] = []
+    if method == "manual":
+        addrs = validate_cidr_list(cfg.get("addresses"), version=version)
+        if not addrs:
+            ex = "192.168.1.50/24" if version == 4 else "fd00::10/64"
+            raise ValueError(f"Manual IPv{version} requires at least one address with prefix (e.g. {ex}).")
+        gw = validate_gateway(cfg.get("gateway"), version=version)
+        dns = validate_dns_list(cfg.get("dns"), version=version)
+        search = validate_dns_search_list(cfg.get("dns_search"))
+        ignore_auto = bool(cfg.get("ignore_auto_dns", bool(dns)))
+        args.extend([
+            f"{prefix}.method", "manual",
+            f"{prefix}.addresses", ",".join(addrs),
+            f"{prefix}.gateway", gw,
+            f"{prefix}.dns", ",".join(dns),
+            f"{prefix}.dns-search", ",".join(search),
+            f"{prefix}.ignore-auto-dns", "yes" if ignore_auto else "no",
+        ])
+    elif method in ("disabled", "ignore", "link-local"):
+        # Clear gateway/addresses before switching method away from manual
+        args.extend([
+            f"{prefix}.gateway", "",
+            f"{prefix}.addresses", "",
+            f"{prefix}.dns", "",
+            f"{prefix}.dns-search", "",
+            f"{prefix}.ignore-auto-dns", "no",
+            f"{prefix}.method", method,
+        ])
+    else:
+        dns = validate_dns_list(cfg.get("dns"), version=version)
+        search = validate_dns_search_list(cfg.get("dns_search"))
+        ignore_auto = bool(cfg.get("ignore_auto_dns", bool(dns)))
+        args.extend([
+            f"{prefix}.gateway", "",
+            f"{prefix}.addresses", "",
+            f"{prefix}.method", method,
+            f"{prefix}.dns", ",".join(dns),
+            f"{prefix}.dns-search", ",".join(search),
+            f"{prefix}.ignore-auto-dns", "yes" if ignore_auto else "no",
+        ])
+    return args, method
+
+
+def update_connection_profile(
+    uuid: str,
+    settings: dict[str, Any],
+    *,
+    apply_now: bool = True,
+    runner: LiveRunner | None = None,
+    timeout: float = 10.0,
+) -> dict[str, Any]:
+    """Validate and apply General, IPv4, IPv6, DNS, and MTU edits to a saved connection."""
+    if not isinstance(settings, dict):
+        return _fail("Settings payload must be a JSON object.")
+
+    try:
+        norm_uuid = validate_uuid(uuid)
+    except ValueError as exc:
+        return _fail(str(exc))
+
+    before_res = get_connection_profile(norm_uuid, runner=runner, timeout=timeout)
+    if not before_res.get("ok") or not before_res.get("profile"):
+        return _fail(before_res.get("error") or f"Unknown connection UUID: {norm_uuid}")
+    before_prof = before_res["profile"]
+
+    mod_args: list[str] = []
+    expected_autoconnect: bool | None = None
+    expected_metered: str | None = None
+    expected_ip4_method: str | None = None
+    expected_ip6_method: str | None = None
+
+    try:
+        if "name" in settings and settings["name"] is not None:
+            new_name = str(settings["name"]).strip()
+            if not new_name:
+                raise ValueError("Connection name cannot be empty.")
+            mod_args.extend(["connection.id", new_name])
+
+        if "autoconnect" in settings and settings["autoconnect"] is not None:
+            expected_autoconnect = bool(settings["autoconnect"])
+            mod_args.extend(["connection.autoconnect", "yes" if expected_autoconnect else "no"])
+
+        if "metered" in settings and settings["metered"] is not None:
+            mval = str(settings["metered"]).strip().lower()
+            if mval not in VALID_METERED_VALUES:
+                raise ValueError(f"Metered value must be yes, no, or unknown, got {settings['metered']!r}.")
+            expected_metered = mval
+            mod_args.extend(["connection.metered", mval])
+
+        if "mtu" in settings:
+            mtu_val = validate_mtu(settings["mtu"])
+            ctype = before_prof.get("type", "")
+            if ctype == "802-3-ethernet":
+                mod_args.extend(["802-3-ethernet.mtu", "auto" if mtu_val == "auto" else mtu_val])
+            elif ctype == "802-11-wireless":
+                mod_args.extend(["802-11-wireless.mtu", "auto" if mtu_val == "auto" else mtu_val])
+
+        if "ipv4" in settings and isinstance(settings["ipv4"], dict):
+            ip4_args, expected_ip4_method = _build_ip_modify_args(
+                "ipv4", settings["ipv4"], version=4, valid_methods=VALID_IPV4_METHODS
+            )
+            mod_args.extend(ip4_args)
+
+        if "ipv6" in settings and isinstance(settings["ipv6"], dict):
+            ip6_args, expected_ip6_method = _build_ip_modify_args(
+                "ipv6", settings["ipv6"], version=6, valid_methods=VALID_IPV6_METHODS
+            )
+            mod_args.extend(ip6_args)
+    except ValueError as exc:
+        return _fail(str(exc), before=before_prof)
+
+    if not mod_args:
+        return _fail("No connection settings fields provided.", before=before_prof)
+
+    res = run_live_cmd(
+        ["nmcli", "connection", "modify", "uuid", norm_uuid] + mod_args,
+        timeout=timeout,
+        runner=runner,
+        env=nmcli_env(),
+    )
+    if not res.ok:
+        return _fail(res.err.strip() or f"nmcli connection modify failed (rc={res.rc})", before=before_prof)
+
+    after_res = get_connection_profile(norm_uuid, runner=runner, timeout=timeout)
+    if not after_res.get("ok") or not after_res.get("profile"):
+        return _fail(after_res.get("error") or f"Connection {norm_uuid} vanished during readback.", before=before_prof)
+    after_prof = after_res["profile"]
+
+    if expected_autoconnect is not None and after_prof.get("autoconnect") is not expected_autoconnect:
+        return _fail("Autoconnect readback mismatch.", before=before_prof, after=after_prof)
+    if expected_metered is not None and after_prof.get("metered") != expected_metered:
+        return _fail("Metered readback mismatch.", before=before_prof, after=after_prof)
+    if expected_ip4_method is not None and after_prof.get("ipv4", {}).get("method") != expected_ip4_method:
+        return _fail(
+            f"IPv4 method readback mismatch: expected {expected_ip4_method!r}, got {after_prof.get('ipv4', {}).get('method')!r}.",
+            before=before_prof,
+            after=after_prof,
+        )
+    if expected_ip6_method is not None and after_prof.get("ipv6", {}).get("method") != expected_ip6_method:
+        return _fail(
+            f"IPv6 method readback mismatch: expected {expected_ip6_method!r}, got {after_prof.get('ipv6', {}).get('method')!r}.",
+            before=before_prof,
+            after=after_prof,
+        )
+
+    reapplied = False
+    if apply_now:
+        st = get_network_state(runner=runner, timeout=timeout)
+        active_conn = _find_connection(st, norm_uuid) if st.get("available") else None
+        if active_conn and active_conn.get("active"):
+            up_res = run_live_cmd(
+                ["nmcli", "connection", "up", "uuid", norm_uuid],
+                timeout=max(5.0, float(timeout)),
+                runner=runner,
+                env=nmcli_env(),
+            )
+            if not up_res.ok:
+                return _fail(
+                    f"Settings saved, but failed to re-apply live connection: {up_res.err.strip() or f'rc={up_res.rc}'}",
+                    before=before_prof,
+                    after=after_prof,
+                )
+            reapplied = True
+
+    return {"ok": True, "before": before_prof, "after": after_prof, "reapplied": reapplied, "error": None}

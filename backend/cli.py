@@ -932,6 +932,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     net_dns.add_argument("--timeout", dest="timeout", type=float, default=5.0, help="Per-command timeout seconds.")
     net_dns.add_argument("--json", dest="json_output", action="store_true", default=False, help="Emit JSON output.")
 
+    net_prof = net_sub.add_parser("profile", help="Read full editable settings (IPv4, IPv6, DNS, MTU) for a connection UUID.")
+    net_prof.add_argument("uuid", help="Connection UUID.")
+    net_prof.add_argument("--timeout", dest="timeout", type=float, default=5.0, help="Per-command timeout seconds.")
+    net_prof.add_argument("--json", dest="json_output", action="store_true", default=False, help="Emit JSON output.")
+
+    net_upd = net_sub.add_parser("update-profile", help="Update editable settings for a connection UUID from JSON stdin.")
+    net_upd.add_argument("uuid", help="Connection UUID.")
+    net_upd.add_argument("--no-apply", dest="no_apply", action="store_true", default=False, help="Do not re-activate an active connection after modifying.")
+    net_upd.add_argument("--timeout", dest="timeout", type=float, default=10.0, help="Per-command timeout seconds.")
+    net_upd.add_argument("--json", dest="json_output", action="store_true", default=False, help="Emit JSON output.")
+
     # settings themes subcommand
     st_thm = st_sub.add_parser("themes", help="System themes (wallpaper, GTK, icons, cursor, Qt6ct).")
     thm_sub = st_thm.add_subparsers(dest="themes_action", required=True)
@@ -2884,8 +2895,9 @@ def _handle_settings_network(args: argparse.Namespace) -> int:
         set_ipv4_dns,
         set_metered,
         set_wifi_enabled,
+        update_connection_profile,
     )
-    from backend.settings.network.state import get_network_state
+    from backend.settings.network.state import get_connection_profile, get_network_state
 
     n_action = args.network_action
     timeout = getattr(args, "timeout", 5.0)
@@ -2895,6 +2907,12 @@ def _handle_settings_network(args: argparse.Namespace) -> int:
         sys.stdout.write(json.dumps(st, indent=2) + "\n")
         sys.stdout.flush()
         return 0
+
+    if n_action == "profile":
+        res = get_connection_profile(args.uuid, timeout=timeout)
+        sys.stdout.write(json.dumps(res, indent=2) + "\n")
+        sys.stdout.flush()
+        return 0 if res.get("ok") else 1
 
     if n_action == "wifi":
         res = set_wifi_enabled(args.state == "on", timeout=timeout)
@@ -2924,6 +2942,19 @@ def _handle_settings_network(args: argparse.Namespace) -> int:
         res = set_metered(args.uuid, args.value, timeout=timeout)
     elif n_action == "dns":
         res = set_ipv4_dns(args.uuid, args.servers, timeout=timeout)
+    elif n_action == "update-profile":
+        raw_payload = "" if sys.stdin.isatty() else sys.stdin.readline()
+        try:
+            payload = json.loads(raw_payload) if raw_payload.strip() else {}
+        except json.JSONDecodeError as exc:
+            res = {"ok": False, "error": f"Invalid JSON payload: {exc}"}
+        else:
+            res = update_connection_profile(
+                args.uuid,
+                payload,
+                apply_now=not bool(getattr(args, "no_apply", False)),
+                timeout=timeout,
+            )
     else:
         res = {"ok": False, "error": f"Unknown network action: {n_action}"}
 

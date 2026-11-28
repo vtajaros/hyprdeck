@@ -200,7 +200,7 @@ FloatingWindow {
         id: closeGuard
         recorderActive: false
         editDialogOpen: false
-        dialogOpen: win.unsavedPromptOpen || DisplayService.countdownActive || InputService.countdownActive || BluetoothService.confirmOpen || NetworkService.confirmOpen || PowerService.confirmOpen
+        dialogOpen: win.unsavedPromptOpen || DisplayService.countdownActive || InputService.countdownActive || BluetoothService.confirmOpen || NetworkService.confirmOpen || NetworkService.profileEditorOpen || PowerService.confirmOpen
         focusItem: rootSurface.Window.activeFocusItem
     }
 

@@ -22,13 +22,26 @@ COLD_WAIT_MS="$(hyprdeck_env_get COLD_WAIT_MS 3000)"
 CLOSE_WAIT_MS="$(hyprdeck_env_get CLOSE_WAIT_MS 1500)"
 
 ACTION="toggle"
+TARGET_PAGE=""
 PASSTHROUGH_ARGS=()
-for arg in "$@"; do
-    case "$arg" in
+while [ "$#" -gt 0 ]; do
+    case "$1" in
         --open)   ACTION="open" ;;
         --daemon) ACTION="daemon" ;;
-        *)        PASSTHROUGH_ARGS+=("$arg") ;;
+        --page)
+            if [ "$#" -lt 2 ]; then
+                echo "hyprdeck-settings: --page requires an argument." >&2
+                exit 2
+            fi
+            TARGET_PAGE="$2"
+            shift
+            ;;
+        --page=*)
+            TARGET_PAGE="${1#--page=}"
+            ;;
+        *)        PASSTHROUGH_ARGS+=("$1") ;;
     esac
+    shift
 done
 
 # Matches only the System Settings instance ("quickshell -p <repo>/settings").
@@ -109,6 +122,12 @@ fail_open() {
     exit 1
 }
 
+navigate_if_requested() {
+    if [ -n "$TARGET_PAGE" ]; then
+        ipc_call navigate "$TARGET_PAGE" || true
+    fi
+}
+
 cold_start_visible() {
     start_instance visible || exit 1
     poll_state mapped "$COLD_WAIT_MS"
@@ -116,16 +135,26 @@ cold_start_visible() {
 
 do_open() {
     if ! settings_running; then
-        cold_start_visible && return 0
+        if cold_start_visible; then
+            navigate_if_requested
+            return 0
+        fi
         fail_open
     fi
     local attempt
     for attempt in 1 2; do
+        navigate_if_requested
         ipc_call open || true
-        poll_state mapped "$OPEN_WAIT_MS" && return 0
+        if poll_state mapped "$OPEN_WAIT_MS"; then
+            navigate_if_requested
+            return 0
+        fi
     done
     kill_settings
-    cold_start_visible && return 0
+    if cold_start_visible; then
+        navigate_if_requested
+        return 0
+    fi
     fail_open
 }
 

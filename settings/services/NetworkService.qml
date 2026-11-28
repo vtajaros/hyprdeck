@@ -54,6 +54,16 @@ Singleton {
     property string confirmMessage: ""
     property var pendingAction: null
 
+    // Connection settings editor modal state
+    property bool profileEditorOpen: false
+    property bool profileLoading: false
+    property bool profileSaving: false
+    property string profileError: ""
+    property var activeProfile: null
+    property string _profileSaveStdin: ""
+
+    signal profileSaved(string uuid, bool reapplied)
+
     // Ephemeral stdin buffer for joinWifi; cleared immediately on process start
     property string _ephemeralStdin: ""
 
@@ -197,6 +207,44 @@ Singleton {
         _runOp(["python3", "-m", "backend.cli", "settings", "network", "metered", String(uuid), String(value), "--json"]);
     }
 
+    function openProfileEditor(uuid) {
+        var u = String(uuid || "").trim();
+        if (u.length === 0) return;
+        root.profileEditorOpen = true;
+        root.profileLoading = true;
+        root.profileSaving = false;
+        root.profileError = "";
+        root.activeProfile = null;
+        profileLoadProc.running = false;
+        profileLoadProc.command = ["python3", "-m", "backend.cli", "settings", "network", "profile", u, "--json"];
+        profileLoadProc.running = true;
+    }
+
+    function closeProfileEditor() {
+        profileLoadProc.running = false;
+        profileSaveProc.running = false;
+        root.profileEditorOpen = false;
+        root.profileLoading = false;
+        root.profileSaving = false;
+        root.profileError = "";
+        root.activeProfile = null;
+        root._profileSaveStdin = "";
+    }
+
+    function saveProfile(uuid, payload, applyNow) {
+        var u = String(uuid || "").trim();
+        if (u.length === 0 || root.profileSaving) return;
+        root.profileSaving = true;
+        root.profileError = "";
+        root._profileSaveStdin = JSON.stringify(payload || ({})) + "\n";
+        var cmd = ["python3", "-m", "backend.cli", "settings", "network", "update-profile", u];
+        if (!applyNow) cmd.push("--no-apply");
+        cmd.push("--json");
+        profileSaveProc.running = false;
+        profileSaveProc.command = cmd;
+        profileSaveProc.running = true;
+    }
+
     function _runOp(cmd) {
         root.busy = true;
         root.error = "";
@@ -299,6 +347,103 @@ Singleton {
             root._ephemeralStdin = "";
             if (exitCode !== 0 && root.error.length === 0) {
                 root.error = "Network command exited with code " + exitCode;
+            }
+        }
+    }
+
+    Process {
+        id: profileLoadProc
+        workingDirectory: root.rootPath
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.profileLoading = false;
+                var txt = (this.text || "").trim();
+                if (txt.length === 0) {
+                    root.profileError = "Empty response while loading connection profile.";
+                    return;
+                }
+                try {
+                    var data = JSON.parse(txt);
+                    if (data.ok && data.profile) {
+                        root.activeProfile = data.profile;
+                        root.profileError = "";
+                    } else {
+                        root.profileError = String(data.error || "Failed to load connection profile.");
+                    }
+                } catch (e) {
+                    root.profileError = "Failed to parse profile JSON: " + e.message;
+                }
+            }
+        }
+        stderr: StdioCollector {
+            onStreamFinished: {
+                var errTxt = (this.text || "").trim();
+                if (errTxt.length > 0 && root.profileError.length === 0) {
+                    root.profileError = errTxt;
+                }
+            }
+        }
+        onExited: function(exitCode) {
+            root.profileLoading = false;
+            if (exitCode !== 0 && root.profileError.length === 0 && !root.activeProfile) {
+                root.profileError = "Profile probe exited with code " + exitCode;
+            }
+        }
+    }
+
+    Process {
+        id: profileSaveProc
+        workingDirectory: root.rootPath
+        stdinEnabled: true
+        onStarted: {
+            if (root._profileSaveStdin.length > 0) {
+                profileSaveProc.write(root._profileSaveStdin);
+                root._profileSaveStdin = "";
+            }
+        }
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.profileSaving = false;
+                root._profileSaveStdin = "";
+                var txt = (this.text || "").trim();
+                if (txt.length === 0) {
+                    root.profileError = "Empty response while saving connection settings.";
+                    return;
+                }
+                try {
+                    var data = JSON.parse(txt);
+                    if (data.ok && data.after) {
+                        var savedUuid = String(data.after.uuid || "");
+                        var reapplied = !!data.reapplied;
+                        root.profileEditorOpen = false;
+                        root.activeProfile = null;
+                        root.profileError = "";
+                        root.statusMessage = reapplied
+                            ? "Connection settings saved and applied."
+                            : "Connection settings saved.";
+                        root.reload(true);
+                        root.profileSaved(savedUuid, reapplied);
+                    } else {
+                        root.profileError = String(data.error || "Failed to save connection settings.");
+                    }
+                } catch (e) {
+                    root.profileError = "Failed to parse save response: " + e.message;
+                }
+            }
+        }
+        stderr: StdioCollector {
+            onStreamFinished: {
+                var errTxt = (this.text || "").trim();
+                if (errTxt.length > 0 && root.profileError.length === 0) {
+                    root.profileError = errTxt;
+                }
+            }
+        }
+        onExited: function(exitCode) {
+            root.profileSaving = false;
+            root._profileSaveStdin = "";
+            if (exitCode !== 0 && root.profileError.length === 0 && root.profileEditorOpen) {
+                root.profileError = "Save command exited with code " + exitCode;
             }
         }
     }

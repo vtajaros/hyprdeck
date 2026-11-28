@@ -14,12 +14,48 @@ Rectangle {
     property bool compactHeight: false
     readonly property bool allowSpread: true
     readonly property string wallpaperSymlinkPath: (Quickshell.env("HOME") || "/home/delata") + "/.cache/current_wallpaper"
+    readonly property string wallpaperPathFile: (Quickshell.env("HOME") || "/home/delata") + "/.cache/current_wallpaper_path"
     property string _resolvedWallpaperTarget: ""
+
+    function _toFileUrl(absPath) {
+        return "file://" + encodeURI(absPath).replace(/#/g, "%23").replace(/\?/g, "%3F");
+    }
+
+    function _applyWallpaperTarget(rawTarget) {
+        var target = String(rawTarget || "").trim();
+        if (target.length === 0) {
+            if (root._resolvedWallpaperTarget !== "") {
+                root._resolvedWallpaperTarget = "";
+                wallImg.source = "";
+            }
+            return;
+        }
+        if (target !== root._resolvedWallpaperTarget) {
+            root._resolvedWallpaperTarget = target;
+            wallImg.source = root._toFileUrl(target);
+        }
+    }
 
     function refreshWallpaper() {
         if (!wallProbeProc.running) {
             wallProbeProc.running = true;
         }
+    }
+
+    FileView {
+        id: wallPathView
+        path: root.wallpaperPathFile
+        watchChanges: true
+        onFileChanged: wallPathView.reload()
+        onLoaded: {
+            var t = String(wallPathView.text() || "").trim();
+            if (t.length > 0) {
+                root._applyWallpaperTarget(t);
+            } else {
+                root.refreshWallpaper();
+            }
+        }
+        onLoadFailed: root.refreshWallpaper()
     }
 
     Process {
@@ -28,40 +64,17 @@ Rectangle {
         stdout: StdioCollector { id: wallProbeOut; waitForEnd: true }
         onExited: (code, status) => {
             if (code !== 0) {
-                if (root._resolvedWallpaperTarget !== "") {
-                    root._resolvedWallpaperTarget = "";
-                    wallImg.source = "";
-                }
+                root._applyWallpaperTarget("");
                 return;
             }
-            var target = String(wallProbeOut.text || "").trim();
-            if (target.length === 0) {
-                if (root._resolvedWallpaperTarget !== "") {
-                    root._resolvedWallpaperTarget = "";
-                    wallImg.source = "";
-                }
-                return;
-            }
-            if (target !== root._resolvedWallpaperTarget) {
-                root._resolvedWallpaperTarget = target;
-                wallImg.source = "";
-                wallImg.source = "file://" + root.wallpaperSymlinkPath;
-            }
+            root._applyWallpaperTarget(wallProbeOut.text);
         }
     }
 
     Timer {
         id: themeSyncDelay
-        interval: 700
+        interval: 120
         repeat: false
-        onTriggered: root.refreshWallpaper()
-    }
-
-    Timer {
-        id: wallPollTimer
-        interval: 2500
-        repeat: true
-        running: root.visible
         onTriggered: root.refreshWallpaper()
     }
 
@@ -77,7 +90,10 @@ Rectangle {
 
     Component.onCompleted: root.refreshWallpaper()
     onVisibleChanged: {
-        if (root.visible) root.refreshWallpaper();
+        if (root.visible) {
+            wallPathView.reload();
+            root.refreshWallpaper();
+        }
     }
 
     HyprlandPreviewLogic {
@@ -402,7 +418,8 @@ Rectangle {
                     id: wallImg
                     anchors.fill: parent
                     source: ""
-                    cache: false
+                    cache: true
+                    sourceSize.width: 960
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     visible: status === Image.Ready

@@ -11,7 +11,34 @@ from backend.core.live_cmd import DEFAULT_LIVE_CMD_TIMEOUT_SECONDS, LiveRunner, 
 
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _IFACE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_DOMAIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
 _HIDDEN_DEVICE_TYPES = frozenset({"loopback", "wifi-p2p"})
+
+VALID_IPV4_METHODS = frozenset({"auto", "manual", "disabled", "link-local", "shared"})
+VALID_IPV6_METHODS = frozenset({"auto", "dhcp", "manual", "ignore", "disabled", "link-local", "shared"})
+
+PROFILE_SHOW_FIELDS = (
+    "connection.id",
+    "connection.uuid",
+    "connection.type",
+    "connection.interface-name",
+    "connection.autoconnect",
+    "connection.metered",
+    "ipv4.method",
+    "ipv4.addresses",
+    "ipv4.gateway",
+    "ipv4.dns",
+    "ipv4.dns-search",
+    "ipv4.ignore-auto-dns",
+    "ipv6.method",
+    "ipv6.addresses",
+    "ipv6.gateway",
+    "ipv6.dns",
+    "ipv6.dns-search",
+    "ipv6.ignore-auto-dns",
+    "802-3-ethernet.mtu",
+    "802-11-wireless.mtu",
+)
 
 
 def nmcli_env() -> dict[str, str]:
@@ -84,6 +111,95 @@ def validate_ip_list(servers: Any) -> list[str]:
         except ValueError as exc:
             raise ValueError(f"Invalid DNS IP address: {item!r}.") from exc
     return validated
+
+
+def validate_dns_list(servers: Any, *, version: int) -> list[str]:
+    """Validate version-specific DNS server IPs (IPv4 or IPv6) or 'auto'."""
+    ips = validate_ip_list(servers)
+    addr_cls = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
+    for ip_str in ips:
+        if not isinstance(ipaddress.ip_address(ip_str), addr_cls):
+            raise ValueError(f"Expected IPv{version} DNS address, got {ip_str!r}.")
+    return ips
+
+
+def validate_cidr_list(raw: Any, *, version: int) -> list[str]:
+    """Validate IPv4/IPv6 CIDR address list (supports IPv4 subnet masks like /255.255.255.0)."""
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s or s == "--":
+            return []
+        raw_items = [p.strip() for p in re.split(r"[\s,]+", s) if p.strip()]
+    elif isinstance(raw, (list, tuple)):
+        raw_items = [str(p).strip() for p in raw if str(p).strip() and str(p).strip() != "--"]
+    else:
+        raise ValueError(f"Addresses must be a string or list, got {type(raw).__name__}.")
+
+    iface_cls = ipaddress.IPv4Interface if version == 4 else ipaddress.IPv6Interface
+    example = "192.168.1.50/24" if version == 4 else "fd00::10/64"
+    out: list[str] = []
+    for item in raw_items:
+        if "/" not in item:
+            raise ValueError(f"IPv{version} address {item!r} must include prefix length or mask (e.g. {example}).")
+        try:
+            parsed = iface_cls(item)
+        except ValueError as exc:
+            raise ValueError(f"Invalid IPv{version} CIDR address: {item!r}.") from exc
+        out.append(str(parsed))
+    return out
+
+
+def validate_gateway(raw: Any, *, version: int) -> str:
+    """Validate an optional IPv4 or IPv6 gateway address."""
+    if raw is None:
+        return ""
+    s = str(raw).strip()
+    if not s or s == "--":
+        return ""
+    addr_cls = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
+    try:
+        return str(addr_cls(s))
+    except ValueError as exc:
+        raise ValueError(f"Invalid IPv{version} gateway address: {s!r}.") from exc
+
+
+def validate_dns_search_list(raw: Any) -> list[str]:
+    """Validate a list of DNS search domains."""
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s or s == "--":
+            return []
+        raw_items = [p.strip() for p in re.split(r"[\s,]+", s) if p.strip()]
+    elif isinstance(raw, (list, tuple)):
+        raw_items = [str(p).strip() for p in raw if str(p).strip() and str(p).strip() != "--"]
+    else:
+        raise ValueError(f"Search domains must be a string or list, got {type(raw).__name__}.")
+
+    out: list[str] = []
+    for item in raw_items:
+        if not _DOMAIN_RE.match(item):
+            raise ValueError(f"Invalid DNS search domain: {item!r}.")
+        out.append(item)
+    return out
+
+
+def validate_mtu(raw: Any) -> str:
+    """Validate MTU ('auto', '0', or integer 576..9000)."""
+    if raw is None:
+        return "auto"
+    s = str(raw).strip().lower()
+    if not s or s in ("auto", "0", "--"):
+        return "auto"
+    if not s.isdigit():
+        raise ValueError(f"MTU must be 'auto' or an integer between 576 and 9000, got {raw!r}.")
+    val = int(s)
+    if val < 576 or val > 9000:
+        raise ValueError(f"MTU must be between 576 and 9000 bytes, got {val}.")
+    return str(val)
 
 
 def parse_general_status(raw: str) -> dict[str, Any]:
@@ -282,7 +398,7 @@ def compute_network_safety(
 
 
 def parse_wifi_profile_fields(raw: str) -> dict[str, str]:
-    """Parse `nmcli -t -f connection.uuid,802-11-wireless.ssid,802-11-wireless-security.key-mgmt connection show uuid X`."""
+    """Parse `nmcli -t -f ... connection show uuid X` key:value lines."""
     out: dict[str, str] = {}
     for line in (raw or "").splitlines():
         if not line.strip():
@@ -291,6 +407,98 @@ def parse_wifi_profile_fields(raw: str) -> dict[str, str]:
         if len(parts) >= 2:
             out[parts[0].strip()] = ":".join(parts[1:]) if len(parts) > 2 else parts[1]
     return out
+
+
+def _clean_nm_val(val: Any) -> str:
+    s = str(val or "").strip()
+    return "" if s == "--" else s
+
+
+def _split_nm_csv(val: Any) -> list[str]:
+    s = _clean_nm_val(val)
+    if not s:
+        return []
+    return [p.strip() for p in s.split(",") if p.strip() and p.strip() != "--"]
+
+
+def parse_connection_profile(raw: str) -> dict[str, Any]:
+    """Parse detailed `nmcli -t -f PROFILE_SHOW_FIELDS connection show uuid X` output."""
+    fields = parse_wifi_profile_fields(raw)
+    if not fields:
+        raise ValueError("Empty connection profile output.")
+
+    ctype = _clean_nm_val(fields.get("connection.type"))
+    mtu_raw = ""
+    if ctype == "802-3-ethernet":
+        mtu_raw = _clean_nm_val(fields.get("802-3-ethernet.mtu"))
+    elif ctype == "802-11-wireless":
+        mtu_raw = _clean_nm_val(fields.get("802-11-wireless.mtu"))
+    mtu = "auto" if mtu_raw.lower() in ("", "0", "auto") else mtu_raw
+
+    metered_raw = _clean_nm_val(fields.get("connection.metered")).lower()
+    metered = metered_raw if metered_raw in ("yes", "no", "unknown") else "unknown"
+
+    return {
+        "uuid": _clean_nm_val(fields.get("connection.uuid")).lower(),
+        "name": _clean_nm_val(fields.get("connection.id")),
+        "type": ctype,
+        "interface_name": _clean_nm_val(fields.get("connection.interface-name")),
+        "autoconnect": _clean_nm_val(fields.get("connection.autoconnect")).lower() == "yes",
+        "metered": metered,
+        "mtu": mtu,
+        "ipv4": {
+            "method": _clean_nm_val(fields.get("ipv4.method")).lower() or "auto",
+            "addresses": _split_nm_csv(fields.get("ipv4.addresses")),
+            "gateway": _clean_nm_val(fields.get("ipv4.gateway")),
+            "dns": _split_nm_csv(fields.get("ipv4.dns")),
+            "dns_search": _split_nm_csv(fields.get("ipv4.dns-search")),
+            "ignore_auto_dns": _clean_nm_val(fields.get("ipv4.ignore-auto-dns")).lower() == "yes",
+        },
+        "ipv6": {
+            "method": _clean_nm_val(fields.get("ipv6.method")).lower() or "auto",
+            "addresses": _split_nm_csv(fields.get("ipv6.addresses")),
+            "gateway": _clean_nm_val(fields.get("ipv6.gateway")),
+            "dns": _split_nm_csv(fields.get("ipv6.dns")),
+            "dns_search": _split_nm_csv(fields.get("ipv6.dns-search")),
+            "ignore_auto_dns": _clean_nm_val(fields.get("ipv6.ignore-auto-dns")).lower() == "yes",
+        },
+    }
+
+
+def get_connection_profile(
+    uuid: str,
+    *,
+    runner: LiveRunner | None = None,
+    timeout: float = DEFAULT_LIVE_CMD_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    """Read editable General, IPv4, IPv6, and MTU properties for a saved connection UUID."""
+    try:
+        norm_uuid = validate_uuid(uuid)
+    except ValueError as exc:
+        return {"ok": False, "profile": None, "error": str(exc)}
+
+    res = run_live_cmd(
+        ["nmcli", "-t", "-f", ",".join(PROFILE_SHOW_FIELDS), "connection", "show", "uuid", norm_uuid],
+        timeout=timeout,
+        runner=runner,
+        env=nmcli_env(),
+    )
+    if not res.ok:
+        return {
+            "ok": False,
+            "profile": None,
+            "error": res.err.strip() or f"Connection {norm_uuid} not found (rc={res.rc}).",
+        }
+
+    try:
+        profile = parse_connection_profile(res.out)
+    except ValueError as exc:
+        return {"ok": False, "profile": None, "error": str(exc)}
+
+    if not profile.get("uuid"):
+        profile["uuid"] = norm_uuid
+
+    return {"ok": True, "profile": profile, "error": None}
 
 
 def enrich_wifi_profiles(

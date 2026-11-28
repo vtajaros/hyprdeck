@@ -127,6 +127,7 @@ Item {
                     delegate: DeviceCard {
                         id: devCard
                         required property var modelData
+                        readonly property var devProfile: netLogic.findBestProfileForDevice(devCard.modelData, NetworkService.connections)
                         width: devFlow.cardW
                         cardPadding: Deck.space12
                         nested: true
@@ -150,11 +151,26 @@ Item {
                         }
                         actions: [
                             ActionButton {
+                                text: "Connect"
+                                variant: "accent"
+                                compact: true
+                                visible: !devCard.modelData.is_active && !!(devCard.devProfile && devCard.devProfile.uuid)
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.connectSaved(devCard.devProfile.uuid)
+                            },
+                            ActionButton {
                                 text: "Disconnect"
                                 compact: true
                                 visible: !!devCard.modelData.is_active
                                 enabled: !NetworkService.busy
                                 onClicked: NetworkService.requestDisconnect(devCard.modelData)
+                            },
+                            IconButton {
+                                iconText: "󰒓"
+                                tooltipText: "Connection settings"
+                                visible: !!(devCard.devProfile && devCard.devProfile.uuid)
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.openProfileEditor(devCard.devProfile.uuid)
                             }
                         ]
                     }
@@ -201,6 +217,9 @@ Item {
                     delegate: DeviceCard {
                         id: wifiCard
                         required property var modelData
+                        readonly property var savedConn: (wifiCard.modelData.in_use || wifiCard.modelData.known)
+                            ? netLogic.findSavedConnectionForSsid(NetworkService.connections, wifiCard.modelData.ssid)
+                            : null
                         width: wifiFlow.cardW
                         cardPadding: Deck.space12
                         nested: true
@@ -256,6 +275,13 @@ Item {
                                         root.openJoinPrompt(wifiCard.modelData.ssid, sec);
                                     }
                                 }
+                            },
+                            IconButton {
+                                iconText: "󰒓"
+                                tooltipText: "Connection settings"
+                                visible: !!(wifiCard.savedConn && wifiCard.savedConn.uuid)
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.openProfileEditor(wifiCard.savedConn.uuid)
                             }
                         ]
                     }
@@ -348,6 +374,13 @@ Item {
                                 visible: connCard.modelData.type !== "loopback"
                                 enabled: !NetworkService.busy
                                 onClicked: NetworkService.requestForget(connCard.modelData)
+                            },
+                            IconButton {
+                                iconText: "󰒓"
+                                tooltipText: "Connection settings"
+                                visible: connCard.modelData.type !== "loopback"
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.openProfileEditor(connCard.modelData.uuid)
                             }
                         ]
                     }
@@ -501,5 +534,11 @@ Item {
                 }
             }
         }
+    }
+
+    // Connection Settings Modal (General, IPv4, IPv6, DNS, Gateway, MTU)
+    NetworkProfileModal {
+        anchors.fill: parent
+        z: 32
     }
 }

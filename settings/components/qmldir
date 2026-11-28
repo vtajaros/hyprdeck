@@ -14,3 +14,4 @@ HyprlandPreviewLogic 1.0 HyprlandPreviewLogic.qml
 HyprlandPreviewCard 1.0 HyprlandPreviewCard.qml
 PlaceholderPage 1.0 PlaceholderPage.qml
 BackupsLogic 1.0 BackupsLogic.qml
+NetworkProfileModal 1.0 NetworkProfileModal.qml

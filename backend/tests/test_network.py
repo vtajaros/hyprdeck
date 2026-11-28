@@ -16,6 +16,7 @@ from backend.settings.network import (
     connect_saved,
     disconnect,
     forget,
+    get_connection_profile,
     get_network_state,
     rescan,
     set_autoconnect,
@@ -23,7 +24,12 @@ from backend.settings.network import (
     set_metered,
     set_wifi_enabled,
     split_nmcli_terse_line,
+    update_connection_profile,
+    validate_cidr_list,
+    validate_dns_list,
+    validate_gateway,
     validate_ip_list,
+    validate_mtu,
     validate_uuid,
 )
 from backend.tests.isolation import IsolatedTestCase
@@ -52,18 +58,48 @@ class FakeNmcliRunner:
         self.wifi_list = list(fx["wifi_list_sample"])
         self.conn_details: dict[str, dict[str, str]] = {
             "373f29e9-13ec-310b-a026-e07187e48386": {
+                "connection.id": "Wired connection 1",
                 "connection.uuid": "373f29e9-13ec-310b-a026-e07187e48386",
+                "connection.type": "802-3-ethernet",
+                "connection.interface-name": "enp62s0",
                 "connection.autoconnect": "yes",
                 "connection.metered": "unknown",
+                "ipv4.method": "auto",
+                "ipv4.addresses": "",
+                "ipv4.gateway": "",
                 "ipv4.dns": "8.8.8.8",
+                "ipv4.dns-search": "",
                 "ipv4.ignore-auto-dns": "no",
+                "ipv6.method": "auto",
+                "ipv6.addresses": "",
+                "ipv6.gateway": "",
+                "ipv6.dns": "",
+                "ipv6.dns-search": "",
+                "ipv6.ignore-auto-dns": "no",
+                "802-3-ethernet.mtu": "auto",
+                "802-11-wireless.mtu": "--",
             },
             "eb23a063-94aa-4482-8a9b-d9fb8e3bfe34": {
+                "connection.id": "GalaxyEyes",
                 "connection.uuid": "eb23a063-94aa-4482-8a9b-d9fb8e3bfe34",
+                "connection.type": "802-11-wireless",
+                "connection.interface-name": "",
                 "connection.autoconnect": "yes",
                 "connection.metered": "unknown",
+                "ipv4.method": "auto",
+                "ipv4.addresses": "",
+                "ipv4.gateway": "",
                 "ipv4.dns": "",
+                "ipv4.dns-search": "",
                 "ipv4.ignore-auto-dns": "no",
+                "ipv6.method": "dhcp",
+                "ipv6.addresses": "",
+                "ipv6.gateway": "",
+                "ipv6.dns": "",
+                "ipv6.dns-search": "",
+                "ipv6.ignore-auto-dns": "no",
+                "802-3-ethernet.mtu": "--",
+                "802-11-wireless.mtu": "auto",
             },
         }
         if scenario == "wifi_only":
@@ -417,3 +453,131 @@ class TestNetworkOpsAndPasswordSafety(IsolatedTestCase):
                     rc2 = cli_main(["settings", "network", "metered", "eb23a063-94aa-4482-8a9b-d9fb8e3bfe34", "yes", "--json"])
                 self.assertEqual(rc2, 0)
                 self.assertTrue(json.loads(buf2.getvalue())["ok"])
+
+
+class TestNetworkProfileEditor(IsolatedTestCase):
+    """Tests for reading/updating General, IPv4, IPv6, DNS, Gateway, and MTU profile fields."""
+
+    def test_validators_for_cidr_dns_gateway_and_mtu(self) -> None:
+        self.assertEqual(validate_cidr_list("192.168.1.50/255.255.255.0", version=4), ["192.168.1.50/24"])
+        self.assertEqual(validate_cidr_list(["fd00::10/64"], version=6), ["fd00::10/64"])
+        with self.assertRaises(ValueError):
+            validate_cidr_list("192.168.1.50", version=4)
+
+        self.assertEqual(validate_dns_list("1.1.1.1, 8.8.8.8", version=4), ["1.1.1.1", "8.8.8.8"])
+        self.assertEqual(validate_dns_list("2606:4700:4700::1111", version=6), ["2606:4700:4700::1111"])
+        with self.assertRaises(ValueError):
+            validate_dns_list("2606:4700:4700::1111", version=4)
+
+        self.assertEqual(validate_gateway("192.168.1.1", version=4), "192.168.1.1")
+        self.assertEqual(validate_gateway("--", version=4), "")
+        with self.assertRaises(ValueError):
+            validate_gateway("not-an-ip", version=4)
+
+        self.assertEqual(validate_mtu("auto"), "auto")
+        self.assertEqual(validate_mtu("0"), "auto")
+        self.assertEqual(validate_mtu("1420"), "1420")
+        with self.assertRaises(ValueError):
+            validate_mtu("200")
+
+    def test_get_and_update_connection_profile_roundtrip(self) -> None:
+        runner = FakeNmcliRunner("dual")
+        eth_uuid = "373f29e9-13ec-310b-a026-e07187e48386"
+
+        res_get = get_connection_profile(eth_uuid, runner=runner)
+        self.assertTrue(res_get["ok"])
+        self.assertEqual(res_get["profile"]["name"], "Wired connection 1")
+        self.assertEqual(res_get["profile"]["ipv4"]["method"], "auto")
+        self.assertEqual(res_get["profile"]["ipv4"]["dns"], ["8.8.8.8"])
+
+        # Switch active Ethernet to static IPv4, custom DNS, custom IPv6, and MTU 1420
+        res_upd = update_connection_profile(
+            eth_uuid,
+            {
+                "name": "Office LAN",
+                "autoconnect": True,
+                "metered": "no",
+                "mtu": "1420",
+                "ipv4": {
+                    "method": "manual",
+                    "addresses": ["192.168.1.50/255.255.255.0"],
+                    "gateway": "192.168.1.1",
+                    "dns": ["1.1.1.1", "1.0.0.1"],
+                    "dns_search": ["corp.local"],
+                    "ignore_auto_dns": True,
+                },
+                "ipv6": {
+                    "method": "manual",
+                    "addresses": ["fd00::50/64"],
+                    "gateway": "fd00::1",
+                    "dns": ["2606:4700:4700::1111"],
+                    "dns_search": [],
+                    "ignore_auto_dns": True,
+                },
+            },
+            apply_now=True,
+            runner=runner,
+        )
+        self.assertTrue(res_upd["ok"])
+        self.assertTrue(res_upd["reapplied"])
+        prof = res_upd["after"]
+        self.assertEqual(prof["name"], "Office LAN")
+        self.assertEqual(prof["mtu"], "1420")
+        self.assertEqual(prof["ipv4"]["addresses"], ["192.168.1.50/24"])
+        self.assertEqual(prof["ipv4"]["gateway"], "192.168.1.1")
+        self.assertEqual(prof["ipv4"]["dns"], ["1.1.1.1", "1.0.0.1"])
+        self.assertEqual(prof["ipv6"]["addresses"], ["fd00::50/64"])
+        self.assertTrue(any(c == ["nmcli", "connection", "up", "uuid", eth_uuid] for c in runner.calls))
+
+        # Switch back to Auto clears gateway/addresses before setting method auto
+        res_auto = update_connection_profile(
+            eth_uuid,
+            {
+                "mtu": "auto",
+                "ipv4": {"method": "auto", "dns": [], "dns_search": [], "ignore_auto_dns": False},
+                "ipv6": {"method": "disabled"},
+            },
+            apply_now=False,
+            runner=runner,
+        )
+        self.assertTrue(res_auto["ok"])
+        self.assertFalse(res_auto["reapplied"])
+        self.assertEqual(res_auto["after"]["ipv4"]["method"], "auto")
+        self.assertEqual(res_auto["after"]["ipv4"]["addresses"], [])
+        self.assertEqual(res_auto["after"]["ipv4"]["gateway"], "")
+        self.assertEqual(res_auto["after"]["ipv6"]["method"], "disabled")
+        self.assertEqual(res_auto["after"]["mtu"], "auto")
+
+        mod_call = [c for c in runner.calls if c[:4] == ["nmcli", "connection", "modify", "uuid"]][-1]
+        self.assertLess(mod_call.index("ipv4.gateway"), mod_call.index("ipv4.method"))
+        self.assertLess(mod_call.index("ipv6.gateway"), mod_call.index("ipv6.method"))
+
+    def test_validation_error_blocks_write_and_cli_profile(self) -> None:
+        from backend.cli import main as cli_main
+
+        runner = FakeNmcliRunner("dual")
+        eth_uuid = "373f29e9-13ec-310b-a026-e07187e48386"
+        res_bad = update_connection_profile(
+            eth_uuid,
+            {"ipv4": {"method": "manual", "addresses": []}},
+            runner=runner,
+        )
+        self.assertFalse(res_bad["ok"])
+        self.assertFalse(any(c[:3] == ["nmcli", "connection", "modify"] for c in runner.calls))
+
+        with mock.patch("backend.settings.network.state.run_live_cmd", side_effect=lambda argv, **kw: runner(list(argv), timeout=kw.get("timeout", 5.0))):
+            with mock.patch("backend.settings.network.ops.run_live_cmd", side_effect=lambda argv, **kw: runner(list(argv), timeout=kw.get("timeout", 5.0))):
+                out1 = io.StringIO()
+                with redirect_stdout(out1):
+                    rc1 = cli_main(["settings", "network", "profile", eth_uuid, "--json"])
+                self.assertEqual(rc1, 0)
+                self.assertTrue(json.loads(out1.getvalue())["ok"])
+
+                out2 = io.StringIO()
+                payload = json.dumps({"ipv4": {"method": "auto", "dns": ["9.9.9.9"], "ignore_auto_dns": True}})
+                with mock.patch("sys.stdin", io.StringIO(payload)), redirect_stdout(out2):
+                    rc2 = cli_main(["settings", "network", "update-profile", eth_uuid, "--no-apply", "--json"])
+                self.assertEqual(rc2, 0)
+                parsed = json.loads(out2.getvalue())
+                self.assertTrue(parsed["ok"])
+                self.assertEqual(parsed["after"]["ipv4"]["dns"], ["9.9.9.9"])
