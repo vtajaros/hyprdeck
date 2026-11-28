@@ -28,6 +28,34 @@ Singleton {
     }
 
     property var _pendingPreview: ({})
+    property var _previewRestore: ({})
+
+    function findOption(optId) {
+        var list = root.options || [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].id === optId) {
+                return list[i];
+            }
+        }
+        return null;
+    }
+
+    function _valuesEqual(opt, a, b) {
+        if (a === b) return true;
+        if (a === null || a === undefined || b === null || b === undefined) return false;
+        var t = opt && opt.type ? String(opt.type) : "";
+        if (t === "bool") return Boolean(a) === Boolean(b);
+        if (t === "int") return Math.round(Number(a)) === Math.round(Number(b));
+        if (t === "float") {
+            var na = Number(a);
+            var nb = Number(b);
+            return isFinite(na) && isFinite(nb) && Math.abs(na - nb) < 1e-6;
+        }
+        if (t === "color") {
+            return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+        }
+        return String(a) === String(b);
+    }
 
     function effectiveValue(opt) {
         if (!opt) return null;
@@ -51,10 +79,35 @@ Singleton {
     }
 
     function setDraft(optId, val) {
+        var opt = findOption(optId);
+        var wasDraft = root.draftValues.hasOwnProperty(optId);
+        var wasReset = root.pendingResets.hasOwnProperty(optId);
         var nextDraft = Object.assign({}, root.draftValues);
-        nextDraft[optId] = val;
         var nextResets = Object.assign({}, root.pendingResets);
+        var nextRestore = Object.assign({}, root._previewRestore);
         delete nextResets[optId];
+
+        if (opt && _valuesEqual(opt, val, opt.effective_value)) {
+            delete nextDraft[optId];
+            if ((wasDraft || wasReset) && opt.effective_value !== undefined && opt.effective_value !== null) {
+                nextRestore[optId] = opt.effective_value;
+            } else {
+                delete nextRestore[optId];
+            }
+            root._previewRestore = nextRestore;
+            root.draftValues = nextDraft;
+            root.pendingResets = nextResets;
+            root.error = "";
+            root.statusMessage = "";
+            if (wasDraft || wasReset) {
+                schedulePreview();
+            }
+            return;
+        }
+
+        nextDraft[optId] = val;
+        delete nextRestore[optId];
+        root._previewRestore = nextRestore;
         root.draftValues = nextDraft;
         root.pendingResets = nextResets;
         root.error = "";
@@ -63,14 +116,36 @@ Singleton {
     }
 
     function markReset(optId) {
+        var opt = findOption(optId);
+        var wasDraft = root.draftValues.hasOwnProperty(optId);
         var nextDraft = Object.assign({}, root.draftValues);
-        delete nextDraft[optId];
         var nextResets = Object.assign({}, root.pendingResets);
-        nextResets[optId] = true;
+        var nextRestore = Object.assign({}, root._previewRestore);
+        delete nextDraft[optId];
+
+        var needsPreview = false;
+        if (opt && hasOverride(opt)) {
+            nextResets[optId] = true;
+            if (opt.live_value !== undefined && opt.live_value !== null) {
+                nextRestore[optId] = opt.live_value;
+                needsPreview = true;
+            }
+        } else {
+            delete nextResets[optId];
+            if (wasDraft && opt && opt.effective_value !== undefined && opt.effective_value !== null) {
+                nextRestore[optId] = opt.effective_value;
+                needsPreview = true;
+            }
+        }
+
+        root._previewRestore = nextRestore;
         root.draftValues = nextDraft;
         root.pendingResets = nextResets;
         root.error = "";
         root.statusMessage = "";
+        if (needsPreview) {
+            schedulePreview();
+        }
     }
 
     function _appendDebugArgs(cmd, includeReloadMode) {
@@ -92,9 +167,11 @@ Singleton {
         interval: 150
         repeat: false
         onTriggered: {
-            var keys = Object.keys(root.draftValues);
+            var merged = Object.assign({}, root._previewRestore, root.draftValues);
+            root._previewRestore = ({});
+            var keys = Object.keys(merged);
             if (keys.length === 0) return;
-            var payload = JSON.stringify(root.draftValues);
+            var payload = JSON.stringify(merged);
             previewProc.running = false;
             previewProc.command = [
                 "python3", "-m", "backend.cli", "settings", "preview",
@@ -201,6 +278,7 @@ Singleton {
 
     function discard() {
         previewTimer.stop();
+        root._previewRestore = ({});
         root.draftValues = ({});
         root.pendingResets = ({});
         root.error = "";
@@ -213,6 +291,7 @@ Singleton {
     function save() {
         if (root.busy || !root.hasUnsavedChanges) return;
         previewTimer.stop();
+        root._previewRestore = ({});
         root.error = "";
         root.statusMessage = "";
         root.busy = true;
@@ -236,6 +315,7 @@ Singleton {
     function resetSection(sectionName) {
         if (root.busy) return;
         previewTimer.stop();
+        root._previewRestore = ({});
         root.error = "";
         root.statusMessage = "";
         root.busy = true;

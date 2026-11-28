@@ -23,6 +23,7 @@ Item {
         widthProfile: "form"
 
         header: PageHeader {
+            icon: "󰕾"
             title: "Audio"
             subtitle: "Output sinks, input sources, default routing, and active playback streams."
 
@@ -33,9 +34,14 @@ Item {
                 onClicked: root.showDetails = !root.showDetails
             }
 
-            ActionButton {
-                text: AudioService.busy ? "Applying..." : "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: AudioService.busy
+                tooltipText: AudioService.busy ? "Applying..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !AudioService.busy
                 onClicked: AudioService.reload(false)
             }

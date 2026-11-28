@@ -596,7 +596,9 @@ FloatingWindow {
                                 globalSearch.text = "";
                                 win.railSearchExpanded = false;
                                 win.currentPage = "keyboard";
-                                KeyboardService.reload();
+                                if (!KeyboardService.available && !KeyboardService.loading) {
+                                    KeyboardService.reload();
+                                }
                             }
                         }
 

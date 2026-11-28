@@ -106,6 +106,18 @@ Singleton {
         return Qt.rgba(col.r, col.g, col.b, opacity);
     }
 
+    function relativeLuminance(c) {
+        var col = Qt.color(c);
+        function lin(v) {
+            return v <= 0.03928 ? (v / 12.92) : Math.pow((v + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * lin(col.r) + 0.7152 * lin(col.g) + 0.0722 * lin(col.b);
+    }
+
+    function contrastOn(c) {
+        return relativeLuminance(c) > 0.18 ? bg : fg;
+    }
+
     function densityMultiplier(layoutClass) {
         if (layoutClass === "compact")
             return 0.75;

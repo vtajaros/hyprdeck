@@ -14,6 +14,8 @@ ControlRow {
     signal resetRequested(string optionId)
 
     readonly property string optType: option && option.type ? option.type : "string"
+    readonly property bool showReset: root.hasOverride || root.modified
+    readonly property real resetSlotWidth: root.showReset ? (Deck.space8 + 28) : 0
     readonly property real enumNaturalWidth: {
         var total = 0;
         var count = 0;
@@ -29,19 +31,19 @@ ControlRow {
         return total;
     }
     readonly property real computedControlsWidth: {
-        var resetW = 84;
+        var resetSlotW = root.resetSlotWidth;
         if (root.optType === "bool") {
-            return 44 + Deck.space8 + resetW;
+            return 44 + resetSlotW;
         }
         if (root.optType === "int" || root.optType === "float") {
-            // 130 slider + 28 '-' + 56 box + 28 '+' + 3*6 spacing = 260
-            return 260 + Deck.space8 + resetW;
+            // min 64 slider + 28 '-' + 48 box + 28 '+' + 3*4 spacing = 180
+            return 180 + resetSlotW;
         }
         if (root.optType === "enum") {
-            return enumNaturalWidth + Deck.space8 + resetW;
+            return enumNaturalWidth + resetSlotW;
         }
         var swatchW = root.optType === "color" ? 30 : 0;
-        return swatchW + 130 + Deck.space8 + resetW;
+        return swatchW + 120 + resetSlotW;
     }
 
     visible: !!(option && option.capable)
@@ -50,10 +52,12 @@ ControlRow {
     badgeText: root.modified ? "unsaved" : (root.hasOverride ? "override" : "")
     badgeColor: root.modified ? Deck.warning : Deck.accent
     badgeBgColor: root.modified ? Deck.alpha(Deck.warning, 0.22) : Deck.alpha(Deck.accent, 0.18)
+    badgeAsDot: true
     highlighted: root.modified
+    descriptionInTooltip: true
     labelColumnWidth: 320
     minLabelWidth: 200
-    groupControls: true
+    groupControls: false
     controlsNaturalWidthOverride: root.computedControlsWidth
 
     SettingControlLogic {
@@ -66,42 +70,23 @@ ControlRow {
     }
 
     // BOOL: Switch
-    Rectangle {
+    ToggleSwitch {
         visible: root.optType === "bool"
-        width: 44
-        height: 24
-        radius: 12
-        color: !!root.currentValue ? Deck.accent : Deck.elevated
-        border.width: 1
-        border.color: !!root.currentValue ? Deck.accent : Deck.alpha(Deck.muted, 0.4)
-
-        Rectangle {
-            width: 18
-            height: 18
-            radius: 9
-            anchors.verticalCenter: parent.verticalCenter
-            x: !!root.currentValue ? parent.width - width - 3 : 3
-            color: Deck.fg
-            Behavior on x { NumberAnimation { duration: 110 } }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.valueEdited(root.option.id, !root.currentValue)
-        }
+        label: ""
+        checked: !!root.currentValue
+        onToggled: root.valueEdited(root.option.id, !root.currentValue)
     }
 
-    // INT / FLOAT: Slider track + stepper + numeric readout
+    // INT / FLOAT: Dynamic slider track + stepper + numeric readout
     Row {
         visible: root.optType === "int" || root.optType === "float"
-        spacing: 6
+        spacing: 4
 
         Rectangle {
             id: track
             width: root.stacked
-                ? Math.min(130, Math.max(76, root.contentInnerWidth - 224))
-                : 130
+                ? Math.max(72, Math.min(260, root.contentInnerWidth - 116 - root.resetSlotWidth))
+                : Math.max(64, Math.min(260, root.inlineControlsBudget - 116 - root.resetSlotWidth))
             height: 6
             radius: 3
             anchors.verticalCenter: parent.verticalCenter
@@ -157,7 +142,7 @@ ControlRow {
         }
 
         Rectangle {
-            width: 56
+            width: 48
             height: 28
             radius: Deck.radiusSmall
             color: Deck.bg
@@ -259,9 +244,7 @@ ControlRow {
         }
 
         Rectangle {
-            width: root.stacked
-                ? Math.min(130, Math.max(84, root.contentInnerWidth - 130))
-                : 130
+            width: Math.max(96, Math.min(180, (root.stacked ? root.contentInnerWidth : root.inlineControlsBudget) - (root.optType === "color" ? 30 : 0) - root.resetSlotWidth))
             height: 28
             radius: Deck.radiusSmall
             color: Deck.bg
@@ -287,12 +270,14 @@ ControlRow {
         }
     }
 
-    // Per-option Reset button
-    ActionButton {
+    // Undo button shown only when an override or unsaved change exists
+    IconButton {
         id: resetBtn
-        text: "Reset"
-        compact: true
-        enabled: root.hasOverride || root.modified
+        visible: root.showReset
+        iconText: "󰕌"
+        tooltipText: "Reset to default"
+        variant: "subtle"
+        iconPixelSize: 14
         onClicked: root.resetRequested(root.option.id)
     }
 }

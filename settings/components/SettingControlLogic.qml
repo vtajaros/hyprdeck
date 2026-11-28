@@ -45,4 +45,21 @@ QtObject {
         }
         return String(val);
     }
+
+    function valuesEqual(optType, a, b) {
+        if (a === b) return true;
+        if (a === null || a === undefined || b === null || b === undefined) return false;
+        var t = String(optType || "");
+        if (t === "bool") return Boolean(a) === Boolean(b);
+        if (t === "int") return Math.round(Number(a)) === Math.round(Number(b));
+        if (t === "float") {
+            var na = Number(a);
+            var nb = Number(b);
+            return isFinite(na) && isFinite(nb) && Math.abs(na - nb) < 1e-6;
+        }
+        if (t === "color") {
+            return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+        }
+        return String(a) === String(b);
+    }
 }

@@ -12,13 +12,13 @@ Rectangle {
     implicitHeight: 24
     radius: 5
     color: active
-        ? Deck.alpha(Deck.accent, 0.25)
-        : (isModifier ? Deck.elevated : Deck.alpha(Deck.surface, 0.85))
+        ? Deck.alpha(Deck.accent, 0.30)
+        : (isModifier ? Deck.alpha(Deck.accent, 0.18) : Deck.alpha(Deck.accent, 0.10))
 
     border.width: 1
     border.color: active
         ? Deck.accent
-        : (isModifier ? Deck.alpha(Deck.muted, 0.35) : Deck.alpha(Deck.muted, 0.2))
+        : (isModifier ? Deck.alpha(Deck.accent, 0.48) : Deck.alpha(Deck.accent, 0.32))
 
     Text {
         id: label
@@ -29,7 +29,7 @@ Rectangle {
         font.family: Deck.fontFamily
         font.pixelSize: Deck.fontSizeSmall
         font.weight: Font.DemiBold
-        color: root.active ? Deck.accent : Deck.fg
+        color: Deck.accent
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignHCenter
     }

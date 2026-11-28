@@ -11,6 +11,7 @@ Item {
         id: btLogic
     }
 
+    property bool showDetails: false
     readonly property var pairedList: btLogic.pairedDevices(BluetoothService.devices)
     readonly property var discoveredList: btLogic.discoveredDevices(BluetoothService.devices)
     readonly property bool ctrlPowered: !!(BluetoothService.controller && BluetoothService.controller.powered)
@@ -22,30 +23,39 @@ Item {
         widthProfile: "list"
 
         header: PageHeader {
+            icon: "󰂯"
             title: "Bluetooth"
-            subtitle: BluetoothService.controller
-                ? ("Adapter: " + (BluetoothService.controller.alias || "hci0") + " (" + (BluetoothService.controller.address || "") + ")")
-                : "Bluetooth controller, paired devices, and scanning."
+            subtitle: btLogic.adapterSubtitle(BluetoothService.controller, root.showDetails)
 
-            ActionButton {
-                text: root.ctrlPowered ? "Power: On" : "Power: Off"
-                variant: root.ctrlPowered ? "accent" : "neutral"
-                compact: true
+            ToggleSwitch {
+                label: "Power"
+                checked: root.ctrlPowered
                 enabled: BluetoothService.available && !BluetoothService.busy && !BluetoothService.rfkill.hard_blocked
-                onClicked: BluetoothService.requestPower(!root.ctrlPowered)
+                onToggled: BluetoothService.requestPower(!root.ctrlPowered)
             }
 
-            ActionButton {
-                text: root.ctrlPairable ? "Pairable: On" : "Pairable: Off"
-                variant: root.ctrlPairable ? "accent" : "neutral"
-                compact: true
+            ToggleSwitch {
+                label: "Pairable"
+                checked: root.ctrlPairable
                 enabled: BluetoothService.available && root.ctrlPowered && !BluetoothService.busy
-                onClicked: BluetoothService.setPairable(!root.ctrlPairable)
+                onToggled: BluetoothService.setPairable(!root.ctrlPairable)
             }
 
             ActionButton {
-                text: BluetoothService.busy ? "Working..." : "Refresh"
+                text: root.showDetails ? "Details: On" : "Details"
                 compact: true
+                variant: root.showDetails ? "accent" : "neutral"
+                onClicked: root.showDetails = !root.showDetails
+            }
+
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: BluetoothService.busy
+                tooltipText: BluetoothService.busy ? "Refreshing..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !BluetoothService.busy
                 onClicked: BluetoothService.reload(false)
             }
@@ -144,65 +154,80 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            Repeater {
-                model: root.pairedList
-                delegate: DeviceCard {
-                    id: pairedCard
-                    required property var modelData
-                    width: parent.width
-                    cardPadding: Deck.space12
-                    nested: true
-                    highlighted: !!pairedCard.modelData.connected
-                    title: String(pairedCard.modelData.alias || pairedCard.modelData.name || pairedCard.modelData.address)
-                    badges: {
-                        var b = [];
-                        if (pairedCard.modelData.connected) {
-                            b.push({
-                                text: pairedCard.modelData.is_default_sink ? "Connected · Default Audio" : "Connected",
-                                textColor: Deck.accent,
-                                bgColor: Deck.alpha(Deck.accent, 0.18),
-                                borderColor: Deck.alpha(Deck.accent, 0.4)
-                            });
-                        }
-                        if (pairedCard.modelData.trusted) {
-                            b.push({
-                                text: "Trusted",
-                                textColor: Deck.muted,
-                                bgColor: Deck.elevated
-                            });
-                        }
-                        return b;
-                    }
-                    subtitle: String(pairedCard.modelData.address || "") + (pairedCard.modelData.is_audio ? " · Audio" : "")
+            Flow {
+                id: pairedFlow
+                width: parent.width
+                spacing: Deck.space8
+                readonly property bool allowSpread: true
+                readonly property bool twoCol: width >= 740
+                readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
 
-                    actions: [
-                        ActionButton {
-                            text: pairedCard.modelData.connected ? "Disconnect" : "Connect"
-                            variant: pairedCard.modelData.connected ? "neutral" : "accent"
-                            compact: true
-                            enabled: root.ctrlPowered && !BluetoothService.busy
-                            onClicked: {
-                                if (pairedCard.modelData.connected) {
-                                    BluetoothService.requestDisconnect(pairedCard.modelData);
-                                } else {
-                                    BluetoothService.connect(pairedCard.modelData.address);
-                                }
+                Repeater {
+                    model: root.pairedList
+                    delegate: DeviceCard {
+                        id: pairedCard
+                        required property var modelData
+                        width: pairedFlow.cardW
+                        cardPadding: Deck.space12
+                        nested: true
+                        inlineBadges: true
+                        groupActions: false
+                        minInfoWidth: 160
+                        highlighted: !!pairedCard.modelData.connected
+                        title: String(pairedCard.modelData.alias || pairedCard.modelData.name || pairedCard.modelData.address)
+                        badges: {
+                            var b = [];
+                            if (pairedCard.modelData.connected && pairedCard.modelData.is_default_sink) {
+                                b.push({
+                                    text: "Default Audio",
+                                    textColor: Deck.accent,
+                                    bgColor: Deck.alpha(Deck.accent, 0.18),
+                                    borderColor: Deck.alpha(Deck.accent, 0.4)
+                                });
                             }
-                        },
-                        ActionButton {
-                            text: pairedCard.modelData.trusted ? "Untrust" : "Trust"
-                            compact: true
-                            enabled: !BluetoothService.busy
-                            onClicked: BluetoothService.setTrusted(pairedCard.modelData.address, !pairedCard.modelData.trusted)
-                        },
-                        ActionButton {
-                            text: "Remove"
-                            variant: "danger"
-                            compact: true
-                            enabled: !BluetoothService.busy
-                            onClicked: BluetoothService.requestRemove(pairedCard.modelData)
+                            if (pairedCard.modelData.trusted) {
+                                b.push({
+                                    text: "Trusted",
+                                    textColor: Deck.muted,
+                                    bgColor: Deck.elevated
+                                });
+                            }
+                            return b;
                         }
-                    ]
+                        subtitle: btLogic.pairedDeviceSubtitle(pairedCard.modelData, root.showDetails)
+
+                        actions: [
+                            ActionButton {
+                                readonly property bool isConnected: !!pairedCard.modelData.connected
+                                implicitWidth: isConnected ? 104 : 84
+                                text: isConnected ? (isHovered ? "Disconnect" : "Connected") : "Connect"
+                                variant: isConnected ? (isHovered ? "danger" : "accent") : "accent"
+                                compact: true
+                                enabled: root.ctrlPowered && !BluetoothService.busy
+                                onClicked: {
+                                    if (isConnected) {
+                                        BluetoothService.requestDisconnect(pairedCard.modelData);
+                                    } else {
+                                        BluetoothService.connect(pairedCard.modelData.address);
+                                    }
+                                }
+                            },
+                            IconButton {
+                                iconText: pairedCard.modelData.trusted ? "󰒘" : "󰦞"
+                                variant: pairedCard.modelData.trusted ? "accent" : "neutral"
+                                tooltipText: pairedCard.modelData.trusted ? "Untrust device" : "Trust device"
+                                enabled: !BluetoothService.busy
+                                onClicked: BluetoothService.setTrusted(pairedCard.modelData.address, !pairedCard.modelData.trusted)
+                            },
+                            IconButton {
+                                iconText: "󰆴"
+                                variant: "danger"
+                                tooltipText: "Remove device"
+                                enabled: !BluetoothService.busy
+                                onClicked: BluetoothService.requestRemove(pairedCard.modelData)
+                            }
+                        ]
+                    }
                 }
             }
         }
@@ -214,6 +239,11 @@ Item {
             cardPadding: viewport.cardPadding
             spacing: Deck.space8
             title: "Nearby Devices (" + root.discoveredList.length + ")" + (BluetoothService.scanning ? " — Scanning..." : "")
+            subtitle: root.discoveredList.length === 0
+                ? (BluetoothService.scanning
+                    ? "Listening for nearby Bluetooth devices..."
+                    : "Click Scan to discover nearby unpaired devices.")
+                : ""
 
             headerAction: ActionButton {
                 text: BluetoothService.scanning ? "Stop Scan" : "Scan"
@@ -229,40 +259,37 @@ Item {
                 }
             }
 
-            Text {
-                visible: root.discoveredList.length === 0
+            Flow {
+                id: discFlow
+                visible: root.discoveredList.length > 0
                 width: parent.width
-                text: BluetoothService.scanning
-                    ? "Listening for nearby Bluetooth devices..."
-                    : "Click Scan to discover nearby unpaired devices."
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-                wrapMode: Text.WordWrap
-            }
+                spacing: Deck.space8
+                readonly property bool allowSpread: true
+                readonly property bool twoCol: width >= 740
+                readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
 
-            Repeater {
-                model: root.discoveredList
-                delegate: DeviceCard {
-                    id: discCard
-                    required property var modelData
-                    width: parent.width
-                    cardPadding: Deck.space12
-                    nested: true
-                    title: String(discCard.modelData.alias || discCard.modelData.name || discCard.modelData.address)
-                    subtitle: {
-                        var rssiTxt = btLogic.rssiLabel(discCard.modelData.rssi);
-                        return String(discCard.modelData.address || "") + (rssiTxt.length > 0 ? (" · " + rssiTxt) : "");
+                Repeater {
+                    model: root.discoveredList
+                    delegate: DeviceCard {
+                        id: discCard
+                        required property var modelData
+                        width: discFlow.cardW
+                        cardPadding: Deck.space12
+                        nested: true
+                        inlineBadges: true
+                        groupActions: false
+                        title: String(discCard.modelData.alias || discCard.modelData.name || discCard.modelData.address)
+                        subtitle: btLogic.discoveredDeviceSubtitle(discCard.modelData, root.showDetails)
+                        actions: [
+                            ActionButton {
+                                text: "Pair"
+                                variant: "accent"
+                                compact: true
+                                enabled: root.ctrlPowered && !BluetoothService.busy
+                                onClicked: BluetoothService.pair(discCard.modelData.address)
+                            }
+                        ]
                     }
-                    actions: [
-                        ActionButton {
-                            text: "Pair"
-                            variant: "accent"
-                            compact: true
-                            enabled: root.ctrlPowered && !BluetoothService.busy
-                            onClicked: BluetoothService.pair(discCard.modelData.address)
-                        }
-                    ]
                 }
             }
         }

@@ -406,9 +406,14 @@ ShellRoot {
                 if (aud.hasOwnProperty("showInactiveOutputs")) aud.showInactiveOutputs = !!expandAll;
                 if (aud.hasOwnProperty("showInactiveInputs")) aud.showInactiveInputs = !!expandAll;
             }
+            var bt = winItem.pageItemById("bluetooth");
+            if (bt && bt.hasOwnProperty("showDetails")) {
+                bt.showDetails = !!detailsOn;
+            }
             var net = winItem.pageItemById("network");
-            if (net && net.hasOwnProperty("showDetails")) {
-                net.showDetails = !!detailsOn;
+            if (net) {
+                if (net.hasOwnProperty("showDetails")) net.showDetails = !!detailsOn;
+                if (net.hasOwnProperty("savedExpanded")) net.savedExpanded = !!expandAll;
             }
             var thm = winItem.pageItemById("themes");
             if (thm) {

@@ -7,10 +7,13 @@ Rectangle {
     property string title: ""
     property string subtitle: ""
     property bool highlighted: false
+    property bool clickableHeader: false
     property real cardPadding: Deck.space12
     property alias spacing: innerCol.spacing
     property alias headerAction: headerActionFlow.data
     default property alias content: innerCol.data
+
+    signal headerClicked()
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: innerCol.implicitHeight + (root.cardPadding * 2)
@@ -79,6 +82,13 @@ Rectangle {
                     : rowMaxHeight)
                 : 0
             height: implicitHeight
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: root.clickableHeader
+                cursorShape: root.clickableHeader ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.headerClicked()
+            }
 
             Column {
                 id: headerTextCol

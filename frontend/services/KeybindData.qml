@@ -170,7 +170,30 @@ Singleton {
             "next": "PageDown",
             "home": "Home",
             "end": "End",
-            "print": "Print"
+            "print": "Print",
+            "xf86monbrightnessup": "Brightness Up",
+            "xf86monbrightnessdown": "Brightness Down",
+            "xf86kbdlightonoff": "Kbd Backlight",
+            "xf86kbdbrightnessup": "Kbd Bright Up",
+            "xf86kbdbrightnessdown": "Kbd Bright Down",
+            "xf86audioraisevolume": "Vol Up",
+            "xf86audiolowervolume": "Vol Down",
+            "xf86audiomute": "Mute",
+            "xf86audiomicmute": "Mic Mute",
+            "xf86audioplay": "Play / Pause",
+            "xf86audiopause": "Pause",
+            "xf86audionext": "Next Track",
+            "xf86audioprev": "Prev Track",
+            "xf86audiostop": "Stop",
+            "xf86touchpadtoggle": "Touchpad",
+            "xf86touchpadon": "Touchpad On",
+            "xf86touchpadoff": "Touchpad Off",
+            "xf86rfkill": "Airplane",
+            "xf86wlan": "Wi-Fi",
+            "xf86display": "Display",
+            "xf86poweroff": "Power",
+            "xf86sleep": "Sleep",
+            "xf86calculator": "Calculator"
         };
         if (map[lower]) return map[lower];
 
@@ -293,8 +316,9 @@ Singleton {
                 var act = actionText(b).toLowerCase();
                 var cat = (b.category || "").toLowerCase();
                 var sc = shortcutParts(b).join(" ").toLowerCase();
+                var rawKey = (b.key || "").toLowerCase();
                 var sub = (b.submap || "").toLowerCase();
-                var haystack = sc + " " + desc + " " + act + " " + cat + " " + sub;
+                var haystack = sc + " " + rawKey + " " + desc + " " + act + " " + cat + " " + sub;
 
                 var matchesAll = true;
                 for (var t = 0; t < tokens.length; t++) {

@@ -8,5 +8,9 @@ ThemesControlLogic 1.0 ThemesControlLogic.qml
 PowerControlLogic 1.0 PowerControlLogic.qml
 KeyboardControlLogic 1.0 KeyboardControlLogic.qml
 SettingRow 1.0 SettingRow.qml
+BoolToggleChip 1.0 BoolToggleChip.qml
+EnumOptionChip 1.0 EnumOptionChip.qml
+HyprlandPreviewLogic 1.0 HyprlandPreviewLogic.qml
+HyprlandPreviewCard 1.0 HyprlandPreviewCard.qml
 PlaceholderPage 1.0 PlaceholderPage.qml
 BackupsLogic 1.0 BackupsLogic.qml

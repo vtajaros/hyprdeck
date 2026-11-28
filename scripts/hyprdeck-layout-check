@@ -33,17 +33,17 @@ QUICK_MATRIX = (
 )
 
 PAGE_EXPECTED_MAX_WIDTH = {
-    "appearance": 740,
-    "desktop": 740,
+    "appearance": 1020,
+    "desktop": 1020,
     "display": 740,
-    "input": 740,
+    "input": 1020,
     "audio": 740,
     "themes": 740,
     "power": 740,
     "sysinfo": 740,
     "bluetooth": 840,
     "network": 840,
-    "keyboard": 800,
+    "keyboard": 1020,
     "apps": 1020,
     "backups": 1020,
 }
@@ -61,8 +61,10 @@ SETTINGS_PROBES = (
     ("audio", "", False, False, "audio"),
     ("audio", "", True, True, "audio:details+inactive"),
     ("bluetooth", "", False, False, "bluetooth"),
+    ("bluetooth", "", True, False, "bluetooth:details"),
     ("network", "", False, False, "network"),
     ("network", "", True, False, "network:details"),
+    ("network", "", False, True, "network:saved"),
     ("themes", "", False, False, "themes"),
     ("themes", "", True, True, "themes:all+hints"),
     ("power", "", False, False, "power"),
@@ -135,7 +137,7 @@ def _probe_meta(pid: int, w: int, h: int = 880) -> tuple[str, str]:
     )
     time.sleep(0.05)
     aud = subprocess.run(
-        ["quickshell", "ipc", "--pid", str(pid), "call", "settings", "debugAuditCurrentLayoutWithMax", "740"],
+        ["quickshell", "ipc", "--pid", str(pid), "call", "settings", "debugAuditCurrentLayoutWithMax", "1020"],
         check=True, capture_output=True, text=True, timeout=5,
     )
     data = json.loads(aud.stdout.strip())

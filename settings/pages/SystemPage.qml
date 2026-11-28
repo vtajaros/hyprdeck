@@ -58,6 +58,7 @@ Item {
         widthProfile: "form"
 
         header: PageHeader {
+            icon: "󰋼"
             title: "System Info"
             subtitle: "Hardware, OS, and compositor summary (privacy-safe; IDs omitted)."
 
@@ -75,9 +76,14 @@ Item {
                 }
             }
 
-            ActionButton {
-                text: "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: SystemService.loading
+                tooltipText: SystemService.loading ? "Refreshing..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !SystemService.loading
                 onClicked: SystemService.reload()
             }

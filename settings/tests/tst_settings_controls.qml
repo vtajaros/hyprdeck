@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../components"
 import "../shared_components"
+import "../theme"
 
 TestCase {
     id: tc
@@ -224,6 +225,12 @@ TestCase {
         verify(btLogic.needsConfirm("remove", devs[1], safety));
         compare(btLogic.rssiLabel(-58), "-58 dBm");
         compare(btLogic.rssiLabel(null), "");
+        compare(btLogic.adapterSubtitle({ alias: "arch-del", address: "88:F4:DA:1B:CB:45" }, false), "Adapter: arch-del");
+        compare(btLogic.adapterSubtitle({ alias: "arch-del", address: "88:F4:DA:1B:CB:45" }, true), "Adapter: arch-del (88:F4:DA:1B:CB:45)");
+        compare(btLogic.pairedDeviceSubtitle({ address: "D4:50:8A:CA:53:FF", is_audio: true }, false), "Audio");
+        compare(btLogic.pairedDeviceSubtitle({ address: "D4:50:8A:CA:53:FF", is_audio: true }, true), "Audio · D4:50:8A:CA:53:FF");
+        compare(btLogic.discoveredDeviceSubtitle({ address: "AA:BB:CC:DD:EE:FF", rssi: -58 }, false), "-58 dBm");
+        compare(btLogic.discoveredDeviceSubtitle({ address: "AA:BB:CC:DD:EE:FF", rssi: -58 }, true), "-58 dBm · AA:BB:CC:DD:EE:FF");
     }
 
     function test_network_connectivity_and_destructive_confirm() {
@@ -391,18 +398,37 @@ TestCase {
 
     function test_network_dedupe_saved_connections() {
         var devices = [
-            { name: "wlp0s20f3", is_active: true, active_connection: "HomeWiFi" },
-            { name: "enp62s0", is_active: false, active_connection: "" }
+            { name: "wlp0s20f3", type: "wifi", state: "connected", is_active: true, active_connection: "HomeWiFi", ip4_address: "192.168.1.3/24", ip4_gateway: "192.168.1.1", ip4_dns: ["8.8.8.8"], mac: "AA:BB:CC:DD:EE:FF" },
+            { name: "enp62s0", type: "ethernet", state: "disconnected", is_active: false, active_connection: "" }
         ];
         var conns = [
-            { uuid: "u1", name: "HomeWiFi", active: true },
-            { uuid: "u2", name: "OfficeWiFi", active: false },
-            { uuid: "u3", name: "Wired connection 1", active: false }
+            { uuid: "u0", name: "lo", type: "loopback", active: true },
+            { uuid: "u1", name: "HomeWiFi", type: "802-11-wireless", ssid: "HomeWiFi", active: true },
+            { uuid: "u2", name: "OfficeWiFi", type: "802-11-wireless", ssid: "OfficeWiFi", active: false },
+            { uuid: "u3", name: "Wired connection 1", type: "802-3-ethernet", active: false }
         ];
         var saved = netLogic.savedConnectionsExcludingActiveDevices(conns, devices);
         compare(saved.length, 2);
         compare(saved[0].uuid, "u2");
         compare(saved[1].uuid, "u3");
+
+        var savedWithLo = netLogic.savedConnectionsExcludingActiveDevices(conns, devices, true);
+        compare(savedWithLo.length, 3);
+        compare(savedWithLo[0].uuid, "u0");
+
+        compare(netLogic.deviceFriendlyName(devices[0]), "Wi-Fi");
+        compare(netLogic.deviceFriendlyName(devices[1]), "Ethernet");
+        compare(netLogic.deviceStateLabel(devices[0]), "Active");
+        compare(netLogic.deviceStateLabel(devices[1]), "Disconnected");
+        compare(netLogic.deviceSummarySubtitle(devices[0]), "HomeWiFi");
+        compare(netLogic.deviceSummarySubtitle(devices[1]), "Disconnected");
+        verify(netLogic.deviceTechnicalDetails(devices[0]).indexOf("wlp0s20f3") >= 0);
+        verify(netLogic.deviceTechnicalDetails(devices[0]).indexOf("192.168.1.3/24") >= 0);
+        verify(netLogic.deviceTechnicalDetails(devices[0]).indexOf("8.8.8.8") >= 0);
+
+        compare(netLogic.activeWifiDevice(devices).name, "wlp0s20f3");
+        compare(netLogic.findSavedConnectionForSsid(conns, "OfficeWiFi").uuid, "u2");
+        compare(netLogic.findSavedConnectionForSsid(conns, "Missing"), null);
     }
 
     function test_themes_chip_truncation_with_current() {
@@ -591,5 +617,199 @@ TestCase {
         compare(backupsLogic.classifyDiffLine("@@ -1,2 +1,2 @@"), "hunk");
         compare(backupsLogic.classifyDiffLine("+++ b/file"), "meta");
         compare(backupsLogic.classifyDiffLine(" context"), "context");
+    }
+
+    HyprlandPreviewLogic {
+        id: previewLogic
+    }
+
+    function test_hyprland_preview_color_and_layout() {
+        compare(previewLogic.parseHyprColor("0xee0b0e10", "#cc000000"), "#ee0b0e10");
+        compare(previewLogic.parseHyprColor("0x1A2B3C", "#cc000000"), "#1a2b3c");
+        compare(previewLogic.parseHyprColor("rgba(112233aa)", "#cc000000"), "#aa112233");
+        compare(previewLogic.parseHyprColor("#AABBCC", "#cc000000"), "#aabbcc");
+        compare(previewLogic.parseHyprColor("invalid", "#cc000000"), "#cc000000");
+
+        var dw = previewLogic.computeWindowRects(400, 160, "dwindle", 8, 0.55, 0, "slave");
+        compare(dw.length, 3);
+        compare(dw[0].x, 0);
+        compare(dw[0].height, 160);
+        verify(dw[1].x >= dw[0].x + dw[0].width + 8);
+        compare(dw[1].x, dw[2].x);
+        verify(dw[2].y >= dw[1].y + dw[1].height + 8);
+
+        var fs = previewLogic.computeWindowRects(400, 160, "dwindle", 8, 0.55, 1, "slave");
+        compare(fs.length, 3);
+        compare(fs[0].x, 0);
+        compare(fs[1].x, 0);
+        compare(fs[2].height, 160);
+
+        var msLow = previewLogic.computeWindowRects(400, 160, "master", 6, 0.35, 0, "master");
+        var msHigh = previewLogic.computeWindowRects(400, 160, "master", 6, 0.70, 0, "inherit");
+        compare(msLow.length, 3);
+        compare(msHigh.length, 3);
+        verify(msHigh[0].width > msLow[0].width);
+        compare(msLow[0].title, "New Master");
+        compare(msHigh[1].title, "Inherit 1");
+
+        // Variable window counts (1..5) and resizeDelta
+        var one = previewLogic.computeWindowRects(400, 200, "dwindle", 8, 0.55, 0, "slave", 1, 0);
+        compare(one.length, 1);
+        compare(one[0].width, 400);
+        compare(one[0].height, 200);
+
+        for (var cnt = 2; cnt <= 5; cnt++) {
+            var dRects = previewLogic.computeWindowRects(420, 220, "dwindle", 6, 0.55, cnt % 2, "slave", cnt, 0.14);
+            var mRects = previewLogic.computeWindowRects(420, 220, "master", 6, 0.55, 0, "slave", cnt, -0.14);
+            compare(dRects.length, cnt);
+            compare(mRects.length, cnt);
+            for (var ri = 0; ri < cnt; ri++) {
+                verify(dRects[ri].width > 0 && dRects[ri].height > 0);
+                verify(mRects[ri].width > 0 && mRects[ri].height > 0);
+                for (var rj = ri + 1; rj < cnt; rj++) {
+                    var dDisjoint = (dRects[ri].x + dRects[ri].width <= dRects[rj].x)
+                        || (dRects[rj].x + dRects[rj].width <= dRects[ri].x)
+                        || (dRects[ri].y + dRects[ri].height <= dRects[rj].y)
+                        || (dRects[rj].y + dRects[rj].height <= dRects[ri].y);
+                    var mDisjoint = (mRects[ri].x + mRects[ri].width <= mRects[rj].x)
+                        || (mRects[rj].x + mRects[rj].width <= mRects[ri].x)
+                        || (mRects[ri].y + mRects[ri].height <= mRects[rj].y)
+                        || (mRects[rj].y + mRects[rj].height <= mRects[ri].y);
+                    verify(dDisjoint);
+                    verify(mDisjoint);
+                }
+            }
+        }
+    }
+
+    function test_setting_control_values_equal() {
+        verify(floatLogic.valuesEqual("float", 0.94 + 0.06, 1.0));
+        verify(floatLogic.valuesEqual("float", 0.9600001, 0.96));
+        verify(!floatLogic.valuesEqual("float", 0.95, 0.96));
+        verify(intLogic.valuesEqual("int", 8, 8.0));
+        verify(!intLogic.valuesEqual("int", 8, 9));
+        verify(boolLogic.valuesEqual("bool", true, 1));
+        verify(!boolLogic.valuesEqual("bool", true, false));
+        verify(colorLogic.valuesEqual("color", "0xEE0B0E10", " 0xee0b0e10 "));
+        verify(!colorLogic.valuesEqual("color", "0xee0b0e10", "0xff000000"));
+        verify(enumLogic.valuesEqual("enum", "master", "master"));
+        verify(!enumLogic.valuesEqual("enum", "master", "dwindle"));
+    }
+
+    function test_display_control_scale_and_dropdown_helpers() {
+        compare(dispLogic.clampScale(0.1), 0.5);
+        compare(dispLogic.clampScale(4.5), 3.0);
+        compare(dispLogic.clampScale(1.27), 1.25);
+        compare(dispLogic.clampScale(1.28), 1.3);
+
+        compare(dispLogic.formatScale(1.0), "1x");
+        compare(dispLogic.formatScale(1.25), "1.25x");
+        compare(dispLogic.formatScale(1.5), "1.5x");
+
+        var tOpts = dispLogic.transformOptions();
+        compare(tOpts.length, 8);
+        compare(tOpts[0].value, "0");
+        compare(tOpts[0].label, "Normal");
+        compare(tOpts[7].value, "7");
+        compare(tOpts[7].label, "Flipped 270°");
+
+        var mOpts = dispLogic.modeOptions(["1920x1200@60.00Hz", "2560x1440@144.00Hz"]);
+        compare(mOpts.length, 2);
+        compare(mOpts[0].value, "1920x1200@60.00");
+        compare(mOpts[0].label, "1920x1200@60.00Hz");
+        compare(mOpts[1].value, "2560x1440@144.00");
+
+        var mirOpts = dispLogic.mirrorOptions([{ name: "eDP-1" }, { name: "HDMI-A-1" }], "eDP-1");
+        compare(mirOpts.length, 2);
+        compare(mirOpts[0].value, "none");
+        compare(mirOpts[1].value, "HDMI-A-1");
+    }
+
+    function test_keyboard_control_grouping() {
+        var sampleBinds = [
+            { id: "1", category: "Apps", dispatcher: { path: "exec_cmd", arg_summary: "/usr/local/bin/spectacle-hypr --region" } },
+            { id: "2", category: "Media & Hardware", dispatcher: { path: "exec_cmd", arg_summary: "grim -g \"$(slurp)\" - | spectacle --edit-nonexistent" } },
+            { id: "3", category: "Media & Hardware", dispatcher: { path: "exec_cmd", arg_summary: "quickshell ipc call launcher toggle" } },
+            { id: "4", category: "Media & Hardware", dispatcher: { path: "exec_cmd", arg_summary: "playerctl play-pause" } },
+            { id: "5", category: "Apps", dispatcher: { path: "exec_cmd", arg_summary: "kitty" } },
+            { id: "6", category: "Apps", dispatcher: { path: "exec_cmd", arg_summary: "kitty -e htop" } },
+            { id: "7", category: "Apps", dispatcher: { path: "exec_cmd", arg_summary: "kitty --title float" } },
+            { id: "8", category: "Apps", dispatcher: { path: "exec_cmd", arg_summary: "firefox" } },
+            { id: "9", category: "Windows", dispatcher: { path: "killactive", arg_summary: "" } },
+            { id: "10", category: "Workspaces", dispatcher: { path: "workspace", arg_summary: "1" } },
+            { id: "11", category: "System", dispatcher: { path: "exec_cmd", arg_summary: "pkill -x wlogout || wlogout -b 5" } }
+        ];
+
+        compare(kbLogic.extractExecKey(sampleBinds[0]), "spectacle");
+        compare(kbLogic.extractExecKey(sampleBinds[1]), "spectacle");
+        compare(kbLogic.extractExecKey(sampleBinds[10]), "wlogout");
+
+        var groups = kbLogic.groupShortcuts(sampleBinds);
+        var byId = {};
+        for (var i = 0; i < groups.length; i++) {
+            byId[groups[i].id] = groups[i];
+        }
+
+        compare(byId["tool:spectacle"].title, "Spectacle & Screenshots");
+        compare(byId["tool:spectacle"].binds.length, 2);
+        compare(byId["tool:quickshell"].binds.length, 1);
+        compare(byId["tool:playerctl"].binds.length, 1);
+        compare(byId["app:kitty"].title, "Kitty");
+        compare(byId["app:kitty"].binds.length, 3);
+        compare(byId["app_launchers"].binds.length, 1);
+        compare(byId["windows"].binds.length, 1);
+        compare(byId["workspaces"].binds.length, 1);
+        compare(byId["system"].binds.length, 1);
+    }
+
+    function test_display_clean_scale_stops_and_contrast() {
+        var dims = dispLogic.parseModeDimensions("2560x1440@144.00Hz", 1920, 1200);
+        compare(dims.width, 2560);
+        compare(dims.height, 1440);
+
+        var dimsFallback = dispLogic.parseModeDimensions("", 1920, 1200);
+        compare(dimsFallback.width, 1920);
+        compare(dimsFallback.height, 1200);
+
+        var stops1200 = dispLogic.supportedScaleStops(1920, 1200, [], 1.25);
+        compare(stops1200, [1, 1.25, 1.5, 1.6, 2, 2.5, 3]);
+
+        var stops1440 = dispLogic.supportedScaleStops(2560, 1440, [], 1.0);
+        compare(stops1440, [1, 1.25, 1.6, 2, 2.5]);
+
+        compare(dispLogic.scaleStopIndex(stops1200, 1.5), 2);
+        compare(dispLogic.nearestScaleStopIndex(stops1200, 0.0), 0);
+        compare(dispLogic.nearestScaleStopIndex(stops1200, 1.0), 6);
+        compare(dispLogic.nearestScaleStopIndex(stops1200, 0.34), 2);
+
+        compare(Qt.colorEqual(Deck.contrastOn("#b8cfa6"), Deck.bg), true);
+        compare(Qt.colorEqual(Deck.contrastOn("#1f3a60"), Deck.fg), true);
+    }
+
+    function test_power_epp_slider_and_lid_dropdown() {
+        var epps = ["default", "performance", "balance_performance", "balance_power", "power"];
+        compare(pwrLogic.eppShortLabel("performance"), "Perf");
+        compare(pwrLogic.eppShortLabel("balance_performance"), "Bal");
+        compare(pwrLogic.eppShortLabel("balance_power"), "Saver");
+        compare(pwrLogic.eppShortLabel("power"), "Max");
+        compare(pwrLogic.eppShortLabel("default"), "Def");
+
+        compare(pwrLogic.eppStopIndex(epps, "performance"), 1);
+        compare(pwrLogic.eppStopIndex(epps, "power"), 4);
+        compare(pwrLogic.eppStopIndex(epps, "unknown"), 0);
+
+        compare(pwrLogic.nearestEppIndex(epps, -0.2), 0);
+        compare(pwrLogic.nearestEppIndex(epps, 0.25), 1);
+        compare(pwrLogic.nearestEppIndex(epps, 0.5), 2);
+        compare(pwrLogic.nearestEppIndex(epps, 1.4), 4);
+
+        var lidOpts = pwrLogic.lidActionOptions();
+        compare(lidOpts.length, 3);
+        compare(lidOpts[0].value, "suspend");
+        compare(lidOpts[0].label, "Sleep");
+        compare(lidOpts[1].value, "lock");
+        compare(lidOpts[1].label, "Lock");
+        compare(lidOpts[2].value, "ignore");
+        compare(lidOpts[2].label, "Do Nothing");
     }
 }

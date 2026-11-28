@@ -90,12 +90,18 @@ Item {
         allowTwoColumns: true
 
         header: PageHeader {
+            icon: "󰁯"
             title: "Backups"
             subtitle: "Inspect diffs and safely restore configuration snapshots."
 
-            ActionButton {
-                text: BackupsService.loading ? "Refreshing..." : "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: BackupsService.loading || BackupsService.busy
+                tooltipText: (BackupsService.loading || BackupsService.busy) ? "Refreshing..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !BackupsService.busy
                 onClicked: BackupsService.reload()
             }

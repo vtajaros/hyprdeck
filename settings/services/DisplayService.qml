@@ -50,6 +50,43 @@ Singleton {
         return cmd;
     }
 
+    function findOutput(outputName) {
+        var list = root.outputs || [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].name === outputName) {
+                return list[i];
+            }
+        }
+        return null;
+    }
+
+    function _normModeStr(m) {
+        var s = String(m || "").trim();
+        if (s.toLowerCase().slice(-2) === "hz") {
+            return s.slice(0, -2).trim();
+        }
+        return s;
+    }
+
+    function _fieldEqualsOriginal(outObj, fieldName, val) {
+        if (!outObj) return false;
+        if (fieldName === "scale") {
+            return Math.abs(Number(val) - Number(outObj.scale || 1.0)) < 1e-4;
+        }
+        if (fieldName === "mode") {
+            var origMode = outObj.current_mode !== undefined ? outObj.current_mode : outObj.mode;
+            return _normModeStr(val) === _normModeStr(origMode);
+        }
+        if (fieldName === "disabled") {
+            return Boolean(val) === Boolean(outObj.disabled);
+        }
+        if (fieldName === "transform" || fieldName === "vrr") {
+            return Math.round(Number(val)) === Math.round(Number(outObj[fieldName] || 0));
+        }
+        return String(val === null || val === undefined ? "" : val)
+            === String(outObj[fieldName] === null || outObj[fieldName] === undefined ? "" : outObj[fieldName]);
+    }
+
     function effectiveField(outputObj, fieldName) {
         if (!outputObj) return null;
         var name = outputObj.name || "";
@@ -63,9 +100,29 @@ Singleton {
     function setOutputDraft(outputName, fieldName, val) {
         var next = Object.assign({}, root.draftOutputs);
         var entry = Object.assign({}, next[outputName] || {});
-        entry.output = outputName;
-        entry[fieldName] = val;
-        next[outputName] = entry;
+        var outObj = findOutput(outputName);
+
+        if (_fieldEqualsOriginal(outObj, fieldName, val)) {
+            delete entry[fieldName];
+        } else {
+            entry.output = outputName;
+            entry[fieldName] = val;
+        }
+
+        var hasOtherKeys = false;
+        var keys = Object.keys(entry);
+        for (var i = 0; i < keys.length; i++) {
+            if (keys[i] !== "output") {
+                hasOtherKeys = true;
+                break;
+            }
+        }
+
+        if (hasOtherKeys) {
+            next[outputName] = entry;
+        } else {
+            delete next[outputName];
+        }
         root.draftOutputs = next;
         root.error = "";
         root.statusMessage = "";

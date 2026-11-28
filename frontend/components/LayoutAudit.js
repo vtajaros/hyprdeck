@@ -4,6 +4,10 @@ function _isActionBtn(it) {
     return !!(it && it.compact !== undefined && it.variant !== undefined && it.horizontalPadding !== undefined);
 }
 
+function _isIconBtn(it) {
+    return !!(it && it.isIconButton === true);
+}
+
 function _isTextItem(it) {
     return !!(it && it.contentWidth !== undefined && it.elide !== undefined && it.wrapMode !== undefined && it.maximumLineCount !== undefined);
 }
@@ -40,7 +44,7 @@ function _isDropdownSelect(it) {
 }
 
 function _isInteractiveControl(it) {
-    return _isActionBtn(it) || _isTextInputControl(it) || _isRawTextInput(it) || _isDropdownSelect(it) || _isCompactInteractiveBox(it);
+    return _isActionBtn(it) || _isIconBtn(it) || _isTextInputControl(it) || _isRawTextInput(it) || _isDropdownSelect(it) || _isCompactInteractiveBox(it);
 }
 
 function _isPageViewport(it) {
@@ -71,6 +75,9 @@ function _itemLabel(it) {
     if (it.objectName && it.objectName.length > 0) return it.objectName;
     if (_isActionBtn(it)) {
         return "Button(\"" + String(it.text || "") + "\")";
+    }
+    if (_isIconBtn(it)) {
+        return "IconButton(\"" + String(it.tooltipText || it.iconText || "") + "\")";
     }
     if (_isDropdownSelect(it)) {
         return "Dropdown(\"" + String(it.currentLabel || "") + "\")";
@@ -178,6 +185,7 @@ function auditItem(pageRoot, textEnums, opts) {
 
     function _isRowCandidate(node) {
         if (!node || !node.visible || node.opacity <= 0.01) return false;
+        if (node.allowSpread === true) return false;
         if (node.width < 200 || node.height < 20 || node.height > 200) return false;
         if (node.objectName === "pageHeader" || node.objectName === "sectionCardHeader" || _isKeybindRow(node)) return false;
         if (_isFlickableOrGrid(node) || _isInteractiveControl(node) || _isTextItem(node)) return false;
@@ -201,10 +209,11 @@ function auditItem(pageRoot, textEnums, opts) {
         var label = _itemLabel(node);
         var curPath = path ? (path + "/" + label) : label;
         var isBtn = _isActionBtn(node);
+        var isIconBtn = _isIconBtn(node);
         var isIn = _isTextInputControl(node);
         var isDd = _isDropdownSelect(node);
         var isTxt = _isTextItem(node);
-        var isOpaqueControl = isBtn || isIn || isDd;
+        var isOpaqueControl = isBtn || isIconBtn || isIn || isDd;
 
         var nodeLimit = activeLimit;
         if (_isPageViewport(node)) {
@@ -242,7 +251,7 @@ function auditItem(pageRoot, textEnums, opts) {
             });
         }
 
-        var skipStretch = inStretchSkip || node.objectName === "pageHeader" || node.objectName === "sectionCardHeader" || _isKeybindRow(node);
+        var skipStretch = inStretchSkip || node.allowSpread === true || node.objectName === "pageHeader" || node.objectName === "sectionCardHeader" || _isKeybindRow(node);
         if (stretchThreshold > 0 && !skipStretch && _isRowCandidate(node)) {
             // Check whether any direct/nested proper child is itself a row candidate (so we only inspect leaf rows)
             var hasSubRow = false;

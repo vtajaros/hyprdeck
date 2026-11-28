@@ -197,12 +197,18 @@ Item {
         allowTwoColumns: true
 
         header: PageHeader {
+            icon: "󰀻"
             title: "Default Applications"
             subtitle: "Choose which applications open common file types and URL schemes (changes apply immediately)."
 
-            ActionButton {
-                text: "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: DefaultAppsService.loading || DefaultAppsService.busy
+                tooltipText: (DefaultAppsService.loading || DefaultAppsService.busy) ? "Refreshing..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !DefaultAppsService.loading && !DefaultAppsService.busy
                 onClicked: DefaultAppsService.reload()
             }

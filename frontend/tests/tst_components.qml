@@ -452,6 +452,30 @@ Item {
             verify(ptNarrow.y > 12);
             row.destroy();
 
+            // descriptionInTooltip + right-aligned controls stay compact single-row when wide, stack when narrow
+            var tipRow = controlRowComp.createObject(testRoot, {
+                width: 500,
+                descriptionInTooltip: true,
+                groupControls: false
+            });
+            verify(tipRow !== null);
+            wait(10);
+            compare(tipRow.allowSpread, true);
+            compare(tipRow.stacked, false);
+            var tipBtn = findChild(tipRow, "ctrlBtn");
+            verify(tipBtn !== null);
+            var ptTipWide = tipBtn.mapToItem(tipRow, 0, 0);
+            // Right-aligned inside 500 card with 12px padding -> 500 - 12 - 96 = 392
+            compare(Math.round(ptTipWide.x), 392);
+
+            tipRow.width = 240;
+            wait(10);
+            compare(tipRow.stacked, true);
+            var ptTipNarrow = tipBtn.mapToItem(tipRow, 0, 0);
+            compare(Math.round(ptTipNarrow.x), 12);
+            verify(ptTipNarrow.y > 12);
+            tipRow.destroy();
+
             var card = sectionCardActionComp.createObject(testRoot);
             verify(card !== null);
             wait(10);

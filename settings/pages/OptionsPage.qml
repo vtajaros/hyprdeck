@@ -28,12 +28,96 @@ Item {
         return out;
     }
 
+    readonly property bool isSearching: root.searchQuery.trim().length > 0
+    readonly property bool useTwoColumns: viewport.twoColumns && !root.isSearching
+    readonly property bool useGroupedView: !root.isSearching && (root.section === "appearance" || root.section === "desktop")
+    readonly property var enumOptions: {
+        var opts = root.filteredOptions || [];
+        var out = [];
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i] && opts[i].type === "enum") out.push(opts[i]);
+        }
+        return out;
+    }
+    readonly property var boolOptions: {
+        var opts = root.filteredOptions || [];
+        var out = [];
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i] && opts[i].type === "bool") out.push(opts[i]);
+        }
+        return out;
+    }
+    readonly property var nonChipOptions: {
+        var opts = root.filteredOptions || [];
+        var out = [];
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i] && opts[i].type !== "bool" && opts[i].type !== "enum") out.push(opts[i]);
+        }
+        return out;
+    }
+    function _isLayoutGroup(grp) {
+        return grp === "Window Layout" || grp === "Dwindle Layout" || grp === "Master Layout";
+    }
+    function _isAppearanceGeometryGroup(grp) {
+        return grp === "Gaps & Borders" || grp === "Decoration";
+    }
+    function _orderedDesktopOptions(opts, wantLayout) {
+        var list = opts || [];
+        var enums = [];
+        var sliders = [];
+        var bools = [];
+        for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (!o) continue;
+            if (_isLayoutGroup(o.group) !== wantLayout) continue;
+            if (o.type === "enum") enums.push(o);
+            else if (o.type === "bool") bools.push(o);
+            else sliders.push(o);
+        }
+        return enums.concat(sliders).concat(bools);
+    }
+    function _appearanceSideOptions(opts, wantGeometry) {
+        var list = opts || [];
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (!o) continue;
+            if (_isAppearanceGeometryGroup(o.group) === wantGeometry) out.push(o);
+        }
+        return out;
+    }
+    readonly property var groupedLeftOptions: root.section === "appearance"
+        ? _appearanceSideOptions(root.filteredOptions, true)
+        : _orderedDesktopOptions(root.filteredOptions, true)
+    readonly property var groupedRightOptions: root.section === "appearance"
+        ? _appearanceSideOptions(root.filteredOptions, false)
+        : _orderedDesktopOptions(root.filteredOptions, false)
+    readonly property var optionRows: {
+        var opts = root.nonChipOptions || [];
+        var rows = [];
+        if (root.useTwoColumns) {
+            for (var i = 0; i < opts.length; i += 2) {
+                rows.push({
+                    left: opts[i],
+                    right: (i + 1 < opts.length) ? opts[i + 1] : null
+                });
+            }
+        } else {
+            for (var j = 0; j < opts.length; j++) {
+                rows.push({ left: opts[j], right: null });
+            }
+        }
+        return rows;
+    }
+
     PageViewport {
         id: viewport
         anchors.fill: parent
-        widthProfile: "form"
+        widthProfile: "grid"
+        allowTwoColumns: true
 
         header: PageHeader {
+            icon: root.isSearching ? "󰍉" : (root.section === "appearance" ? "󰃟" : "󰖲")
             title: root.searchQuery.trim().length > 0
                 ? ("Search Results (" + root.filteredOptions.length + ")")
                 : root.pageTitle
@@ -47,7 +131,7 @@ Item {
                 id: resetSectionBtn
                 visible: root.searchQuery.trim().length === 0
                 text: "Reset to Defaults"
-                variant: "danger"
+                variant: "accent"
                 compact: true
                 enabled: !SettingsService.busy && SettingsService.includeInstalled
                 onClicked: SettingsService.resetSection(root.section)
@@ -106,17 +190,25 @@ Item {
             message: "Try a different search query."
         }
 
-        Column {
-            visible: root.filteredOptions.length > 0
+        HyprlandPreviewCard {
+            visible: !root.isSearching && (root.section === "appearance" || root.section === "desktop")
+            section: root.section
+            compactHeight: viewport.layoutShort
             width: viewport.innerWidth
-            spacing: viewport.sectionSpacing
+        }
+
+        Flow {
+            visible: !root.useGroupedView && root.enumOptions.length > 0
+            width: viewport.innerWidth
+            spacing: Deck.space8
+            readonly property bool allowSpread: true
 
             Repeater {
-                model: root.filteredOptions
-                delegate: SettingRow {
+                model: root.enumOptions
+                delegate: EnumOptionChip {
                     required property var modelData
-                    width: parent.width
                     option: modelData
+                    maxWidth: viewport.innerWidth
                     currentValue: SettingsService.effectiveValue(modelData)
                     modified: SettingsService.isOptionModified(modelData)
                     hasOverride: SettingsService.hasOverride(modelData)
@@ -125,6 +217,162 @@ Item {
                     }
                     onResetRequested: function(optionId) {
                         SettingsService.markReset(optionId);
+                    }
+                }
+            }
+        }
+
+        Flow {
+            visible: !root.useGroupedView && root.boolOptions.length > 0
+            width: viewport.innerWidth
+            spacing: Deck.space8
+            readonly property bool allowSpread: true
+
+            Repeater {
+                model: root.boolOptions
+                delegate: BoolToggleChip {
+                    required property var modelData
+                    option: modelData
+                    maxWidth: viewport.innerWidth
+                    currentValue: !!SettingsService.effectiveValue(modelData)
+                    modified: SettingsService.isOptionModified(modelData)
+                    hasOverride: SettingsService.hasOverride(modelData)
+                    onValueEdited: function(optionId, newValue) {
+                        SettingsService.setDraft(optionId, newValue);
+                    }
+                    onResetRequested: function(optionId) {
+                        SettingsService.markReset(optionId);
+                    }
+                }
+            }
+        }
+
+        Column {
+            visible: !root.useGroupedView && root.nonChipOptions.length > 0
+            width: viewport.innerWidth
+            spacing: viewport.sectionSpacing
+
+            Repeater {
+                model: root.optionRows
+                delegate: Row {
+                    id: optRowPair
+                    required property var modelData
+                    readonly property bool allowSpread: true
+                    readonly property bool hasRight: !!(modelData && modelData.right)
+                    readonly property real pairHeight: hasRight
+                        ? Math.max(leftOpt.implicitHeight, rightOpt.implicitHeight)
+                        : leftOpt.implicitHeight
+                    width: parent.width
+                    spacing: root.useTwoColumns ? viewport.columnSpacing : 0
+
+                    SettingRow {
+                        id: leftOpt
+                        width: root.useTwoColumns ? viewport.twoColumnCardWidth : parent.width
+                        height: root.useTwoColumns ? optRowPair.pairHeight : implicitHeight
+                        option: optRowPair.modelData.left
+                        currentValue: SettingsService.effectiveValue(optRowPair.modelData.left)
+                        modified: SettingsService.isOptionModified(optRowPair.modelData.left)
+                        hasOverride: SettingsService.hasOverride(optRowPair.modelData.left)
+                        onValueEdited: function(optionId, newValue) {
+                            SettingsService.setDraft(optionId, newValue);
+                        }
+                        onResetRequested: function(optionId) {
+                            SettingsService.markReset(optionId);
+                        }
+                    }
+
+                    SettingRow {
+                        id: rightOpt
+                        visible: root.useTwoColumns && optRowPair.hasRight
+                        width: viewport.twoColumnCardWidth
+                        height: optRowPair.pairHeight
+                        option: optRowPair.hasRight ? optRowPair.modelData.right : ({})
+                        currentValue: optRowPair.hasRight ? SettingsService.effectiveValue(optRowPair.modelData.right) : null
+                        modified: optRowPair.hasRight ? SettingsService.isOptionModified(optRowPair.modelData.right) : false
+                        hasOverride: optRowPair.hasRight ? SettingsService.hasOverride(optRowPair.modelData.right) : false
+                        onValueEdited: function(optionId, newValue) {
+                            SettingsService.setDraft(optionId, newValue);
+                        }
+                        onResetRequested: function(optionId) {
+                            SettingsService.markReset(optionId);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Appearance & Desktop Behavior: two grouped SectionCards side-by-side below Live Preview
+        Flow {
+            id: groupedColumns
+            visible: root.useGroupedView && root.filteredOptions.length > 0
+            width: viewport.innerWidth
+            spacing: root.useTwoColumns ? viewport.columnSpacing : viewport.sectionSpacing
+            readonly property bool allowSpread: true
+
+            SectionCard {
+                id: leftGroupCard
+                title: root.section === "appearance" ? "Window & Geometry" : "Layout & Tiling"
+                subtitle: root.section === "appearance"
+                    ? "Gaps, borders, corner rounding, and window opacity."
+                    : "Tiling algorithm, split behavior, and window rules."
+                width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
+                height: root.useTwoColumns ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
+                cardPadding: viewport.cardPadding
+                spacing: 2
+
+                Repeater {
+                    model: root.groupedLeftOptions
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: index > 0
+                        cardPadding: 4
+                        option: modelData
+                        currentValue: SettingsService.effectiveValue(modelData)
+                        modified: SettingsService.isOptionModified(modelData)
+                        hasOverride: SettingsService.hasOverride(modelData)
+                        onValueEdited: function(optionId, newValue) {
+                            SettingsService.setDraft(optionId, newValue);
+                        }
+                        onResetRequested: function(optionId) {
+                            SettingsService.markReset(optionId);
+                        }
+                    }
+                }
+            }
+
+            SectionCard {
+                id: rightGroupCard
+                title: root.section === "appearance" ? "Effects & Animations" : "Behavior & Cursor"
+                subtitle: root.section === "appearance"
+                    ? "Background blur, drop shadows, and motion."
+                    : "Focus, animations, display wake, and cursor hiding."
+                width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
+                height: root.useTwoColumns ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
+                cardPadding: viewport.cardPadding
+                spacing: 2
+
+                Repeater {
+                    model: root.groupedRightOptions
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: index > 0
+                        cardPadding: 4
+                        option: modelData
+                        currentValue: SettingsService.effectiveValue(modelData)
+                        modified: SettingsService.isOptionModified(modelData)
+                        hasOverride: SettingsService.hasOverride(modelData)
+                        onValueEdited: function(optionId, newValue) {
+                            SettingsService.setDraft(optionId, newValue);
+                        }
+                        onResetRequested: function(optionId) {
+                            SettingsService.markReset(optionId);
+                        }
                     }
                 }
             }

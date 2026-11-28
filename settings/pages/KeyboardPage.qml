@@ -1,6 +1,8 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import "../theme"
 import "../shared_components"
+import "../components"
 import "../services"
 import "../keybind_studio/pages" as StudioPages
 import "../keybind_studio/services" as StudioServices
@@ -15,6 +17,12 @@ Item {
     property string selectedSubmap: "All"
     property int expandedIndex: -1
     property int selectedIndex: 0
+    property var expandedGroupIds: ({})
+    property string expandedBindId: ""
+
+    KeyboardControlLogic {
+        id: kbLogic
+    }
 
     readonly property var filteredBinds: StudioServices.KeybindData.filter(
         root.searchText,
@@ -22,10 +30,52 @@ Item {
         root.selectedSubmap
     )
 
+    readonly property bool hasActiveFilter: root.searchText.trim().length > 0
+        || root.selectedCategory !== "All"
+        || root.selectedSubmap !== "All"
+
+    readonly property var groupedBinds: kbLogic.groupShortcuts(root.filteredBinds)
+
+    readonly property bool allGroupsExpanded: {
+        if (!groupedBinds || groupedBinds.length === 0) return false;
+        for (var i = 0; i < groupedBinds.length; i++) {
+            if (!isGroupExpanded(groupedBinds[i].id)) return false;
+        }
+        return true;
+    }
+
+    function isGroupExpanded(groupId) {
+        var val = root.expandedGroupIds[groupId];
+        if (val !== undefined) return !!val;
+        return root.hasActiveFilter;
+    }
+
+    function toggleGroupExpanded(groupId) {
+        var copy = Object.assign({}, root.expandedGroupIds);
+        copy[groupId] = !root.isGroupExpanded(groupId);
+        root.expandedGroupIds = copy;
+    }
+
+    function setAllGroupsExpanded(expanded) {
+        var copy = {};
+        var list = root.groupedBinds || [];
+        for (var i = 0; i < list.length; i++) {
+            copy[list[i].id] = expanded;
+        }
+        root.expandedGroupIds = copy;
+    }
+
+    function resetGroupUiState() {
+        root.expandedIndex = -1;
+        root.expandedBindId = "";
+        root.expandedGroupIds = ({});
+    }
+
     PageViewport {
         id: viewport
         anchors.fill: parent
-        widthProfile: "dense"
+        widthProfile: "grid"
+        allowTwoColumns: true
 
         readonly property string rowLayoutClass: ResponsiveLogic.computeLayoutClass(
             viewport.innerWidth,
@@ -35,22 +85,20 @@ Item {
         header: [
             PageHeader {
                 width: viewport.innerWidth
+                icon: "󰌌"
                 title: "Keyboard Shortcuts"
                 subtitle: "Inspect, search, record, and edit Hyprland keybindings."
 
-                ActionButton {
-                    text: "Refresh"
-                    compact: true
+                IconButton {
+                    iconText: "󰑐"
+                    circular: true
+                    spinning: StudioServices.KeybindData.loading
+                    tooltipText: StudioServices.KeybindData.loading ? "Refreshing..." : "Refresh"
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    iconPixelSize: 15
                     enabled: !StudioServices.KeybindData.loading
                     onClicked: StudioServices.KeybindData.reload()
-                }
-
-                ActionButton {
-                    visible: KeyboardService.available
-                    text: "Pop Out"
-                    compact: true
-                    enabled: !KeyboardService.busy
-                    onClicked: KeyboardService.openWindow()
                 }
             },
 
@@ -97,122 +145,151 @@ Item {
             }
         ]
 
-        // All Keybindings Tab
+        // All Keybindings Tab (smart collapsible groups + 2-column grid of compact shortcut cards)
         Column {
             visible: root.activeTab === "all"
             width: viewport.innerWidth
             spacing: viewport.sectionSpacing
 
-            // Search + Add Keybind + Category Chips Card
+            // Search + Expand/Collapse + Add Keybind + Category Chips Card
             SectionCard {
                 width: parent.width
                 cardPadding: Deck.space12
                 spacing: Deck.space12
 
-            Item {
-                id: searchRow
-                width: parent.width
-                readonly property bool stacked: width < 420
-                implicitHeight: stacked
-                    ? (bindSearch.height + Deck.space8 + addBindBtn.height)
-                    : Math.max(bindSearch.height, addBindBtn.height)
-                height: implicitHeight
+                Item {
+                    id: searchRow
+                    width: parent.width
+                    readonly property bool stacked: width < 560
+                    readonly property real actionsW: (toggleAllBtn.visible ? (toggleAllBtn.width + Deck.space8) : 0) + addBindBtn.width
+                    readonly property real actionsH: Math.max(toggleAllBtn.visible ? toggleAllBtn.height : 0, addBindBtn.height)
+                    implicitHeight: stacked
+                        ? (bindSearch.height + Deck.space8 + actionsH)
+                        : Math.max(bindSearch.height, actionsH)
+                    height: implicitHeight
 
-                SearchField {
-                    id: bindSearch
-                    x: 0
-                    y: 0
-                    width: searchRow.stacked
-                        ? searchRow.width
-                        : Math.max(160, searchRow.width - addBindBtn.width - Deck.space12)
-                    placeholder: "Search keybindings (e.g. 'super enter', 'workspace', 'kitty')..."
-                    onTextChanged: {
-                        root.expandedIndex = -1;
-                        root.searchText = text;
-                    }
-                    onCleared: {
-                        root.expandedIndex = -1;
-                        root.searchText = "";
-                    }
-                }
-
-                ActionButton {
-                    id: addBindBtn
-                    x: searchRow.stacked ? 0 : Math.max(0, searchRow.width - width)
-                    y: searchRow.stacked ? (bindSearch.height + Deck.space8) : 0
-                    variant: "accent"
-                    iconText: ""
-                    text: "Add Keybind"
-                    onClicked: StudioServices.EditService.requestAdd()
-                }
-            }
-
-            StudioComponents.CategoryChips {
-                width: parent.width
-                categories: StudioServices.KeybindData.categories
-                totalCount: StudioServices.KeybindData.binds ? StudioServices.KeybindData.binds.length : 0
-                selectedCategory: root.selectedCategory
-                onCategorySelected: function(cat) {
-                    root.expandedIndex = -1;
-                    root.selectedCategory = cat;
-                }
-            }
-
-            // Submap selector + count row
-            Flow {
-                width: parent.width
-                spacing: 8
-
-                Text {
-                    text: (StudioServices.KeybindData.submaps && StudioServices.KeybindData.submaps.length > 0)
-                        ? "Submap:"
-                        : "No submaps in this config"
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.muted
-                }
-
-                Repeater {
-                    model: (StudioServices.KeybindData.submaps && StudioServices.KeybindData.submaps.length > 0)
-                        ? ["All"].concat(StudioServices.KeybindData.submaps)
-                        : []
-                    delegate: Rectangle {
-                        required property string modelData
-                        height: 20
-                        width: subTxt.implicitWidth + 10
-                        radius: 4
-                        color: root.selectedSubmap === modelData ? Deck.accent : Deck.elevated
-                        border.width: 1
-                        border.color: Deck.alpha(Deck.muted, 0.25)
-
-                        Text {
-                            id: subTxt
-                            anchors.centerIn: parent
-                            text: modelData
-                            font.family: Deck.fontFamily
-                            font.pixelSize: 10
-                            color: root.selectedSubmap === modelData ? Deck.bg : Deck.fg
+                    SearchField {
+                        id: bindSearch
+                        x: 0
+                        y: searchRow.stacked ? 0 : Math.round((searchRow.implicitHeight - height) / 2)
+                        width: searchRow.stacked
+                            ? searchRow.width
+                            : Math.max(160, searchRow.width - searchRow.actionsW - Deck.space12)
+                        placeholder: "Search keybindings (e.g. 'super enter', 'workspace', 'kitty')..."
+                        onTextChanged: {
+                            if (root.searchText !== text) {
+                                root.resetGroupUiState();
+                                root.searchText = text;
+                            }
                         }
+                        onCleared: {
+                            root.resetGroupUiState();
+                            root.searchText = "";
+                        }
+                    }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.expandedIndex = -1;
-                                root.selectedSubmap = modelData;
+                    Connections {
+                        target: root
+                        function onSearchTextChanged() {
+                            if (bindSearch.text !== root.searchText) {
+                                bindSearch.text = root.searchText;
                             }
                         }
                     }
+
+                    Flow {
+                        id: actionsFlow
+                        x: searchRow.stacked ? 0 : Math.max(0, searchRow.width - width)
+                        y: searchRow.stacked
+                            ? (bindSearch.height + Deck.space8)
+                            : Math.round((searchRow.implicitHeight - height) / 2)
+                        width: searchRow.stacked ? searchRow.width : searchRow.actionsW
+                        spacing: Deck.space8
+
+                        ActionButton {
+                            id: toggleAllBtn
+                            visible: root.groupedBinds && root.groupedBinds.length > 0
+                            text: root.allGroupsExpanded ? "Collapse All" : "Expand All"
+                            onClicked: root.setAllGroupsExpanded(!root.allGroupsExpanded)
+                        }
+
+                        ActionButton {
+                            id: addBindBtn
+                            variant: "accent"
+                            iconText: ""
+                            text: "Add Keybind"
+                            onClicked: StudioServices.EditService.requestAdd()
+                        }
+                    }
                 }
 
-                Text {
-                    text: "•  " + root.filteredBinds.length + " of " + (StudioServices.KeybindData.binds ? StudioServices.KeybindData.binds.length : 0) + " keybindings"
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.muted
+                StudioComponents.CategoryChips {
+                    width: parent.width
+                    categories: StudioServices.KeybindData.categories
+                    totalCount: StudioServices.KeybindData.binds ? StudioServices.KeybindData.binds.length : 0
+                    selectedCategory: root.selectedCategory
+                    onCategorySelected: function(cat) {
+                        root.resetGroupUiState();
+                        root.selectedCategory = cat;
+                    }
+                }
+
+                // Submap selector + count row
+                Flow {
+                    width: parent.width
+                    spacing: 8
+
+                    Text {
+                        text: (StudioServices.KeybindData.submaps && StudioServices.KeybindData.submaps.length > 0)
+                            ? "Submap:"
+                            : "No submaps in this config"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+
+                    Repeater {
+                        model: (StudioServices.KeybindData.submaps && StudioServices.KeybindData.submaps.length > 0)
+                            ? ["All"].concat(StudioServices.KeybindData.submaps)
+                            : []
+                        delegate: Rectangle {
+                            required property string modelData
+                            height: 20
+                            width: subTxt.implicitWidth + 10
+                            radius: 4
+                            color: root.selectedSubmap === modelData ? Deck.accent : Deck.elevated
+                            border.width: 1
+                            border.color: Deck.alpha(Deck.muted, 0.25)
+
+                            Text {
+                                id: subTxt
+                                anchors.centerIn: parent
+                                text: modelData
+                                font.family: Deck.fontFamily
+                                font.pixelSize: 10
+                                color: root.selectedSubmap === modelData ? Deck.bg : Deck.fg
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.resetGroupUiState();
+                                    root.selectedSubmap = modelData;
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "•  " + root.filteredBinds.length + " of " + (StudioServices.KeybindData.binds ? StudioServices.KeybindData.binds.length : 0) + " keybindings"
+                            + (root.groupedBinds && root.groupedBinds.length > 0 ? (" in " + root.groupedBinds.length + " groups") : "")
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
                 }
             }
-        }
 
             // Loading state
             SectionCard {
@@ -252,44 +329,90 @@ Item {
                 icon: ""
                 title: "No keybindings match your search"
                 message: "Try searching for another key, description, or action."
-                buttonText: root.searchText ? "Clear Search" : ""
+                buttonText: root.hasActiveFilter ? "Clear Filters" : ""
                 onButtonClicked: {
-                    bindSearch.text = "";
+                    root.resetGroupUiState();
                     root.searchText = "";
                     root.selectedCategory = "All";
                     root.selectedSubmap = "All";
                 }
             }
 
-            // Single-column Keybindings list (dense 800px at max -> 3-column KeybindRow with inline edit)
-            Column {
-                visible: (!StudioServices.KeybindData.loading || (StudioServices.KeybindData.binds && StudioServices.KeybindData.binds.length > 0))
-                    && !StudioServices.KeybindData.error
-                    && root.filteredBinds.length > 0
+            // Smart collapsible app/category groups (2-column when collapsed, full-width when expanded)
+            Flow {
+                id: groupsFlow
+                readonly property bool allowSpread: true
                 width: parent.width
-                spacing: Deck.space8
+                spacing: Deck.space12
+
+                readonly property bool twoColGroups: width >= 700
+                readonly property real collapsedWidth: twoColGroups
+                    ? Math.floor((width - spacing) / 2)
+                    : width
 
                 Repeater {
-                    model: (root.visible && root.activeTab === "all") ? root.filteredBinds : []
-                    delegate: StudioComponents.KeybindRow {
+                    model: (!StudioServices.KeybindData.error && root.groupedBinds) ? root.groupedBinds : []
+                    delegate: SectionCard {
+                        id: groupCard
                         required property var modelData
-                        required property int index
-                        width: parent.width
-                        layoutClass: viewport.rowLayoutClass
-                        bindData: modelData
-                        isSelected: root.selectedIndex === index
-                        isExpanded: root.expandedIndex === index
-                        onToggleExpand: {
-                            root.selectedIndex = index;
-                            root.expandedIndex = (root.expandedIndex === index) ? -1 : index;
+                        readonly property bool groupExpanded: root.isGroupExpanded(modelData.id)
+
+                        width: groupExpanded ? groupsFlow.width : groupsFlow.collapsedWidth
+                        cardPadding: Deck.space12
+                        spacing: Deck.space12
+                        clickableHeader: true
+                        title: modelData.title
+                        subtitle: modelData.binds.length === 1 ? "1 shortcut" : (modelData.binds.length + " shortcuts")
+                        onHeaderClicked: root.toggleGroupExpanded(modelData.id)
+
+                        headerAction: [
+                            Text {
+                                text: groupCard.groupExpanded ? "▾  Collapse" : "▸  Expand"
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.DemiBold
+                                color: groupCard.groupExpanded ? Deck.accent : Deck.muted
+                            }
+                        ]
+
+                        Flow {
+                            id: groupFlow
+                            readonly property bool allowSpread: true
+                            visible: groupCard.groupExpanded
+                            width: parent.width
+                            spacing: Deck.space12
+
+                            readonly property bool twoCol: width >= 740
+                            readonly property real colWidth: twoCol
+                                ? Math.floor((width - spacing) / 2)
+                                : width
+
+                            Repeater {
+                                model: groupCard.groupExpanded ? groupCard.modelData.binds : []
+                                delegate: StudioComponents.KeybindRow {
+                                    required property var modelData
+                                    required property int index
+                                    width: groupFlow.colWidth
+                                    compactGrid: true
+                                    layoutClass: viewport.rowLayoutClass
+                                    bindData: modelData
+                                    isSelected: root.expandedBindId === String(modelData.id)
+                                    isExpanded: root.expandedBindId === String(modelData.id)
+                                    onToggleExpand: {
+                                        var bid = String(modelData.id);
+                                        root.expandedBindId = (root.expandedBindId === bid) ? "" : bid;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Companion Warning Banner
+            // Companion file warning footer
             Rectangle {
-                visible: (StudioServices.EditService.companionWarning.length > 0) || StudioServices.KeybindData.hasCompanionConf
+                readonly property bool showBanner: (StudioServices.EditService.companionWarning.length > 0) || StudioServices.KeybindData.hasCompanionConf
+                visible: showBanner && !StudioServices.KeybindData.error
                 width: parent.width
                 height: Math.max(28, companionTxt.implicitHeight + 10)
                 radius: Deck.radiusSmall
@@ -324,7 +447,7 @@ Item {
                 anchors.fill: parent
                 visible: root.activeTab === "conflicts"
                 onRequestShowInList: function(query) {
-                    bindSearch.text = query || "";
+                    root.resetGroupUiState();
                     root.searchText = query || "";
                     root.selectedCategory = "All";
                     root.selectedSubmap = "All";

@@ -5,10 +5,13 @@ Item {
     id: root
     objectName: "pageHeader"
 
+    property string icon: ""
     property string title: ""
     property string subtitle: ""
     property real spacing: Deck.space12
     default property alias actions: actionsFlow.data
+
+    readonly property real iconOffset: root.icon.length > 0 ? (32 + 10) : 0
 
     TextMetrics {
         id: titleMetrics
@@ -36,27 +39,51 @@ Item {
 
     readonly property bool hasActions: actionsNaturalWidth > 0
     readonly property bool wrapped: ResponsiveLogic.shouldWrapHeaderActions(
-        root.width, titleMetrics.advanceWidth, root.actionsNaturalWidth, root.spacing
+        root.width, titleMetrics.advanceWidth + root.iconOffset, root.actionsNaturalWidth, root.spacing
     )
     readonly property real inlineActionsWidth: (!root.wrapped && root.hasActions)
         ? Math.min(root.actionsNaturalWidth, root.width)
         : 0
-    readonly property real _rowMaxHeight: Math.max(titleCol.implicitHeight, actionsFlow.implicitHeight)
+    readonly property real _leftBlockHeight: Math.max(titleCol.implicitHeight, root.icon.length > 0 ? 32 : 0)
+    readonly property real _rowMaxHeight: Math.max(_leftBlockHeight, actionsFlow.implicitHeight)
 
     width: parent ? parent.width : implicitWidth
-    implicitWidth: Math.max(titleCol.implicitWidth + (hasActions ? root.spacing + actionsNaturalWidth : 0), 200)
+    implicitWidth: Math.max(titleCol.implicitWidth + root.iconOffset + (hasActions ? root.spacing + actionsNaturalWidth : 0), 200)
     implicitHeight: root.wrapped
-        ? (titleCol.implicitHeight + (root.hasActions ? Deck.space8 + actionsFlow.implicitHeight : 0))
+        ? (_leftBlockHeight + (root.hasActions ? Deck.space8 + actionsFlow.implicitHeight : 0))
         : root._rowMaxHeight
     height: implicitHeight
 
-    Column {
-        id: titleCol
+    Rectangle {
+        id: iconBadge
+        visible: root.icon.length > 0
         x: 0
         y: root.wrapped ? 0 : Math.max(0, Math.round((root._rowMaxHeight - height) / 2))
-        width: root.wrapped
+        width: 32
+        height: 32
+        radius: 8
+        color: Deck.alpha(Deck.accent, 0.15)
+        border.width: 1
+        border.color: Deck.alpha(Deck.accent, 0.55)
+
+        Text {
+            anchors.centerIn: parent
+            text: root.icon
+            font.family: Deck.fontFamily
+            font.pixelSize: 16
+            color: Deck.accent
+        }
+    }
+
+    Column {
+        id: titleCol
+        x: root.iconOffset
+        y: root.wrapped
+            ? Math.max(0, Math.round((root._leftBlockHeight - height) / 2))
+            : Math.max(0, Math.round((root._rowMaxHeight - height) / 2))
+        width: Math.max(0, (root.wrapped
             ? root.width
-            : Math.max(0, root.width - root.inlineActionsWidth - (root.hasActions ? root.spacing : 0))
+            : (root.width - root.inlineActionsWidth - (root.hasActions ? root.spacing : 0))) - root.iconOffset)
         spacing: 4
 
         Text {
@@ -88,7 +115,7 @@ Item {
         onChildrenChanged: _rev++
         x: root.wrapped ? 0 : Math.max(0, root.width - width)
         y: root.wrapped
-            ? (titleCol.implicitHeight + Deck.space8)
+            ? (root._leftBlockHeight + Deck.space8)
             : Math.max(0, Math.round((root._rowMaxHeight - height) / 2))
         width: root.wrapped ? root.width : root.inlineActionsWidth
         spacing: Deck.space8

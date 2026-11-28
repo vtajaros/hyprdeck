@@ -50,6 +50,44 @@ QtObject {
         return String(epp || "");
     }
 
+    function eppShortLabel(epp) {
+        var e = String(epp || "").toLowerCase();
+        if (e === "performance") return "Perf";
+        if (e === "balance_performance") return "Bal";
+        if (e === "balance_power") return "Saver";
+        if (e === "power") return "Max";
+        if (e === "default") return "Def";
+        return String(epp || "");
+    }
+
+    function eppStopIndex(available, current) {
+        var list = available || [];
+        var cur = String(current || "");
+        for (var i = 0; i < list.length; i++) {
+            if (String(list[i] || "") === cur) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    function nearestEppIndex(available, ratio) {
+        var list = available || [];
+        if (list.length <= 1) return 0;
+        var r = Number(ratio);
+        if (!isFinite(r)) r = 0;
+        r = Math.max(0, Math.min(1, r));
+        return Math.round(r * (list.length - 1));
+    }
+
+    function lidActionOptions() {
+        return [
+            { value: "suspend", label: "Sleep" },
+            { value: "lock", label: "Lock" },
+            { value: "ignore", label: "Do Nothing" }
+        ];
+    }
+
     function needsTurboConfirm(targetEnabled) {
         return targetEnabled === false;
     }

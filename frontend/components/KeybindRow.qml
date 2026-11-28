@@ -11,6 +11,7 @@ Rectangle {
     property bool isExpanded: false
     property bool isSelected: false
     property string layoutClass: "expanded"
+    property bool compactGrid: false
     signal toggleExpand()
 
     readonly property string rowMode: ResponsiveLogic.keybindRowModeForClass(layoutClass)
@@ -79,11 +80,13 @@ Rectangle {
         Item {
             id: topRowItem
             width: parent.width
-            height: root.rowMode === "stacked"
-                ? stackedCol.implicitHeight
-                : (root.rowMode === "two-line"
-                    ? twoLineCol.implicitHeight
-                    : Math.max(shortcutCol.implicitHeight, Math.max(descCol.implicitHeight, Math.max(badgesCol.implicitHeight, 28))))
+            height: root.compactGrid
+                ? compactGridRow.implicitHeight
+                : (root.rowMode === "stacked"
+                    ? stackedCol.implicitHeight
+                    : (root.rowMode === "two-line"
+                        ? twoLineCol.implicitHeight
+                        : Math.max(shortcutCol.implicitHeight, Math.max(descCol.implicitHeight, Math.max(badgesCol.implicitHeight, 28)))))
 
             MouseArea {
                 id: mouseArea
@@ -93,10 +96,110 @@ Rectangle {
                 onClicked: root.toggleExpand()
             }
 
+            // === COMPACT GRID MODE (Settings 2-column cards: keys + desc + optional stacked pill + edit) ===
+            Item {
+                id: compactGridRow
+                width: parent.width
+                visible: root.compactGrid
+                implicitHeight: Math.max(compactKeys.implicitHeight, Math.max(compactDesc.implicitHeight, 28))
+
+                readonly property int keyColW: Math.min(196, Math.max(126, Math.round(width * 0.36)))
+                readonly property bool hasConflict: !!(root.bindData && root.bindData.conflict_ids && root.bindData.conflict_ids.length > 0)
+
+                ShortcutKeys {
+                    id: compactKeys
+                    x: 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: compactGridRow.keyColW
+                    wrap: true
+                    parts: (root.compactGrid && root.bindData) ? KeybindData.shortcutParts(root.bindData) : []
+                }
+
+                Rectangle {
+                    id: compactEditBtn
+                    visible: !root.isPopupMode
+                    width: 28
+                    height: 24
+                    radius: 4
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: compactPencilMa.containsMouse ? Deck.alpha(Deck.accent, 0.2) : "transparent"
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: ""
+                        font.family: Deck.fontFamily
+                        font.pixelSize: 10
+                        color: compactPencilMa.containsMouse ? Deck.accent : Deck.alpha(Deck.muted, 0.65)
+                    }
+
+                    MouseArea {
+                        id: compactPencilMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: EditService.requestEdit(root.bindData)
+                    }
+                }
+
+                Rectangle {
+                    id: compactConflictBadge
+                    visible: compactGridRow.hasConflict
+                    anchors.right: compactEditBtn.visible ? compactEditBtn.left : parent.right
+                    anchors.rightMargin: compactEditBtn.visible ? 6 : 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 20
+                    width: compactConflictTxt.implicitWidth + 10
+                    radius: 4
+                    color: Deck.alpha(Deck.warning, 0.2)
+                    border.width: 1
+                    border.color: Deck.alpha(Deck.warning, 0.6)
+
+                    Text {
+                        id: compactConflictTxt
+                        anchors.centerIn: parent
+                        text: "stacked"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: 9
+                        font.weight: Font.Bold
+                        color: Deck.warning
+                    }
+                }
+
+                Text {
+                    id: compactDesc
+                    objectName: "elideOk"
+                    anchors.left: compactKeys.right
+                    anchors.leftMargin: 10
+                    anchors.right: compactConflictBadge.visible
+                        ? compactConflictBadge.left
+                        : (compactEditBtn.visible ? compactEditBtn.left : parent.right)
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.bindData ? KeybindData.descriptionText(root.bindData) : ""
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSize
+                    font.weight: Font.DemiBold
+                    color: Deck.fg
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+
+                    ToolTip.visible: compactDescHover.containsMouse && compactDesc.truncated
+                    ToolTip.text: compactDesc.text
+                    MouseArea {
+                        id: compactDescHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.NoButton
+                    }
+                }
+            }
+
             // === MODE 1: COLUMNS (regular / wide) ===
             Item {
                 anchors.fill: parent
-                visible: root.rowMode === "columns"
+                visible: !root.compactGrid && root.rowMode === "columns"
 
                 readonly property int catColW: Math.min(130, Math.max(76, Math.round(parent.width * 0.16)))
                 readonly property int keyColW: Math.min(260, Math.max(150, Math.round(parent.width * 0.28)))
@@ -114,7 +217,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width
                         wrap: true
-                        parts: root.bindData ? KeybindData.shortcutParts(root.bindData) : []
+                        parts: (!root.compactGrid && root.rowMode === "columns" && root.bindData) ? KeybindData.shortcutParts(root.bindData) : []
                     }
                 }
 
@@ -160,7 +263,7 @@ Rectangle {
                     spacing: 4
 
                     Repeater {
-                        model: root.badgeItems
+                        model: (!root.compactGrid && root.rowMode === "columns") ? root.badgeItems : []
                         delegate: Rectangle {
                             height: 20
                             width: badgeText.implicitWidth + (modelData.type === "stacked" ? 10 : 8)
@@ -263,7 +366,7 @@ Rectangle {
             Column {
                 id: twoLineCol
                 width: parent.width
-                visible: root.rowMode === "two-line"
+                visible: !root.compactGrid && root.rowMode === "two-line"
                 spacing: 6
 
                 Row {
@@ -279,7 +382,7 @@ Rectangle {
                             id: twoLineKeys
                             width: parent.width
                             wrap: true
-                            parts: root.bindData ? KeybindData.shortcutParts(root.bindData) : []
+                            parts: (!root.compactGrid && root.rowMode === "two-line" && root.bindData) ? KeybindData.shortcutParts(root.bindData) : []
                         }
                     }
 
@@ -330,7 +433,11 @@ Rectangle {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: overflowMenu.popup(twoLineOverflow, 0, twoLineOverflow.height)
+                            onClicked: {
+                                if (overflowMenuLoader.item) {
+                                    overflowMenuLoader.item.popup(twoLineOverflow, 0, twoLineOverflow.height);
+                                }
+                            }
                         }
                     }
                 }
@@ -374,7 +481,7 @@ Rectangle {
                     }
 
                     Repeater {
-                        model: root.badgeItems
+                        model: (!root.compactGrid && root.rowMode === "two-line") ? root.badgeItems : []
                         delegate: Rectangle {
                             height: 20
                             width: badgeTxt2.implicitWidth + 8
@@ -400,7 +507,7 @@ Rectangle {
             Column {
                 id: stackedCol
                 width: parent.width
-                visible: root.rowMode === "stacked"
+                visible: !root.compactGrid && root.rowMode === "stacked"
                 spacing: 6
 
                 Row {
@@ -410,7 +517,7 @@ Rectangle {
                     ShortcutKeys {
                         width: Math.max(40, parent.width - (stackedOverflow.visible ? 36 : 0))
                         wrap: true
-                        parts: root.bindData ? KeybindData.shortcutParts(root.bindData) : []
+                        parts: (!root.compactGrid && root.rowMode === "stacked" && root.bindData) ? KeybindData.shortcutParts(root.bindData) : []
                     }
 
                     Rectangle {
@@ -435,7 +542,11 @@ Rectangle {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: overflowMenu.popup(stackedOverflow, 0, stackedOverflow.height)
+                            onClicked: {
+                                if (overflowMenuLoader.item) {
+                                    overflowMenuLoader.item.popup(stackedOverflow, 0, stackedOverflow.height);
+                                }
+                            }
                         }
                     }
                 }
@@ -502,7 +613,7 @@ Rectangle {
                     }
 
                     Repeater {
-                        model: root.badgeItems
+                        model: (!root.compactGrid && root.rowMode === "stacked") ? root.badgeItems : []
                         delegate: Rectangle {
                             height: 20
                             width: badgeTxt3.implicitWidth + 8
@@ -525,186 +636,227 @@ Rectangle {
             }
         }
 
-        Menu {
-            id: overflowMenu
-            MenuItem {
-                text: (root.bindData && root.bindData.generated) ? "Edit Description" : "Edit"
-                onTriggered: EditService.requestEdit(root.bindData)
-            }
-            MenuItem {
-                text: "Disable"
-                enabled: !(root.bindData && root.bindData.generated)
-                onTriggered: EditService.requestCommentOut(root.bindData)
-            }
-            MenuItem {
-                text: "Delete"
-                enabled: !(root.bindData && root.bindData.generated)
-                onTriggered: EditService.requestDelete(root.bindData)
+        Loader {
+            id: overflowMenuLoader
+            active: root.actionsCollapsed && !root.isPopupMode
+            sourceComponent: Component {
+                Menu {
+                    MenuItem {
+                        text: (root.bindData && root.bindData.generated) ? "Edit Description" : "Edit"
+                        onTriggered: EditService.requestEdit(root.bindData)
+                    }
+                    MenuItem {
+                        text: "Disable"
+                        enabled: !(root.bindData && root.bindData.generated)
+                        onTriggered: EditService.requestCommentOut(root.bindData)
+                    }
+                    MenuItem {
+                        text: "Delete"
+                        enabled: !(root.bindData && root.bindData.generated)
+                        onTriggered: EditService.requestDelete(root.bindData)
+                    }
+                }
             }
         }
 
-        // Expanded details section: grid with fixed label column (~80px) and selectable text
-        Rectangle {
-            width: parent.width
-            height: root.isExpanded ? detailsCol.implicitHeight + 20 : 0
+        // Expanded details section (lazy-loaded only when expanded)
+        Loader {
+            id: detailsLoader
+            active: root.isExpanded
             visible: root.isExpanded
-            clip: true
-            radius: 6
-            color: Deck.alpha(Deck.bg, 0.7)
-            border.width: 1
-            border.color: Deck.alpha(Deck.muted, 0.18)
+            width: parent.width
+            height: (active && item) ? item.implicitHeight : 0
+            sourceComponent: Component {
+                Rectangle {
+                    width: parent ? parent.width : 0
+                    implicitHeight: detailsCol.implicitHeight + 20
+                    height: implicitHeight
+                    clip: true
+                    radius: 6
+                    color: Deck.alpha(Deck.bg, 0.7)
+                    border.width: 1
+                    border.color: Deck.alpha(Deck.muted, 0.18)
 
-            Column {
-                id: detailsCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 10
-                spacing: 8
-
-                // Row 1: Source file with "~" replacement + ":line"
-                Row {
-                    width: parent.width
-                    spacing: 8
-
-                    Text {
-                        width: 80
-                        text: "Source:"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        font.weight: Font.Bold
-                        color: Deck.muted
-                    }
-
-                    TextEdit {
-                        width: parent.width - 88
-                        text: root.displaySource
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: Deck.fg
-                        readOnly: true
-                        selectByMouse: true
-                        selectionColor: Deck.alpha(Deck.accent, 0.4)
-                        selectedTextColor: Deck.fg
-                        wrapMode: TextEdit.WrapAnywhere
-                    }
-                }
-
-                // Row 2: Config original line
-                Row {
-                    width: parent.width
-                    spacing: 8
-
-                    Text {
-                        width: 80
-                        text: "Config:"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        font.weight: Font.Bold
-                        color: Deck.muted
-                    }
-
-                    TextEdit {
-                        width: parent.width - 88
-                        text: root.bindData ? (root.bindData.original_line || "") : ""
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: Deck.accent
-                        readOnly: true
-                        selectByMouse: true
-                        selectionColor: Deck.alpha(Deck.accent, 0.4)
-                        selectedTextColor: Deck.fg
-                        wrapMode: TextEdit.WrapAnywhere
-                    }
-                }
-
-                // Row 3: Submap (visible only when non-empty)
-                Row {
-                    width: parent.width
-                    spacing: 8
-                    visible: !!(root.bindData && root.bindData.submap)
-
-                    Text {
-                        width: 80
-                        text: "Submap:"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        font.weight: Font.Bold
-                        color: Deck.muted
-                    }
-
-                    TextEdit {
-                        width: parent.width - 88
-                        text: root.bindData ? (root.bindData.submap || "") : ""
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: Deck.fg
-                        readOnly: true
-                        selectByMouse: true
-                        selectionColor: Deck.alpha(Deck.accent, 0.4)
-                        selectedTextColor: Deck.fg
-                    }
-                }
-
-                // Row 4: Action buttons (Disable / Delete) or Loop Notice (12px spacing above)
-                Flow {
-                    id: actionsRow
-                    width: parent.width
-                    spacing: 10
-                    visible: !root.isPopupMode
-
-                    ActionButton {
-                        variant: "accent"
-                        iconText: ""
-                        text: (root.bindData && root.bindData.generated) ? "Edit Description" : "Edit"
-                        enabled: true
-                        onClicked: EditService.requestEdit(root.bindData)
-                    }
-
-                    ActionButton {
-                        variant: "neutral"
-                        iconText: ""
-                        text: "Disable"
-                        enabled: !(root.bindData && root.bindData.generated)
-                        onClicked: EditService.requestCommentOut(root.bindData)
-                    }
-
-                    ActionButton {
-                        variant: "danger"
-                        iconText: ""
-                        text: "Delete"
-                        enabled: !(root.bindData && root.bindData.generated)
-                        onClicked: EditService.requestDelete(root.bindData)
-                    }
-
-                    // Loop generated notice (disabled editing)
-                    Row {
+                    Column {
+                        id: detailsCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
                         spacing: 8
-                        width: Math.min(implicitWidth, parent.width)
-                        visible: !!(root.bindData && root.bindData.generated)
 
-                        Rectangle {
-                            width: 22
-                            height: 22
-                            radius: 4
-                            color: Deck.alpha(Deck.muted, 0.15)
+                        // Row 0 (Compact grid): Command / dispatcher action
+                        Row {
+                            visible: root.compactGrid && !!(root.bindData && KeybindData.actionText(root.bindData).length > 0)
+                            width: parent.width
+                            spacing: 8
+
                             Text {
-                                anchors.centerIn: parent
-                                text: ""
+                                width: 80
+                                text: "Command:"
                                 font.family: Deck.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.Bold
                                 color: Deck.muted
+                            }
+
+                            TextEdit {
+                                width: parent.width - 88
+                                text: root.bindData ? KeybindData.actionText(root.bindData) : ""
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                color: Deck.fg
+                                readOnly: true
+                                selectByMouse: true
+                                wrapMode: TextEdit.WrapAnywhere
                             }
                         }
 
-                        Text {
-                            width: Math.min(implicitWidth, parent.width - 30)
-                            wrapMode: Text.WordWrap
-                            text: "generated by a loop at " + root.displaySource + " (only description can be edited)"
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            color: Deck.muted
-                            font.italic: true
+                        // Row 1: Source file with "~" replacement + ":line"
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Text {
+                                width: 80
+                                text: "Source:"
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.Bold
+                                color: Deck.muted
+                            }
+
+                            TextEdit {
+                                width: parent.width - 88
+                                text: root.displaySource
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                color: Deck.fg
+                                readOnly: true
+                                selectByMouse: true
+                                selectionColor: Deck.alpha(Deck.accent, 0.4)
+                                selectedTextColor: Deck.fg
+                                wrapMode: TextEdit.WrapAnywhere
+                            }
+                        }
+
+                        // Row 2: Config original line
+                        Row {
+                            width: parent.width
+                            spacing: 8
+
+                            Text {
+                                width: 80
+                                text: "Config:"
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.Bold
+                                color: Deck.muted
+                            }
+
+                            TextEdit {
+                                width: parent.width - 88
+                                text: root.bindData ? (root.bindData.original_line || "") : ""
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                color: Deck.accent
+                                readOnly: true
+                                selectByMouse: true
+                                selectionColor: Deck.alpha(Deck.accent, 0.4)
+                                selectedTextColor: Deck.fg
+                                wrapMode: TextEdit.WrapAnywhere
+                            }
+                        }
+
+                        // Row 3: Submap (visible only when non-empty)
+                        Row {
+                            width: parent.width
+                            spacing: 8
+                            visible: !!(root.bindData && root.bindData.submap)
+
+                            Text {
+                                width: 80
+                                text: "Submap:"
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.Bold
+                                color: Deck.muted
+                            }
+
+                            TextEdit {
+                                width: parent.width - 88
+                                text: root.bindData ? (root.bindData.submap || "") : ""
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                color: Deck.fg
+                                readOnly: true
+                                selectByMouse: true
+                                selectionColor: Deck.alpha(Deck.accent, 0.4)
+                                selectedTextColor: Deck.fg
+                            }
+                        }
+
+                        // Row 4: Action buttons (Disable / Delete) or Loop Notice (12px spacing above)
+                        Flow {
+                            id: actionsRow
+                            width: parent.width
+                            spacing: 10
+                            visible: !root.isPopupMode
+
+                            ActionButton {
+                                variant: "accent"
+                                iconText: ""
+                                text: (root.bindData && root.bindData.generated) ? "Edit Description" : "Edit"
+                                enabled: true
+                                onClicked: EditService.requestEdit(root.bindData)
+                            }
+
+                            ActionButton {
+                                variant: "neutral"
+                                iconText: ""
+                                text: "Disable"
+                                enabled: !(root.bindData && root.bindData.generated)
+                                onClicked: EditService.requestCommentOut(root.bindData)
+                            }
+
+                            ActionButton {
+                                variant: "danger"
+                                iconText: ""
+                                text: "Delete"
+                                enabled: !(root.bindData && root.bindData.generated)
+                                onClicked: EditService.requestDelete(root.bindData)
+                            }
+
+                            // Loop generated notice (disabled editing)
+                            Row {
+                                spacing: 8
+                                width: Math.min(implicitWidth, parent.width)
+                                visible: !!(root.bindData && root.bindData.generated)
+
+                                Rectangle {
+                                    width: 22
+                                    height: 22
+                                    radius: 4
+                                    color: Deck.alpha(Deck.muted, 0.15)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: ""
+                                        font.family: Deck.fontFamily
+                                        font.pixelSize: 11
+                                        color: Deck.muted
+                                    }
+                                }
+
+                                Text {
+                                    width: Math.min(implicitWidth, parent.width - 30)
+                                    wrapMode: Text.WordWrap
+                                    text: "generated by a loop at " + root.displaySource + " (only description can be edited)"
+                                    font.family: Deck.fontFamily
+                                    font.pixelSize: Deck.fontSizeSmall
+                                    color: Deck.muted
+                                    font.italic: true
+                                }
+                            }
                         }
                     }
                 }

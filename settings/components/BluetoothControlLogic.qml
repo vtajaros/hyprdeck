@@ -62,4 +62,34 @@ QtObject {
         if (rssi === undefined || rssi === null) return "";
         return String(rssi) + " dBm";
     }
+
+    function adapterSubtitle(controller, showDetails) {
+        if (!controller) {
+            return "Bluetooth controller, paired devices, and scanning.";
+        }
+        var label = "Adapter: " + String(controller.alias || "hci0");
+        if (showDetails && controller.address) {
+            label += " (" + String(controller.address) + ")";
+        }
+        return label;
+    }
+
+    function pairedDeviceSubtitle(device, showDetails) {
+        if (!device) return "";
+        var parts = [device.is_audio ? "Audio" : "Paired device"];
+        if (showDetails && device.address) {
+            parts.push(String(device.address));
+        }
+        return parts.join(" · ");
+    }
+
+    function discoveredDeviceSubtitle(device, showDetails) {
+        if (!device) return "";
+        var parts = [];
+        var rssiTxt = rssiLabel(device.rssi);
+        if (rssiTxt.length > 0) parts.push(rssiTxt);
+        if (showDetails && device.address) parts.push(String(device.address));
+        if (parts.length === 0) return "Nearby device";
+        return parts.join(" · ");
+    }
 }

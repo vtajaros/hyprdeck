@@ -88,6 +88,86 @@ Item {
         return inputLogic.groupOptions(InputService.options, groupName, excludeIds);
     }
 
+    function _orderedInputOptions(opts) {
+        var list = opts || [];
+        var enums = [];
+        var sliders = [];
+        var bools = [];
+        for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (!o) continue;
+            if (o.type === "enum") enums.push(o);
+            else if (o.type === "bool") bools.push(o);
+            else sliders.push(o);
+        }
+        return enums.concat(sliders).concat(bools);
+    }
+
+    function _partitionMouseOptions(wantBools) {
+        var list = _groupOptions(inputLogic.mouseGroupName(), []);
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (!o) continue;
+            if ((o.type === "bool") === wantBools) out.push(o);
+        }
+        return _orderedInputOptions(out);
+    }
+
+    function _partitionTouchpadOptions(wantLeft) {
+        var list = _groupOptions(inputLogic.touchpadGroupName(), []);
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (!o) continue;
+            var isLeft = (o.type !== "bool") || (o.id === "input.touchpad.natural_scroll");
+            if (isLeft === wantLeft) out.push(o);
+        }
+        return _orderedInputOptions(out);
+    }
+
+    component InputOptionCard: SectionCard {
+        id: optCard
+        property var options: []
+        property bool resetToLive: false
+
+        cardPadding: viewport.cardPadding
+        spacing: 2
+
+        function _resetOption(optionId) {
+            var o = InputService.findOption(optionId);
+            if (!o) return;
+            if (optCard.resetToLive) {
+                var baseVal = o.live_value !== undefined ? o.live_value : o.effective_value;
+                if (baseVal !== undefined) InputService.setOptionDraft(optionId, baseVal);
+            } else {
+                InputService.setOptionDraft(optionId, o.default);
+            }
+        }
+
+        Repeater {
+            model: optCard.options
+            delegate: SettingRow {
+                required property var modelData
+                required property int index
+                width: parent.width
+                showCardChrome: false
+                showDivider: index > 0
+                cardPadding: 4
+                option: modelData
+                currentValue: InputService.effectiveOptionValue(modelData.id)
+                modified: InputService.draftOptions.hasOwnProperty(modelData.id)
+                hasOverride: !!modelData.has_override
+                onValueEdited: function(optionId, newValue) {
+                    InputService.setOptionDraft(optionId, newValue);
+                }
+                onResetRequested: function(optionId) {
+                    optCard._resetOption(optionId);
+                }
+            }
+        }
+    }
+
     function _hiddenVirtualCount() {
         var all = InputService.devices || [];
         var n = 0;
@@ -100,15 +180,22 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
-        widthProfile: "form"
+        widthProfile: root.activeTab === "keyboard" ? "form" : "grid"
+        allowTwoColumns: true
 
         header: PageHeader {
+            icon: "󰌌"
             title: "Input"
             subtitle: "Keyboard layouts, XKB options, mouse, touchpad, and per-device rules."
 
-            ActionButton {
-                text: "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: InputService.loading || InputService.busy
+                tooltipText: (InputService.loading || InputService.busy) ? "Refreshing..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !InputService.busy && !InputService.countdownActive
                 onClicked: InputService.reload()
             }
@@ -247,16 +334,19 @@ Item {
 
         // KEYBOARD TAB
         Column {
+            id: kbCol
+            visible: root.activeTab === "keyboard"
             width: viewport.innerWidth
             spacing: Deck.space12
-            visible: root.activeTab === "keyboard"
 
             // Layouts & Variants Card
             SectionCard {
+                id: kbLayoutsCard
                 width: parent.width
-                cardPadding: Deck.space12
+                cardPadding: viewport.cardPadding
                 spacing: Deck.space8
                 title: "Keyboard Layouts & Variants"
+                subtitle: "Active layouts, optional variants, and priority order."
 
                 Column {
                     id: layoutCol
@@ -453,26 +543,14 @@ Item {
             }
 
             // Remaining Keyboard catalog options
-            Repeater {
-                model: root._groupOptions(inputLogic.keyboardGroupName(), ["input.kb_layout", "input.kb_variant", "input.kb_options"])
-                delegate: SettingRow {
-                    required property var modelData
-                    width: viewport.innerWidth
-                    option: modelData
-                    currentValue: InputService.effectiveOptionValue(modelData.id)
-                    modified: InputService.draftOptions.hasOwnProperty(modelData.id)
-                    hasOverride: !!modelData.has_override
-                    onValueEdited: function(optionId, newValue) {
-                        InputService.setOptionDraft(optionId, newValue);
-                    }
-                    onResetRequested: function(optionId) {
-                        var o = InputService.findOption(optionId);
-                        if (o) {
-                            var baseVal = o.live_value !== undefined ? o.live_value : o.effective_value;
-                            if (baseVal !== undefined) InputService.setOptionDraft(optionId, baseVal);
-                        }
-                    }
-                }
+            InputOptionCard {
+                id: kbRepeatCard
+                visible: options.length > 0
+                width: parent.width
+                title: "Repeat & Startup"
+                subtitle: "Key repeat timing and initial lock state."
+                options: root._orderedInputOptions(root._groupOptions(inputLogic.keyboardGroupName(), ["input.kb_layout", "input.kb_variant", "input.kb_options"]))
+                resetToLive: true
             }
 
             // Collapsed-by-default Advanced: XKB Options
@@ -667,22 +745,40 @@ Item {
                 message: "No capable mouse options were detected for this session."
             }
 
-            Repeater {
-                model: root._groupOptions(inputLogic.mouseGroupName(), [])
-                delegate: SettingRow {
-                    required property var modelData
-                    width: viewport.innerWidth
-                    option: modelData
-                    currentValue: InputService.effectiveOptionValue(modelData.id)
-                    modified: InputService.draftOptions.hasOwnProperty(modelData.id)
-                    hasOverride: !!modelData.has_override
-                    onValueEdited: function(optionId, newValue) {
-                        InputService.setOptionDraft(optionId, newValue);
-                    }
-                    onResetRequested: function(optionId) {
-                        var o = InputService.findOption(optionId);
-                        if (o) InputService.setOptionDraft(optionId, o.default);
-                    }
+            Flow {
+                id: mouseColumns
+                readonly property var leftOpts: root._partitionMouseOptions(false)
+                readonly property var rightOpts: root._partitionMouseOptions(true)
+                readonly property bool bothCols: leftOpts.length > 0 && rightOpts.length > 0
+                visible: leftOpts.length > 0 || rightOpts.length > 0
+                width: parent.width
+                spacing: viewport.twoColumns ? viewport.columnSpacing : Deck.space12
+                readonly property bool allowSpread: true
+
+                InputOptionCard {
+                    id: mouseLeftCard
+                    visible: mouseColumns.leftOpts.length > 0
+                    width: (viewport.twoColumns && mouseColumns.bothCols) ? viewport.twoColumnCardWidth : mouseColumns.width
+                    height: (viewport.twoColumns && mouseColumns.bothCols)
+                        ? Math.max(mouseLeftCard.implicitHeight, mouseRightCard.implicitHeight)
+                        : implicitHeight
+                    title: "Tracking & Speed"
+                    subtitle: "Acceleration curve, pointer sensitivity, scroll speed, and focus."
+                    options: mouseColumns.leftOpts
+                    resetToLive: false
+                }
+
+                InputOptionCard {
+                    id: mouseRightCard
+                    visible: mouseColumns.rightOpts.length > 0
+                    width: (viewport.twoColumns && mouseColumns.bothCols) ? viewport.twoColumnCardWidth : mouseColumns.width
+                    height: (viewport.twoColumns && mouseColumns.bothCols)
+                        ? Math.max(mouseLeftCard.implicitHeight, mouseRightCard.implicitHeight)
+                        : implicitHeight
+                    title: "Buttons & Behavior"
+                    subtitle: "Raw input, handedness, and scroll direction."
+                    options: mouseColumns.rightOpts
+                    resetToLive: false
                 }
             }
         }
@@ -702,22 +798,40 @@ Item {
                 message: "No capable touchpad options were detected for this session."
             }
 
-            Repeater {
-                model: root._groupOptions(inputLogic.touchpadGroupName(), [])
-                delegate: SettingRow {
-                    required property var modelData
-                    width: viewport.innerWidth
-                    option: modelData
-                    currentValue: InputService.effectiveOptionValue(modelData.id)
-                    modified: InputService.draftOptions.hasOwnProperty(modelData.id)
-                    hasOverride: !!modelData.has_override
-                    onValueEdited: function(optionId, newValue) {
-                        InputService.setOptionDraft(optionId, newValue);
-                    }
-                    onResetRequested: function(optionId) {
-                        var o = InputService.findOption(optionId);
-                        if (o) InputService.setOptionDraft(optionId, o.default);
-                    }
+            Flow {
+                id: touchpadColumns
+                readonly property var leftOpts: root._partitionTouchpadOptions(true)
+                readonly property var rightOpts: root._partitionTouchpadOptions(false)
+                readonly property bool bothCols: leftOpts.length > 0 && rightOpts.length > 0
+                visible: leftOpts.length > 0 || rightOpts.length > 0
+                width: parent.width
+                spacing: viewport.twoColumns ? viewport.columnSpacing : Deck.space12
+                readonly property bool allowSpread: true
+
+                InputOptionCard {
+                    id: tpLeftCard
+                    visible: touchpadColumns.leftOpts.length > 0
+                    width: (viewport.twoColumns && touchpadColumns.bothCols) ? viewport.twoColumnCardWidth : touchpadColumns.width
+                    height: (viewport.twoColumns && touchpadColumns.bothCols)
+                        ? Math.max(tpLeftCard.implicitHeight, tpRightCard.implicitHeight)
+                        : implicitHeight
+                    title: "Scroll & Drag"
+                    subtitle: "Scroll speed, drag lock, and natural scrolling."
+                    options: touchpadColumns.leftOpts
+                    resetToLive: false
+                }
+
+                InputOptionCard {
+                    id: tpRightCard
+                    visible: touchpadColumns.rightOpts.length > 0
+                    width: (viewport.twoColumns && touchpadColumns.bothCols) ? viewport.twoColumnCardWidth : touchpadColumns.width
+                    height: (viewport.twoColumns && touchpadColumns.bothCols)
+                        ? Math.max(tpLeftCard.implicitHeight, tpRightCard.implicitHeight)
+                        : implicitHeight
+                    title: "Tapping & Palm Rejection"
+                    subtitle: "Tap gestures, clickfinger modes, and typing guard."
+                    options: touchpadColumns.rightOpts
+                    resetToLive: false
                 }
             }
         }
@@ -740,48 +854,60 @@ Item {
                 onClicked: root.showVirtualDevices = !root.showVirtualDevices
             }
 
-            Repeater {
-                model: inputLogic.filterDevices(InputService.devices, root.showVirtualDevices)
-                delegate: DeviceCard {
-                    required property var modelData
-                    width: parent.width
-                    cardPadding: Deck.space12
-                    nested: true
-                    highlighted: InputService.draftDevices.hasOwnProperty(modelData.name)
-                    title: String(modelData.name || "")
-                    badges: [
-                        {
-                            text: "[" + (modelData.category || "other") + (modelData.virtual ? ", virtual" : "") + "]",
-                            textColor: Deck.muted,
-                            bgColor: Deck.elevated
-                        }
-                    ]
+            Flow {
+                id: inputDevFlow
+                width: parent.width
+                spacing: Deck.space8
+                readonly property bool allowSpread: true
+                readonly property bool twoCol: width >= 740
+                readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
 
-                    actions: [
-                        ActionButton {
-                            visible: InputService.draftDevices.hasOwnProperty(modelData.name)
-                            text: "Discard"
-                            compact: true
-                            onClicked: InputService.clearDeviceDraft(modelData.name)
-                        },
-                        ActionButton {
-                            property bool curNat: !!InputService.effectiveDeviceField(modelData, "natural_scroll")
-                            visible: modelData.category === "mouse" || modelData.category === "touchpad"
-                            text: "Natural scroll: " + (curNat ? "On" : "Off")
-                            compact: true
-                            variant: curNat ? "accent" : "neutral"
-                            onClicked: InputService.setDeviceDraft(modelData.name, "natural_scroll", !curNat)
-                        },
-                        ActionButton {
-                            property bool curEnabled: InputService.effectiveDeviceField(modelData, "enabled") !== false
-                            property bool canDisable: inputLogic.canDisableDevice(InputService.devices, InputService.draftDevices, modelData.name)
-                            text: curEnabled ? "Enabled" : "Disabled"
-                            compact: true
-                            variant: curEnabled ? "accent" : "danger"
-                            enabled: !curEnabled || canDisable
-                            onClicked: InputService.setDeviceDraft(modelData.name, "enabled", !curEnabled)
-                        }
-                    ]
+                Repeater {
+                    model: inputLogic.filterDevices(InputService.devices, root.showVirtualDevices)
+                    delegate: DeviceCard {
+                        required property var modelData
+                        width: inputDevFlow.cardW
+                        cardPadding: Deck.space8
+                        nested: true
+                        inlineBadges: true
+                        groupActions: false
+                        minInfoWidth: 160
+                        highlighted: InputService.draftDevices.hasOwnProperty(modelData.name)
+                        title: String(modelData.name || "")
+                        badges: [
+                            {
+                                text: "[" + (modelData.category || "other") + (modelData.virtual ? ", virtual" : "") + "]",
+                                textColor: Deck.muted,
+                                bgColor: Deck.elevated
+                            }
+                        ]
+
+                        actions: [
+                            ActionButton {
+                                visible: InputService.draftDevices.hasOwnProperty(modelData.name)
+                                text: "Discard"
+                                compact: true
+                                onClicked: InputService.clearDeviceDraft(modelData.name)
+                            },
+                            ActionButton {
+                                property bool curNat: !!InputService.effectiveDeviceField(modelData, "natural_scroll")
+                                visible: modelData.category === "mouse" || modelData.category === "touchpad"
+                                text: "Natural scroll: " + (curNat ? "On" : "Off")
+                                compact: true
+                                variant: curNat ? "accent" : "neutral"
+                                onClicked: InputService.setDeviceDraft(modelData.name, "natural_scroll", !curNat)
+                            },
+                            ActionButton {
+                                property bool curEnabled: InputService.effectiveDeviceField(modelData, "enabled") !== false
+                                property bool canDisable: inputLogic.canDisableDevice(InputService.devices, InputService.draftDevices, modelData.name)
+                                text: curEnabled ? "Enabled" : "Disabled"
+                                compact: true
+                                variant: curEnabled ? "accent" : "danger"
+                                enabled: !curEnabled || canDisable
+                                onClicked: InputService.setDeviceDraft(modelData.name, "enabled", !curEnabled)
+                            }
+                        ]
+                    }
                 }
             }
         }

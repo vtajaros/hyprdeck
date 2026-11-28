@@ -148,7 +148,7 @@ Item {
                     font.family: Deck.fontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     font.weight: Font.DemiBold
-                    color: Deck.muted
+                    color: Deck.alpha(Deck.accent, 0.65)
                 }
             }
         }

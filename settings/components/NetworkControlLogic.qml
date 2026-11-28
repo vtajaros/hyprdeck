@@ -67,9 +67,85 @@ QtObject {
         return age > threshold;
     }
 
-    function savedConnectionsExcludingActiveDevices(connections, devices) {
+    function deviceFriendlyName(deviceObj) {
+        if (!deviceObj) return "Network";
+        var t = String(deviceObj.type || "").toLowerCase();
+        if (t === "ethernet" || t === "802-3-ethernet") return "Ethernet";
+        if (t === "wifi" || t === "802-11-wireless") return "Wi-Fi";
+        if (t === "bridge") return "Bridge";
+        if (t === "wireguard") return "WireGuard";
+        if (t === "tun" || t === "vpn") return "VPN";
+        if (t === "bt" || t === "bluetooth") return "Bluetooth";
+        if (t === "loopback") return "Loopback";
+        if (t.length > 0) return t.charAt(0).toUpperCase() + t.slice(1);
+        return String(deviceObj.name || "Network");
+    }
+
+    function deviceStateLabel(deviceObj) {
+        if (!deviceObj) return "";
+        if (deviceObj.is_active) return "Active";
+        var s = String(deviceObj.state || "").trim();
+        if (!s) return "Inactive";
+        return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+
+    function deviceSummarySubtitle(deviceObj) {
+        if (!deviceObj) return "";
+        if (deviceObj.active_connection) {
+            return String(deviceObj.active_connection);
+        }
+        return deviceStateLabel(deviceObj);
+    }
+
+    function deviceTechnicalDetails(deviceObj) {
+        if (!deviceObj) return "";
+        var lines = [];
+        var iface = [];
+        if (deviceObj.name) iface.push("Interface: " + String(deviceObj.name));
+        if (deviceObj.mac) iface.push("MAC: " + String(deviceObj.mac));
+        if (iface.length > 0) lines.push(iface.join(" · "));
+        var net = [];
+        if (deviceObj.ip4_address) net.push("IP: " + String(deviceObj.ip4_address));
+        if (deviceObj.ip4_gateway) net.push("GW: " + String(deviceObj.ip4_gateway));
+        if (net.length > 0) lines.push(net.join(" · "));
+        var dns = deviceObj.ip4_dns || [];
+        if (dns.length > 0) lines.push("DNS: " + dns.join(", "));
+        return lines.join("\n");
+    }
+
+    function activeWifiDevice(devices) {
+        var devs = devices || [];
+        for (var i = 0; i < devs.length; i++) {
+            var d = devs[i];
+            if (!d) continue;
+            var t = String(d.type || "").toLowerCase();
+            if ((t === "wifi" || t === "802-11-wireless") && d.is_active) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    function findSavedConnectionForSsid(connections, ssid) {
+        var target = String(ssid || "");
+        if (!target) return null;
+        var conns = connections || [];
+        for (var i = 0; i < conns.length; i++) {
+            var c = conns[i];
+            if (!c) continue;
+            var t = String(c.type || "").toLowerCase();
+            if (t !== "802-11-wireless" && t !== "wifi") continue;
+            if (String(c.ssid || "") === target || String(c.name || "") === target) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    function savedConnectionsExcludingActiveDevices(connections, devices, includeLoopback) {
         var conns = connections || [];
         var devs = devices || [];
+        var showLoopback = !!includeLoopback;
         var activeNames = ({});
         for (var i = 0; i < devs.length; i++) {
             var d = devs[i];
@@ -81,6 +157,9 @@ QtObject {
         for (var j = 0; j < conns.length; j++) {
             var c = conns[j];
             if (!c) continue;
+            if (!showLoopback && String(c.type || "").toLowerCase() === "loopback") {
+                continue;
+            }
             if (c.name && activeNames[String(c.name)]) {
                 continue;
             }

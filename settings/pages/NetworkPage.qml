@@ -15,7 +15,9 @@ Item {
     property string joinPromptSecurity: ""
     property bool joinPromptOpen: false
     property bool showDetails: false
-    readonly property var savedConnections: netLogic.savedConnectionsExcludingActiveDevices(NetworkService.connections, NetworkService.devices)
+    property bool savedExpanded: false
+    readonly property bool wifiToggleEnabled: NetworkService.available && NetworkService.hasWifiDevice && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
+    readonly property var savedConnections: netLogic.savedConnectionsExcludingActiveDevices(NetworkService.connections, NetworkService.devices, root.showDetails)
 
     function openJoinPrompt(ssid, security) {
         root.joinPromptSsid = String(ssid || "");
@@ -37,11 +39,19 @@ Item {
         widthProfile: "list"
 
         header: PageHeader {
+            icon: "󰖩"
             title: "Network"
             subtitle: (NetworkService.available
                 ? ("Connectivity: " + netLogic.connectivityLabel(NetworkService.general.connectivity) + " · ")
                 : "")
                 + "Interfaces, Wi-Fi networks, and saved connection profiles."
+
+            ToggleSwitch {
+                label: "Wi-Fi"
+                checked: !!NetworkService.general.wifi_enabled
+                enabled: root.wifiToggleEnabled
+                onToggled: NetworkService.requestWifiEnabled(!NetworkService.general.wifi_enabled)
+            }
 
             ActionButton {
                 text: root.showDetails ? "Details: On" : "Details"
@@ -50,17 +60,14 @@ Item {
                 onClicked: root.showDetails = !root.showDetails
             }
 
-            ActionButton {
-                text: NetworkService.general.wifi_enabled ? "Wi-Fi: On" : "Wi-Fi: Off"
-                variant: NetworkService.general.wifi_enabled ? "accent" : "neutral"
-                compact: true
-                enabled: NetworkService.available && NetworkService.hasWifiDevice && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
-                onClicked: NetworkService.requestWifiEnabled(!NetworkService.general.wifi_enabled)
-            }
-
-            ActionButton {
-                text: NetworkService.busy ? "Working..." : "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: NetworkService.busy
+                tooltipText: NetworkService.busy ? "Refreshing..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !NetworkService.busy
                 onClicked: NetworkService.reload(false)
             }
@@ -112,7 +119,7 @@ Item {
                 id: devFlow
                 width: parent.width
                 spacing: Deck.space8
-                readonly property bool twoCol: width >= 740
+                readonly property bool twoCol: width >= 740 && NetworkService.devices.length >= 2
                 readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
 
                 Repeater {
@@ -123,40 +130,23 @@ Item {
                         width: devFlow.cardW
                         cardPadding: Deck.space12
                         nested: true
-                        groupActions: !devFlow.twoCol
+                        inlineBadges: true
+                        groupActions: false
                         highlighted: !!devCard.modelData.is_active
-                        title: String(devCard.modelData.name || "") + " (" + String(devCard.modelData.type || "") + ")"
-                        badges: {
-                            var b = [
-                                {
-                                    text: String(devCard.modelData.state || ""),
-                                    textColor: devCard.modelData.is_active ? Deck.accent : Deck.muted,
-                                    bgColor: Deck.elevated
-                                }
-                            ];
-                            if (devCard.modelData.is_active) {
-                                b.push({
-                                    text: "Active",
-                                    textColor: Deck.accent,
-                                    bgColor: Deck.alpha(Deck.accent, 0.16),
-                                    borderColor: Deck.alpha(Deck.accent, 0.45)
-                                });
+                        title: netLogic.deviceFriendlyName(devCard.modelData)
+                        badges: [
+                            {
+                                text: netLogic.deviceStateLabel(devCard.modelData),
+                                textColor: devCard.modelData.is_active ? Deck.accent : Deck.muted,
+                                bgColor: devCard.modelData.is_active ? Deck.alpha(Deck.accent, 0.16) : Deck.elevated,
+                                borderColor: devCard.modelData.is_active ? Deck.alpha(Deck.accent, 0.45) : Deck.alpha(Deck.muted, 0.25)
                             }
-                            return b;
-                        }
+                        ]
                         subtitle: {
-                            var lines = [];
-                            if (devCard.modelData.active_connection) {
-                                lines.push("Profile: " + String(devCard.modelData.active_connection || ""));
-                                var net = [];
-                                if (devCard.modelData.ip4_address) net.push("IP: " + devCard.modelData.ip4_address);
-                                if (devCard.modelData.ip4_gateway) net.push("GW: " + devCard.modelData.ip4_gateway);
-                                if (net.length > 0) lines.push(net.join(" · "));
-                            }
-                            if ((devCard.modelData.ip4_dns || []).length > 0) {
-                                lines.push("DNS: " + (devCard.modelData.ip4_dns || []).join(", "));
-                            }
-                            return lines.join("\n");
+                            var summary = netLogic.deviceSummarySubtitle(devCard.modelData);
+                            if (!root.showDetails) return summary;
+                            var tech = netLogic.deviceTechnicalDetails(devCard.modelData);
+                            return tech.length > 0 ? (summary + "\n" + tech) : summary;
                         }
                         actions: [
                             ActionButton {
@@ -203,7 +193,7 @@ Item {
                 id: wifiFlow
                 width: parent.width
                 spacing: Deck.space8
-                readonly property bool twoCol: width >= 740
+                readonly property bool twoCol: width >= 740 && NetworkService.wifiNetworks.length >= 2
                 readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
 
                 Repeater {
@@ -214,37 +204,51 @@ Item {
                         width: wifiFlow.cardW
                         cardPadding: Deck.space12
                         nested: true
-                        groupActions: !wifiFlow.twoCol
+                        inlineBadges: true
+                        groupActions: false
                         highlighted: !!wifiCard.modelData.in_use
                         title: wifiCard.modelData.hidden ? "(Hidden network)" : String(wifiCard.modelData.ssid || "")
                         badges: {
-                            var b = [];
-                            if (wifiCard.modelData.in_use) {
-                                b.push({
-                                    text: "Connected",
-                                    textColor: Deck.accent,
-                                    bgColor: Deck.alpha(Deck.accent, 0.18),
-                                    borderColor: Deck.alpha(Deck.accent, 0.4)
-                                });
-                            } else if (wifiCard.modelData.known) {
-                                b.push({
-                                    text: "Saved",
-                                    textColor: Deck.muted,
-                                    bgColor: Deck.elevated
-                                });
+                            if (!wifiCard.modelData.in_use && wifiCard.modelData.known) {
+                                return [
+                                    {
+                                        text: "Saved",
+                                        textColor: Deck.muted,
+                                        bgColor: Deck.elevated
+                                    }
+                                ];
                             }
-                            return b;
+                            return [];
                         }
                         subtitle: "Signal: " + String(wifiCard.modelData.signal || 0) + "%"
                             + (wifiCard.modelData.security ? (" · " + wifiCard.modelData.security) : " · Open")
 
                         actions: [
                             ActionButton {
-                                text: wifiCard.modelData.in_use ? "Connected" : "Connect"
-                                variant: wifiCard.modelData.in_use ? "neutral" : "accent"
+                                id: wifiActionBtn
+                                readonly property bool isConnected: !!wifiCard.modelData.in_use
+                                readonly property var activeDev: isConnected ? netLogic.activeWifiDevice(NetworkService.devices) : null
+                                implicitWidth: isConnected ? 104 : 84
+                                text: isConnected ? (isHovered ? "Disconnect" : "Connected") : "Connect"
+                                variant: isConnected ? (isHovered ? "danger" : "accent") : "accent"
                                 compact: true
-                                enabled: !wifiCard.modelData.in_use && !wifiCard.modelData.hidden && !NetworkService.busy
+                                enabled: isConnected
+                                    ? (!!activeDev && !NetworkService.busy)
+                                    : (!wifiCard.modelData.hidden && !NetworkService.busy)
                                 onClicked: {
+                                    if (isConnected) {
+                                        if (activeDev) {
+                                            NetworkService.requestDisconnect(activeDev);
+                                        }
+                                        return;
+                                    }
+                                    if (wifiCard.modelData.known) {
+                                        var saved = netLogic.findSavedConnectionForSsid(NetworkService.connections, wifiCard.modelData.ssid);
+                                        if (saved && saved.uuid) {
+                                            NetworkService.connectSaved(saved.uuid);
+                                            return;
+                                        }
+                                    }
                                     var sec = String(wifiCard.modelData.security || "").trim();
                                     if (sec.length === 0 || sec === "--") {
                                         NetworkService.joinWifi(wifiCard.modelData.ssid, "", "");
@@ -259,13 +263,24 @@ Item {
             }
         }
 
-        // Saved Connections
+        // Saved Connections (collapsible spoiler, collapsed by default)
         SectionCard {
             visible: NetworkService.available
             width: viewport.innerWidth
             cardPadding: viewport.cardPadding
             spacing: Deck.space8
+            clickableHeader: true
             title: "Saved Connections (" + root.savedConnections.length + ")"
+            onHeaderClicked: root.savedExpanded = !root.savedExpanded
+
+            headerAction: IconButton {
+                iconText: root.savedExpanded ? "󰅃" : "󰅀"
+                iconPixelSize: 18
+                implicitWidth: 32
+                implicitHeight: 28
+                tooltipText: root.savedExpanded ? "Hide saved connections" : "Show saved connections"
+                onClicked: root.savedExpanded = !root.savedExpanded
+            }
 
             Repeater {
                 model: NetworkService.warnings
@@ -292,43 +307,50 @@ Item {
                 }
             }
 
-            Repeater {
-                model: root.savedConnections
-                delegate: DeviceCard {
-                    id: connCard
-                    required property var modelData
-                    width: parent.width
-                    cardPadding: Deck.space12
-                    nested: true
-                    highlighted: !!connCard.modelData.active
-                    title: String(connCard.modelData.name || connCard.modelData.uuid) + (connCard.modelData.active ? " (Active)" : "")
-                    subtitle: root.showDetails ? "" : String(connCard.modelData.type || "")
-                    detailText: root.showDetails ? (String(connCard.modelData.type || "") + " · " + String(connCard.modelData.uuid || "")) : ""
+            Column {
+                visible: root.savedExpanded
+                width: parent.width
+                spacing: Deck.space8
 
-                    actions: [
-                        ActionButton {
-                            text: connCard.modelData.autoconnect ? "Auto: On" : "Auto: Off"
-                            compact: true
-                            enabled: !NetworkService.busy
-                            onClicked: NetworkService.setAutoconnect(connCard.modelData.uuid, !connCard.modelData.autoconnect)
-                        },
-                        ActionButton {
-                            text: "Connect"
-                            variant: "accent"
-                            compact: true
-                            visible: !connCard.modelData.active && connCard.modelData.type !== "loopback"
-                            enabled: !NetworkService.busy
-                            onClicked: NetworkService.connectSaved(connCard.modelData.uuid)
-                        },
-                        ActionButton {
-                            text: "Forget"
-                            variant: "danger"
-                            compact: true
-                            visible: connCard.modelData.type !== "loopback"
-                            enabled: !NetworkService.busy
-                            onClicked: NetworkService.requestForget(connCard.modelData)
-                        }
-                    ]
+                Repeater {
+                    model: root.savedExpanded ? root.savedConnections : []
+                    delegate: DeviceCard {
+                        id: connCard
+                        required property var modelData
+                        width: parent.width
+                        cardPadding: Deck.space12
+                        nested: true
+                        groupActions: false
+                        highlighted: !!connCard.modelData.active
+                        title: String(connCard.modelData.name || connCard.modelData.uuid) + (connCard.modelData.active ? " (Active)" : "")
+                        subtitle: root.showDetails ? "" : String(connCard.modelData.type || "")
+                        detailText: root.showDetails ? (String(connCard.modelData.type || "") + " · " + String(connCard.modelData.uuid || "")) : ""
+
+                        actions: [
+                            ActionButton {
+                                text: connCard.modelData.autoconnect ? "Auto: On" : "Auto: Off"
+                                compact: true
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.setAutoconnect(connCard.modelData.uuid, !connCard.modelData.autoconnect)
+                            },
+                            ActionButton {
+                                text: "Connect"
+                                variant: "accent"
+                                compact: true
+                                visible: !connCard.modelData.active && connCard.modelData.type !== "loopback"
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.connectSaved(connCard.modelData.uuid)
+                            },
+                            ActionButton {
+                                text: "Forget"
+                                variant: "danger"
+                                compact: true
+                                visible: connCard.modelData.type !== "loopback"
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.requestForget(connCard.modelData)
+                            }
+                        ]
+                    }
                 }
             }
         }

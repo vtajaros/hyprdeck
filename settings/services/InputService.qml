@@ -76,11 +76,28 @@ Singleton {
         return o.value !== undefined ? o.value : null;
     }
 
+    function _valuesEqual(opt, a, b) {
+        if (a === b) return true;
+        if (a === null || a === undefined || b === null || b === undefined) return false;
+        var t = opt && opt.type ? String(opt.type) : "";
+        if (t === "bool") return Boolean(a) === Boolean(b);
+        if (t === "int") return Math.round(Number(a)) === Math.round(Number(b));
+        if (t === "float") {
+            var na = Number(a);
+            var nb = Number(b);
+            return isFinite(na) && isFinite(nb) && Math.abs(na - nb) < 1e-6;
+        }
+        if (t === "color") {
+            return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+        }
+        return String(a) === String(b);
+    }
+
     function setOptionDraft(optId, val) {
         var next = Object.assign({}, root.draftOptions);
         var o = findOption(optId);
         var baseVal = o ? (o.effective_value !== undefined ? o.effective_value : (o.live_value !== undefined ? o.live_value : o.value)) : undefined;
-        if (o && baseVal === val) {
+        if (o && _valuesEqual(o, baseVal, val)) {
             delete next[optId];
         } else {
             next[optId] = val;

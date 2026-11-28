@@ -78,6 +78,7 @@ Item {
         widthProfile: "form"
 
         header: PageHeader {
+            icon: "󰏘"
             title: "Themes"
             subtitle: "Wallpaper, GTK, icons, cursor, Qt6ct, and consistency checks."
 
@@ -89,9 +90,14 @@ Item {
                 onClicked: ThemesService.revertToPrevious()
             }
 
-            ActionButton {
-                text: ThemesService.busy ? "Applying..." : "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: ThemesService.busy
+                tooltipText: ThemesService.busy ? "Applying..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !ThemesService.busy
                 onClicked: ThemesService.reload(false)
             }

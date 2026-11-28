@@ -51,12 +51,18 @@ Item {
         widthProfile: "form"
 
         header: PageHeader {
+            icon: "󰁹"
             title: "Power"
             subtitle: "Battery health, CPU performance profile, screen idle, and sleep info."
 
-            ActionButton {
-                text: PowerService.busy ? "Applying..." : "Refresh"
-                compact: true
+            IconButton {
+                iconText: "󰑐"
+                circular: true
+                spinning: PowerService.busy
+                tooltipText: PowerService.busy ? "Applying..." : "Refresh"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 15
                 enabled: !PowerService.busy
                 onClicked: {
                     root.draftsDirty = false;
@@ -181,23 +187,134 @@ Item {
             title: "Performance (" + String(PowerService.cpu.driver || "cpu") + ", " + String(PowerService.cpu.cpu_count || 0) + " threads)"
             subtitle: "Session only, resets on reboot, asks for your password."
 
-            ChipFlow {
-                visible: !!PowerService.capabilities.can_write_epp
-                width: parent.width
-                layoutClass: viewport.layoutClass
-                layoutShort: viewport.layoutShort
-                spacing: 6
+            // Discord-style stepped slider for CPU EPP profiles
+            Item {
+                id: eppSliderBox
+                readonly property bool allowSpread: true
+                readonly property var stops: PowerService.cpu.epp_available || []
+                property int dragIdx: -1
+                readonly property int liveIdx: pwrLogic.eppStopIndex(stops, PowerService.cpu.epp_current)
+                readonly property int activeIdx: dragIdx >= 0 ? dragIdx : liveIdx
+                readonly property real activeRatio: stops.length > 1 ? (activeIdx / (stops.length - 1)) : 0
+                readonly property bool compactLabels: width < 460
+                readonly property real padX: Math.min(40, Math.max(24, Math.round(width * 0.06)))
+                readonly property real trackW: Math.max(80, width - padX * 2)
+                readonly property real trackY: 34
 
+                visible: !!PowerService.capabilities.can_write_epp && stops.length > 0
+                width: parent.width
+                height: 50
+                opacity: PowerService.busy ? 0.55 : 1.0
+
+                // Base track
+                Rectangle {
+                    x: eppSliderBox.padX
+                    y: eppSliderBox.trackY
+                    width: eppSliderBox.trackW
+                    height: 4
+                    radius: 2
+                    color: Deck.elevated
+                }
+
+                // Active track fill
+                Rectangle {
+                    x: eppSliderBox.padX
+                    y: eppSliderBox.trackY
+                    width: Math.round(eppSliderBox.trackW * eppSliderBox.activeRatio)
+                    height: 4
+                    radius: 2
+                    color: Deck.accent
+                }
+
+                // Stepped ticks & labels
                 Repeater {
-                    model: PowerService.cpu.epp_available || []
-                    delegate: ActionButton {
+                    model: eppSliderBox.stops
+
+                    Item {
+                        id: eppStopItem
                         required property string modelData
-                        text: pwrLogic.eppLabel(modelData)
-                        variant: PowerService.cpu.epp_current === modelData ? "accent" : "neutral"
-                        compact: true
-                        enabled: !PowerService.busy
-                        onClicked: PowerService.setEpp(modelData)
+                        required property int index
+
+                        readonly property int count: eppSliderBox.stops.length
+                        readonly property real ratio: count > 1 ? (index / (count - 1)) : 0
+                        readonly property real cx: eppSliderBox.padX + eppSliderBox.trackW * ratio
+                        readonly property bool isActive: index === eppSliderBox.activeIdx
+
+                        width: Math.max(12, eppStopLabel.implicitWidth)
+                        height: eppSliderBox.height
+                        x: Math.max(0, Math.min(eppSliderBox.width - width, Math.round(cx - width / 2)))
+                        y: 0
+
+                        Text {
+                            id: eppStopLabel
+                            anchors.top: parent.top
+                            anchors.topMargin: 4
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: eppSliderBox.compactLabels
+                                ? pwrLogic.eppShortLabel(eppStopItem.modelData)
+                                : pwrLogic.eppLabel(eppStopItem.modelData)
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            font.weight: eppStopItem.isActive ? Font.Bold : Font.Normal
+                            color: eppStopItem.isActive ? Deck.fg : Deck.muted
+                        }
+
+                        Rectangle {
+                            width: 2
+                            height: 12
+                            radius: 1
+                            x: Math.round(eppStopItem.cx - eppStopItem.x - 1)
+                            y: eppSliderBox.trackY - 4
+                            color: eppStopItem.index <= eppSliderBox.activeIdx
+                                ? Deck.accent
+                                : Deck.alpha(Deck.muted, 0.45)
+                        }
                     }
+                }
+
+                // Snapped thumb knob
+                Rectangle {
+                    id: eppThumb
+                    z: 2
+                    width: 16
+                    height: 16
+                    radius: 8
+                    x: Math.round(eppSliderBox.padX + eppSliderBox.trackW * eppSliderBox.activeRatio - width / 2)
+                    y: Math.round(eppSliderBox.trackY + 2 - height / 2)
+                    color: Deck.fg
+                    border.width: 2
+                    border.color: Deck.accent
+
+                    Behavior on x {
+                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !PowerService.busy
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onPressed: function(mouse) {
+                        var r = (mouse.x - eppSliderBox.padX) / eppSliderBox.trackW;
+                        eppSliderBox.dragIdx = pwrLogic.nearestEppIndex(eppSliderBox.stops, r);
+                    }
+                    onPositionChanged: function(mouse) {
+                        if (pressed) {
+                            var r = (mouse.x - eppSliderBox.padX) / eppSliderBox.trackW;
+                            eppSliderBox.dragIdx = pwrLogic.nearestEppIndex(eppSliderBox.stops, r);
+                        }
+                    }
+                    onReleased: {
+                        var idx = eppSliderBox.dragIdx;
+                        eppSliderBox.dragIdx = -1;
+                        if (idx >= 0 && idx < eppSliderBox.stops.length) {
+                            var chosen = String(eppSliderBox.stops[idx] || "");
+                            if (chosen.length > 0 && chosen !== String(PowerService.cpu.epp_current || "")) {
+                                PowerService.setEpp(chosen);
+                            }
+                        }
+                    }
+                    onCanceled: eppSliderBox.dragIdx = -1
                 }
             }
 
@@ -407,26 +524,25 @@ Item {
             title: "Lid & Sleep"
             subtitle: "When laptop lid closes — asks for your password; updates systemd-logind for battery and AC."
 
-            ChipFlow {
+            ControlRow {
+                id: lidActionRow
                 width: parent.width
-                layoutClass: viewport.layoutClass
-                layoutShort: viewport.layoutShort
-                spacing: 6
+                showCardChrome: false
+                cardPadding: 0
+                labelColumnWidth: 260
+                groupControls: false
+                title: "Lid Close Action"
+                controlsNaturalWidthOverride: 170
 
-                Repeater {
-                    model: [
-                        { mode: "suspend", label: "Sleep" },
-                        { mode: "lock", label: "Lock" },
-                        { mode: "ignore", label: "Do Nothing" }
-                    ]
-                    delegate: ActionButton {
-                        required property var modelData
-                        readonly property bool isActive: String(PowerService.lidSleep.handle_lid_switch || "suspend") === modelData.mode
-                        text: modelData.label
-                        compact: true
-                        variant: isActive ? "accent" : "neutral"
-                        enabled: !PowerService.busy
-                        onClicked: PowerService.setLidAction(modelData.mode)
+                DropdownSelect {
+                    model: pwrLogic.lidActionOptions()
+                    currentValue: String(PowerService.lidSleep.handle_lid_switch || "suspend")
+                    enabled: !PowerService.busy
+                    dropdownWidth: Math.min(170, lidActionRow.stacked ? lidActionRow.contentInnerWidth : 170)
+                    onActivated: function(val, lbl) {
+                        if (val !== String(PowerService.lidSleep.handle_lid_switch || "suspend")) {
+                            PowerService.setLidAction(val);
+                        }
                     }
                 }
             }
