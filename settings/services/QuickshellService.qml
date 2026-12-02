@@ -169,6 +169,13 @@ Singleton {
     property bool busy: false
     property string error: ""
     property string statusMessage: ""
+    property string activeProfileId: ""
+
+    onDraftConfigChanged: {
+        if (root.draftConfig && typeof root.draftConfig.preset === "string" && root.draftConfig.preset.indexOf("profile:") === 0) {
+            root.activeProfileId = root.draftConfig.preset;
+        }
+    }
 
     property bool _pendingWrite: false
     property bool _pendingTestNotif: false
@@ -254,6 +261,7 @@ Singleton {
         var p = root.presets[presetId];
         if (!p) return;
         root.error = "";
+        root.activeProfileId = "";
         var next = Object.assign(_clone(root.draftConfig), p);
         root.draftConfig = next;
         previewWriteTimer.restart();
@@ -312,6 +320,7 @@ Singleton {
         if (!updated) nextList.push(entry);
 
         root.customProfiles = nextList;
+        root.activeProfileId = pid;
         var nextDraft = _clone(root.draftConfig);
         nextDraft.preset = pid;
         root.draftConfig = nextDraft;
@@ -332,6 +341,7 @@ Singleton {
         }
         if (!found || !found.config) return;
         root.error = "";
+        root.activeProfileId = found.id;
         var next = Object.assign(_clone(root.defaultConfig), found.config, { preset: found.id });
         root.draftConfig = next;
         previewWriteTimer.restart();
@@ -351,6 +361,9 @@ Singleton {
             }
         }
         root.customProfiles = nextList;
+        if (root.activeProfileId === profileId) {
+            root.activeProfileId = "";
+        }
         if (root.draftConfig && root.draftConfig.preset === profileId) {
             var nextDraft = _clone(root.draftConfig);
             nextDraft.preset = "custom";
@@ -362,6 +375,7 @@ Singleton {
 
     function resetDefaults() {
         root.error = "";
+        root.activeProfileId = "";
         root.draftConfig = _clone(root.defaultConfig);
         previewWriteTimer.restart();
     }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
@@ -39,6 +40,36 @@ Rectangle {
     readonly property int notifRadius: Number(cfg.notifRadius !== undefined ? cfg.notifRadius : 8)
 
     readonly property string summaryText: (barPos + " · " + barStyle + " · " + barHeight + "px · r" + barRadius)
+    readonly property bool isCustomProfileActive: root.preset.indexOf("profile:") === 0
+    readonly property string activeProfileId: root.isCustomProfileActive ? root.preset : QuickshellService.activeProfileId
+    readonly property string activeProfileName: activeProfileId !== "" ? QuickshellService.profileNameForId(activeProfileId) : ""
+    readonly property bool hasActiveProfile: activeProfileId !== "" && activeProfileName !== ""
+
+    function hyprOptVal(optId, fallback) {
+        var opt = SettingsService.optionById(optId);
+        var drafts = SettingsService.drafts;
+        if (drafts && drafts.hasOwnProperty(optId)) {
+            return drafts[optId];
+        }
+        if (opt) {
+            var eff = SettingsService.effectiveValue(opt);
+            if (eff !== undefined && eff !== null) return eff;
+        }
+        return fallback;
+    }
+
+    function _clampReal(v, lo, hi) {
+        var n = Number(v);
+        if (isNaN(n)) return lo;
+        return Math.max(lo, Math.min(hi, n));
+    }
+
+    readonly property int hyprGapsIn: Math.max(0, Math.min(18, Math.round(Number(hyprOptVal("general.gaps_in", 8)) * 0.5)))
+    readonly property int hyprGapsOut: Math.max(2, Math.min(20, Math.round(Number(hyprOptVal("general.gaps_out", 15)) * 0.45)))
+    readonly property int hyprBorder: Math.max(0, Math.min(4, Math.round(Number(hyprOptVal("general.border_size", 2)))))
+    readonly property int hyprRounding: Math.max(0, Math.min(18, Math.round(Number(hyprOptVal("decoration.rounding", 10)) * 0.65)))
+    readonly property real hyprActiveOpacity: _clampReal(hyprOptVal("decoration.active_opacity", 1.0), 0.1, 1.0)
+    readonly property real hyprInactiveOpacity: _clampReal(hyprOptVal("decoration.inactive_opacity", 0.96), 0.1, 1.0)
 
     readonly property string wallpaperPathFile: (Quickshell.env("HOME") || "/home/delata") + "/.cache/current_wallpaper_path"
     property string _wallTarget: ""
@@ -157,13 +188,22 @@ Rectangle {
                 }
 
                 ActionButton {
+                    visible: root.hasActiveProfile
+                    text: "Update"
+                    compact: true
+                    variant: "accent"
+                    enabled: !QuickshellService.busy && root.activeProfileName.length > 0
+                    onClicked: QuickshellService.saveProfile(root.activeProfileName)
+                }
+
+                ActionButton {
                     text: root.saveProfileOpen ? "Close" : "+ Save Profile"
                     compact: true
-                    variant: root.saveProfileOpen ? "neutral" : "accent"
+                    variant: root.saveProfileOpen ? "neutral" : (root.hasActiveProfile ? "neutral" : "accent")
                     onClicked: {
                         root.saveProfileOpen = !root.saveProfileOpen;
                         if (root.saveProfileOpen) {
-                            root.profileNameDraft = QuickshellService.profileNameForId(root.preset);
+                            root.profileNameDraft = root.hasActiveProfile ? "" : QuickshellService.profileNameForId(root.preset);
                             profileNameInput.text = root.profileNameDraft;
                             profileNameInput.forceActiveFocus();
                         }
@@ -182,14 +222,14 @@ Rectangle {
             border.width: 1
             border.color: Deck.alpha(Deck.accent, 0.35)
 
-            Row {
+            RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 8
                 anchors.rightMargin: 8
                 spacing: Deck.space8
 
                 Text {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Profile Name:"
                     font.family: Deck.fontFamily
                     font.pixelSize: Deck.fontSizeSmall
@@ -197,8 +237,9 @@ Rectangle {
                 }
 
                 Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(120, parent.width - 260)
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 100
                     height: 28
                     radius: Deck.radiusSmall
                     color: Deck.bg
@@ -242,15 +283,8 @@ Rectangle {
                     }
                 }
 
-                Item {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(0, parent.width - 105 - Math.max(120, parent.width - 260) - 154)
-                    height: 1
-                    visible: false
-                }
-
                 ActionButton {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Save"
                     compact: true
                     variant: "accent"
@@ -263,7 +297,7 @@ Rectangle {
                 }
 
                 ActionButton {
-                    anchors.verticalCenter: parent.verticalCenter
+                    Layout.alignment: Qt.AlignVCenter
                     text: "Cancel"
                     compact: true
                     variant: "neutral"
@@ -293,7 +327,7 @@ Rectangle {
                 Rectangle {
                     id: profChip
                     required property var modelData
-                    readonly property bool isActive: root.preset === modelData.id
+                    readonly property bool isActive: root.activeProfileId === modelData.id
 
                     width: profRow.implicitWidth + 14
                     height: 26
@@ -393,34 +427,36 @@ Rectangle {
             readonly property bool isIslands: root.barStyle === "islands"
             readonly property real flushR: (isFlush && root.concaveCorners) ? Math.max(0, Math.min(14, Math.round(root.barRadius * 0.7))) : 0
 
-            // Subtle mock tiled windows in workspace background
+            // Subtle mock tiled windows in workspace background (mirrors Hyprland appearance settings)
             Item {
                 anchors.fill: parent
-                anchors.topMargin: root.isVertical ? 8 : (root.isBottom ? 8 : (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + 8))
-                anchors.bottomMargin: root.isVertical ? 8 : (root.isBottom ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + 8) : 8)
-                anchors.leftMargin: root.isLeft ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + 8) : 12
-                anchors.rightMargin: root.isRight ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + 8) : 12
+                anchors.topMargin: root.isVertical ? root.hyprGapsOut : (root.isBottom ? root.hyprGapsOut : (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut))
+                anchors.bottomMargin: root.isVertical ? root.hyprGapsOut : (root.isBottom ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut) : root.hyprGapsOut)
+                anchors.leftMargin: root.isLeft ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut) : root.hyprGapsOut
+                anchors.rightMargin: root.isRight ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut) : root.hyprGapsOut
 
                 Row {
                     anchors.fill: parent
-                    spacing: 8
+                    spacing: root.hyprGapsIn
 
                     Rectangle {
-                        width: (parent.width - 8) * 0.56
+                        width: (parent.width - root.hyprGapsIn) * 0.56
                         height: parent.height
-                        radius: 6
+                        radius: root.hyprRounding
                         color: Deck.alpha(Deck.surface, 0.55)
-                        border.width: 1
-                        border.color: Deck.alpha(Deck.accent, 0.35)
+                        opacity: root.hyprActiveOpacity
+                        border.width: root.hyprBorder
+                        border.color: Deck.alpha(Deck.accent, 0.45)
                     }
 
                     Rectangle {
-                        width: (parent.width - 8) * 0.44
+                        width: (parent.width - root.hyprGapsIn) * 0.44
                         height: parent.height
-                        radius: 6
+                        radius: root.hyprRounding
                         color: Deck.alpha(Deck.surface, 0.40)
-                        border.width: 1
-                        border.color: Deck.alpha(Deck.muted, 0.22)
+                        opacity: root.hyprInactiveOpacity
+                        border.width: root.hyprBorder
+                        border.color: Deck.alpha(Deck.muted, 0.25)
                     }
                 }
             }
