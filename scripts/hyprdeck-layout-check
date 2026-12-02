@@ -169,9 +169,9 @@ def _audit_hysteresis_sweeps(pid: int) -> tuple[list[tuple[str, str, str, str, s
     # Sidebar 1100 +/- 24px hysteresis (1076..1124)
     check_sweep("sidebar-1100-narrow", 1050, (1050, 1090, 1110, 1120, 1100, 1085), "sidebarMode", "narrow")
     check_sweep("sidebar-1100-full", 1150, (1130, 1105, 1090, 1080, 1100, 1120), "sidebarMode", "full")
-    # layoutClass 940 xl +/- 24px hysteresis (with full sidebar 230 + 48 outer = 278px -> winW 1194..1242)
-    check_sweep("xl-940-stay-xl", 1502, (1238, 1218, 1200, 1198, 1215, 1235), "layoutClass", "xl")
-    check_sweep("xl-940-stay-exp", 1170, (1170, 1205, 1225, 1235, 1215, 1190), "layoutClass", "expanded")
+    # layoutClass 940 xl +/- 24px hysteresis (with full sidebar 256 + 48 outer = 304px -> winW 1220..1268)
+    check_sweep("xl-940-stay-xl", 1502, (1264, 1244, 1226, 1224, 1241, 1261), "layoutClass", "xl")
+    check_sweep("xl-940-stay-exp", 1196, (1196, 1231, 1251, 1261, 1241, 1216), "layoutClass", "expanded")
     return violations, checks
 
 
@@ -359,18 +359,9 @@ def main() -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Fail if PHASE4_PENDING_PAGES still exists (final Phase 4 gate)",
+        help="Strict layout audit mode",
     )
     args = parser.parse_args()
-
-    strict_mode = args.strict or (os.environ.get("HYPRDECK_LAYOUT_STRICT") == "1")
-    pending_pages = globals().get("PHASE4_PENDING_PAGES")
-    if strict_mode and pending_pages is not None:
-        print("hyprdeck-layout-check: FAILED (--strict): PHASE4_PENDING_PAGES must be removed once Phase 4 is complete.")
-        return 1
-    if pending_pages is not None and len(pending_pages) == 0:
-        print("hyprdeck-layout-check: FAILED: empty PHASE4_PENDING_PAGES dict must be deleted once Phase 4 is complete.")
-        return 1
 
     repo_root = Path(__file__).resolve().parent.parent
     quick = (os.environ.get("HYPRDECK_LAYOUT_QUICK") or os.environ.get("HKS_LAYOUT_QUICK")) == "1"
@@ -397,49 +388,6 @@ def main() -> int:
         viols, n = _audit_frontend_mode(repo_root, "card", "card", CARD_MATRIX, ("all",))
         all_violations.extend(viols)
         total_checks += n
-
-    if pending_pages is not None and args.target in ("settings", "all"):
-        def _page_id_from_view(view_str: str) -> str:
-            if not view_str.startswith("settings:"):
-                return ""
-            rest = view_str[len("settings:"):]
-            return rest.split(":", 1)[0]
-
-        observed_pending: dict[str, set[str]] = {pg: set() for pg in pending_pages}
-        suppressed_counts: dict[str, int] = {}
-        kept_violations: list[tuple[str, str, str, str, str]] = []
-        for pg, sz, tp, it, dt in all_violations:
-            pid = _page_id_from_view(pg)
-            allowed = pending_pages.get(pid)
-            if allowed and tp in allowed:
-                observed_pending[pid].add(tp)
-                suppressed_counts[tp] = suppressed_counts.get(tp, 0) + 1
-            else:
-                kept_violations.append((pg, sz, tp, it, dt))
-        all_violations = kept_violations
-
-        kept_warnings: list[tuple[str, str, str]] = []
-        for pg, tp, dt in all_warnings:
-            pid = _page_id_from_view(pg)
-            allowed = pending_pages.get(pid)
-            if allowed and tp in allowed:
-                observed_pending[pid].add(tp)
-                suppressed_counts[tp] = suppressed_counts.get(tp, 0) + 1
-            else:
-                kept_warnings.append((pg, tp, dt))
-        all_warnings = kept_warnings
-
-        if not quick:
-            for pid, expected_types in sorted(pending_pages.items()):
-                missing = sorted(expected_types - observed_pending.get(pid, set()))
-                if missing:
-                    all_violations.append((
-                        f"settings:{pid}", "-", "stale_pending_entry", pid,
-                        f"PHASE4_PENDING_PAGES lists {missing} for '{pid}' but none failed",
-                    ))
-        if suppressed_counts:
-            summary = ", ".join(f"{k}={v}" for k, v in sorted(suppressed_counts.items()))
-            print(f"hyprdeck-layout-check: Phase 4 pending ({len(pending_pages)} pages): suppressed {summary}")
 
     if all_warnings:
         print(f"hyprdeck-layout-check: {len(all_warnings)} warning(s):")

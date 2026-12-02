@@ -11,7 +11,8 @@ import time
 from typing import Any, Callable, Iterator, Mapping
 
 from backend.discovery.config_discovery import discover_config
-from backend.core.revert_guard import load_active_handle
+from backend.core.revert_guard import clear_active_handle, load_active_handle
+from backend.core.revert_watchdog import _pid_alive
 from backend.core.transaction import run_reload_and_check
 from backend.editor.backups import (
     BackupConflictError,
@@ -211,7 +212,9 @@ def _restart_hypridle(
         spawner(["hypridle"])
         sleep_fn(0.3)
         pg = runner(["pgrep", "-x", "hypridle"], timeout=5.0)
-        if pg.returncode != 0 or not (pg.stdout or "").strip():
+        rc = getattr(pg, "rc", getattr(pg, "returncode", 1))
+        out = getattr(pg, "out", getattr(pg, "stdout", "")) or ""
+        if rc != 0 or not out.strip():
             return False, "hypridle did not stay running after restart."
         return True, "hypridle restarted"
     except (OSError, subprocess.SubprocessError) as exc:
@@ -299,15 +302,19 @@ def safe_restore_backup(
 
     active = load_active_handle(state_dir=state_dir, env=env_dict)
     if active is not None:
-        return {
-            "ok": False,
-            "applied": False,
-            "rolled_back": False,
-            "blocked_by": "revert_guard",
-            "error": (
-                "An active display revert-guard is pending. Confirm or revert it before restoring a backup."
-            ),
-        }
+        handle, deadline_epoch, _ = active
+        if handle.pid > 1 and not _pid_alive(handle.pid) and (deadline_epoch <= 0.0 or time.time() > deadline_epoch + 5.0):
+            clear_active_handle(state_dir=state_dir, env=env_dict)
+        else:
+            return {
+                "ok": False,
+                "applied": False,
+                "rolled_back": False,
+                "blocked_by": "revert_guard",
+                "error": (
+                    "An active display revert-guard is pending. Confirm or revert it before restoring a backup."
+                ),
+            }
 
     try:
         lock_ctx: contextlib.AbstractContextManager[None] = (

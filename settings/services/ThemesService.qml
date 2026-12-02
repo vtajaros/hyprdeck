@@ -29,6 +29,8 @@ Singleton {
     // Session snapshot for "Revert to previous"
     property var _initialSnapshot: null
     property bool hasSessionChanges: false
+    property var _opQueue: []
+    property bool _revertingSession: false
 
     Timer {
         id: pollTimer
@@ -108,10 +110,48 @@ Singleton {
     function revertToPrevious() {
         var snap = root._initialSnapshot;
         if (!snap) return;
-        root.hasSessionChanges = false;
-        if (snap.cursor) {
-            setCursor(snap.cursor, snap.cursorSize);
+        var queue = [];
+        var curGtk = root.gtk.gsettings_theme || root.gtk.gtk3_theme || "";
+        if (snap.gtk && snap.gtk !== curGtk) {
+            queue.push(["python3", "-m", "backend.cli", "settings", "themes", "gtk", String(snap.gtk), "--json"]);
         }
+        var curIcons = root.icons.gsettings_theme || root.icons.gtk3_theme || "";
+        if (snap.icons && snap.icons !== curIcons) {
+            queue.push(["python3", "-m", "backend.cli", "settings", "themes", "icons", String(snap.icons), "--json"]);
+        }
+        var curCursor = root.cursor.gsettings_theme || root.cursor.gtk4_theme || "Pop";
+        var curCursorSize = Number(root.cursor.size || 24);
+        if (snap.cursor && (snap.cursor !== curCursor || Number(snap.cursorSize || 24) !== curCursorSize)) {
+            var cCmd = ["python3", "-m", "backend.cli", "settings", "themes", "cursor", String(snap.cursor)];
+            if (snap.cursorSize !== undefined && snap.cursorSize !== null) {
+                cCmd.push(String(Math.round(Number(snap.cursorSize))));
+            }
+            cCmd.push("--json");
+            queue.push(cCmd);
+        }
+        var curQtStyle = root.qt.style || "";
+        var curQtIcons = root.qt.icon_theme || "";
+        var curQtColors = root.qt.color_scheme_path || "";
+        if ((snap.qtStyle && snap.qtStyle !== curQtStyle)
+                || (snap.qtIcons && snap.qtIcons !== curQtIcons)
+                || (snap.qtColors && snap.qtColors !== curQtColors)) {
+            var qCmd = ["python3", "-m", "backend.cli", "settings", "themes", "qt"];
+            if (snap.qtStyle) qCmd.push("--style", String(snap.qtStyle));
+            if (snap.qtIcons) qCmd.push("--icons", String(snap.qtIcons));
+            if (snap.qtColors) qCmd.push("--colors", String(snap.qtColors));
+            if (qCmd.length > 5) {
+                qCmd.push("--json");
+                queue.push(qCmd);
+            }
+        }
+        root.hasSessionChanges = false;
+        if (queue.length === 0) {
+            root.statusMessage = "Already at initial session theme.";
+            return;
+        }
+        root._revertingSession = true;
+        root._opQueue = queue.slice(1);
+        _runOp(queue[0]);
     }
 
     function _runOp(cmd) {
@@ -167,23 +207,23 @@ Singleton {
         workingDirectory: root.rootPath
         stdout: StdioCollector {
             onStreamFinished: {
-                root.busy = false;
                 var txt = this.text || "";
                 if (txt.trim().length === 0) {
-                    root.error = "Empty response from theme operation.";
+                    if (root.error.length === 0) root.error = "Empty response from theme operation.";
                     return;
                 }
                 try {
                     var data = JSON.parse(txt);
                     if (data.ok) {
                         var scope = data.apply_scope ? (" (" + data.apply_scope + ")") : "";
-                        root.statusMessage = "Theme updated" + scope + ".";
+                        root.statusMessage = root._revertingSession
+                            ? "Reverted to initial session theme."
+                            : ("Theme updated" + scope + ".");
                         root.warningMessage = data.warning ? String(data.warning) : "";
                         root.error = "";
                     } else {
                         root.error = String(data.error || "Theme operation failed.");
                     }
-                    root.reload(true);
                 } catch (e) {
                     root.error = "Failed to parse theme op response: " + e.message;
                 }
@@ -198,10 +238,18 @@ Singleton {
             }
         }
         onExited: function(exitCode) {
-            root.busy = false;
             if (exitCode !== 0 && root.error.length === 0) {
                 root.error = "Theme command exited with code " + exitCode;
             }
+            if (root._opQueue.length > 0) {
+                var nextCmd = root._opQueue.shift();
+                opProc.command = nextCmd;
+                opProc.running = true;
+                return;
+            }
+            root._revertingSession = false;
+            root.busy = false;
+            root.reload(true);
         }
     }
 }

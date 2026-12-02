@@ -46,7 +46,7 @@ Popup {
         color: Deck.bg
         radius: Deck.radiusMedium
         border.width: 1
-        border.color: root.recorderState === "listening" ? Deck.alpha(Deck.accent, 0.6) : Deck.border
+        border.color: root.recorderState === "listening" ? Deck.alpha(Deck.accent, 0.6) : Deck.borderColor
 
         Behavior on border.color {
             ColorAnimation { duration: 150 }
@@ -57,7 +57,7 @@ Popup {
         id: watchdogTimer
         interval: 1000
         repeat: true
-        running: root.opened && (root.recorderState === "listening" || root.recorderState === "preparing")
+        running: root.opened && !root.manualMode && (root.recorderState === "listening" || root.recorderState === "preparing")
         onTriggered: {
             if (root.watchdogSeconds > 1) {
                 root.watchdogSeconds -= 1;
@@ -77,6 +77,7 @@ Popup {
         root.capturedKey = "";
         root.capturedDisplay = "";
         root.manualKeyText = "";
+        keyInput.text = "";
         root.watchdogSeconds = 15;
 
         root.open();
@@ -217,10 +218,12 @@ Popup {
 
         // 1. Header Row
         Row {
+            id: headerRow
             width: parent.width
             spacing: 12
 
             Rectangle {
+                id: recIconBox
                 width: 32
                 height: 32
                 radius: 6
@@ -237,6 +240,7 @@ Popup {
             }
 
             Column {
+                id: recTitleCol
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
@@ -258,10 +262,14 @@ Popup {
                 }
             }
 
-            Item { Layout.fillWidth: true; width: 1 }
+            Item {
+                width: Math.max(0, headerRow.width - recIconBox.width - recTitleCol.width - (watchdogChip.visible ? (watchdogChip.width + headerRow.spacing) : 0) - headerRow.spacing * 2)
+                height: 1
+            }
 
             // Watchdog countdown chip
             Rectangle {
+                id: watchdogChip
                 visible: !root.manualMode && (root.recorderState === "listening" || root.recorderState === "preparing")
                 width: timerLabel.implicitWidth + 14
                 height: 22
@@ -321,7 +329,7 @@ Popup {
             radius: Deck.radius
             color: Deck.surface
             border.width: 1
-            border.color: root.recorderState === "listening" ? Deck.alpha(Deck.accent, 0.4) : Deck.border
+            border.color: root.recorderState === "listening" ? Deck.alpha(Deck.accent, 0.4) : Deck.borderColor
 
             // Unrecognised Key Notice
             Column {
@@ -481,7 +489,7 @@ Popup {
                             radius: 5
                             color: isSelected ? Deck.alpha(Deck.accent, 0.25) : Deck.surface
                             border.width: 1
-                            border.color: isSelected ? Deck.accent : Deck.border
+                            border.color: isSelected ? Deck.accent : Deck.borderColor
 
                             Text {
                                 id: chipText
@@ -523,7 +531,7 @@ Popup {
                         radius: 5
                         color: Deck.bg
                         border.width: 1
-                        border.color: keyInput.activeFocus ? Deck.accent : Deck.border
+                        border.color: keyInput.activeFocus ? Deck.accent : Deck.borderColor
 
                         TextInput {
                             id: keyInput
@@ -534,7 +542,6 @@ Popup {
                             font.family: Deck.fontFamily
                             font.pixelSize: 12
                             color: Deck.fg
-                            text: root.manualKeyText
                             onTextChanged: {
                                 root.manualKeyText = text;
                             }
@@ -604,7 +611,7 @@ Popup {
                 radius: 5
                 color: Deck.surface
                 border.width: 1
-                border.color: Deck.border
+                border.color: Deck.borderColor
 
                 Text {
                     id: rerecordText
@@ -631,7 +638,7 @@ Popup {
                 radius: 5
                 color: Deck.surface
                 border.width: 1
-                border.color: Deck.border
+                border.color: Deck.borderColor
 
                 Text {
                     id: cancelText

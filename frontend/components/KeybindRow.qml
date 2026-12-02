@@ -326,6 +326,7 @@ Rectangle {
                         }
 
                         Rectangle {
+                            visible: !root.isPopupMode
                             width: 28
                             height: 24
                             radius: 4

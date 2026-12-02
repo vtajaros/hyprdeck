@@ -637,11 +637,12 @@ def render_from_catalog(
         return raw.strip(), None
 
     if language == "lua":
+        from backend.editor.codegen import encode_lua_string
+
         if d_id == "exec_cmd":
             cmd = str(parsed_args.get("cmd", ""))
             if not cmd.strip():
                 raise ValueError("Dispatcher 'exec_cmd' requires non-empty arguments")
-            from backend.editor.codegen import encode_lua_string
             return "exec_cmd", encode_lua_string(cmd)
 
         if d_id == "window.close":
@@ -651,28 +652,28 @@ def render_from_catalog(
             return 'window.float({ action = "toggle" })', None
 
         if d_id == "fullscreen":
-            mode = parsed_args.get("mode", "fullscreen")
-            return f'window.fullscreen({{ mode = "{mode}" }})', None
+            mode = str(parsed_args.get("mode", "fullscreen"))
+            return f"window.fullscreen({{ mode = {encode_lua_string(mode)} }})", None
 
         if d_id == "movefocus":
-            direction = parsed_args.get("direction", "left")
-            return f'focus({{ direction = "{direction}" }})', None
+            direction = str(parsed_args.get("direction", "left"))
+            return f"focus({{ direction = {encode_lua_string(direction)} }})", None
 
         if d_id == "movewindow":
-            direction = parsed_args.get("direction", "left")
-            return f'window.move({{ direction = "{direction}" }})', None
+            direction = str(parsed_args.get("direction", "left"))
+            return f"window.move({{ direction = {encode_lua_string(direction)} }})", None
 
         if d_id == "workspace":
             ws = str(parsed_args.get("workspace", "1"))
             # If number
             if ws.isdigit():
                 return f"focus({{ workspace = {ws} }})", None
-            return f'focus({{ workspace = "{ws}" }})', None
+            return f"focus({{ workspace = {encode_lua_string(ws)} }})", None
 
         if d_id == "movetoworkspace":
             ws = str(parsed_args.get("workspace", "1"))
             silent = bool(parsed_args.get("silent", False))
-            ws_val = ws if ws.isdigit() else f'"{ws}"'
+            ws_val = ws if ws.isdigit() else encode_lua_string(ws)
             silent_opt = ", silent = true" if silent else ""
             return f"window.move({{ workspace = {ws_val}{silent_opt} }})", None
 
@@ -688,8 +689,8 @@ def render_from_catalog(
             return 'layout("togglesplit")', None
 
         if d_id == "submap":
-            sub = parsed_args.get("submap", "reset")
-            return f'submap("{sub}")', None
+            sub = str(parsed_args.get("submap", "reset"))
+            return f"submap({encode_lua_string(sub)})", None
 
         return entry["id"], None
 

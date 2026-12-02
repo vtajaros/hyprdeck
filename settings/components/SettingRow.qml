@@ -15,7 +15,7 @@ ControlRow {
 
     readonly property string optType: option && option.type ? option.type : "string"
     readonly property bool showReset: root.hasOverride || root.modified
-    readonly property real resetSlotWidth: root.showReset ? (Deck.space8 + 28) : 0
+    readonly property real resetSlotWidth: Deck.space8 + 28
     readonly property real enumNaturalWidth: {
         var total = 0;
         var count = 0;
@@ -41,6 +41,9 @@ ControlRow {
         }
         if (root.optType === "enum") {
             return enumNaturalWidth + resetSlotW;
+        }
+        if (root.optType === "placement") {
+            return 152 + resetSlotW;
         }
         var swatchW = root.optType === "color" ? 30 : 0;
         return swatchW + 120 + resetSlotW;
@@ -220,6 +223,14 @@ ControlRow {
         }
     }
 
+    // PLACEMENT: Visual clickable screen rectangle picker
+    PlacementPicker {
+        visible: root.optType === "placement"
+        mode: (root.option && root.option.placement_mode) ? String(root.option.placement_mode) : "corners"
+        value: String(root.currentValue || "")
+        onSelected: function(nextVal) { root.valueEdited(root.option.id, nextVal); }
+    }
+
     // COLOR / STRING: Hex input + swatch
     Row {
         visible: root.optType === "color" || root.optType === "string"
@@ -266,18 +277,33 @@ ControlRow {
                         root.valueEdited(root.option.id, text.trim());
                     }
                 }
+
+                Connections {
+                    target: root
+                    function onCurrentValueChanged() {
+                        if (!colorInput.activeFocus) {
+                            var s = String(root.currentValue !== null && root.currentValue !== undefined ? root.currentValue : "");
+                            if (colorInput.text !== s) colorInput.text = s;
+                        }
+                    }
+                }
             }
         }
     }
 
-    // Undo button shown only when an override or unsaved change exists
-    IconButton {
-        id: resetBtn
-        visible: root.showReset
-        iconText: "󰕌"
-        tooltipText: "Reset to default"
-        variant: "subtle"
-        iconPixelSize: 14
-        onClicked: root.resetRequested(root.option.id)
+    // Reserve the 28px undo slot so stepping/toggling controls never shift under the cursor
+    Item {
+        width: 28
+        height: 28
+
+        IconButton {
+            id: resetBtn
+            visible: root.showReset
+            iconText: "󰕌"
+            tooltipText: "Reset to default"
+            variant: "subtle"
+            iconPixelSize: 14
+            onClicked: root.resetRequested(root.option.id)
+        }
     }
 }

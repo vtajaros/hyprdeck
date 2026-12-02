@@ -5,6 +5,7 @@ import "shared_components"
 import "components"
 import "pages"
 import "services"
+import "keybind_studio/services" as StudioServices
 
 FloatingWindow {
     id: win
@@ -19,7 +20,12 @@ FloatingWindow {
     readonly property bool keepAlive: Deck.env("KEEP_ALIVE") === "1"
     property bool reopening: false
     property bool unsavedPromptOpen: false
+    property bool _quitAfterDiscard: false
     property string currentPage: Deck.env("SETTINGS_PAGE") || "appearance"
+    readonly property bool anyUnsavedChanges: SettingsService.hasUnsavedChanges || QuickshellService.hasUnsavedChanges
+    readonly property string activeStatusMessage: SettingsService.statusMessage.length > 0
+        ? SettingsService.statusMessage
+        : QuickshellService.statusMessage
     property alias inputPageRef: inputPage
     property alias globalSearchRef: globalSearch
     property alias rootSurfaceRef: rootSurface
@@ -59,6 +65,7 @@ FloatingWindow {
     function activePageItem() {
         if (globalSearch.text.trim().length > 0) return optionsPage;
         if (win.currentPage === "appearance" || win.currentPage === "desktop") return optionsPage;
+        if (win.currentPage === "quickshell") return quickshellPage;
         if (win.currentPage === "display") return displayPage;
         if (win.currentPage === "input") return inputPage;
         if (win.currentPage === "audio") return audioPage;
@@ -75,6 +82,7 @@ FloatingWindow {
 
     function pageItemById(pageId) {
         if (pageId === "appearance" || pageId === "desktop") return optionsPage;
+        if (pageId === "quickshell") return quickshellPage;
         if (pageId === "display") return displayPage;
         if (pageId === "input") return inputPage;
         if (pageId === "audio") return audioPage;
@@ -96,6 +104,9 @@ FloatingWindow {
         if (SettingsService.hasUnsavedChanges) {
             SettingsService.discard();
         }
+        if (QuickshellService.hasUnsavedChanges) {
+            QuickshellService.discard();
+        }
         win.unsavedPromptOpen = false;
         if (win.keepAlive) {
             win.visible = false;
@@ -104,9 +115,6 @@ FloatingWindow {
     onVisibleChanged: {
         if (win.visible) {
             Deck.refreshTheme();
-            if (!KeyboardService.loading && !KeyboardService.busy) {
-                KeyboardService.reload();
-            }
         } else {
             BluetoothService.stopScanIfActive();
         }
@@ -134,6 +142,9 @@ FloatingWindow {
         if (!SettingsService.loading && !SettingsService.hasUnsavedChanges) {
             SettingsService.reload();
         }
+        if (!QuickshellService.loading && !QuickshellService.hasUnsavedChanges) {
+            QuickshellService.reload();
+        }
         if (!DisplayService.loading && !DisplayService.hasDraftChanges && !DisplayService.countdownActive) {
             DisplayService.reload();
         }
@@ -155,9 +166,23 @@ FloatingWindow {
         if (!PowerService.loading && !PowerService.busy) {
             PowerService.reload(true);
         }
-        if (!KeyboardService.loading && !KeyboardService.busy) {
-            KeyboardService.reload();
+    }
+
+    function _maybeCompleteDeferredQuit() {
+        if (win._quitAfterDiscard && !SettingsService.busy && !QuickshellService.busy) {
+            win._quitAfterDiscard = false;
+            _performClose();
         }
+    }
+
+    Connections {
+        target: SettingsService
+        function onBusyChanged() { win._maybeCompleteDeferredQuit(); }
+    }
+
+    Connections {
+        target: QuickshellService
+        function onBusyChanged() { win._maybeCompleteDeferredQuit(); }
     }
 
     function _performClose() {
@@ -172,12 +197,24 @@ FloatingWindow {
     }
 
     function closeWindow(force) {
-        if (!force && SettingsService.hasUnsavedChanges) {
+        if (!force && win.anyUnsavedChanges) {
             win.unsavedPromptOpen = true;
             return;
         }
+        var discardedAsync = false;
         if (SettingsService.hasUnsavedChanges) {
             SettingsService.discard();
+            discardedAsync = true;
+        }
+        if (QuickshellService.hasUnsavedChanges) {
+            QuickshellService.discard();
+            discardedAsync = true;
+        }
+        if (!win.keepAlive && (discardedAsync || SettingsService.busy || QuickshellService.busy)) {
+            win.unsavedPromptOpen = false;
+            win._quitAfterDiscard = true;
+            win._maybeCompleteDeferredQuit();
+            return;
         }
         _performClose();
     }
@@ -198,14 +235,23 @@ FloatingWindow {
 
     CloseGuard {
         id: closeGuard
-        recorderActive: false
-        editDialogOpen: false
-        dialogOpen: win.unsavedPromptOpen || DisplayService.countdownActive || InputService.countdownActive || BluetoothService.confirmOpen || NetworkService.confirmOpen || NetworkService.profileEditorOpen || PowerService.confirmOpen
+        recorderActive: StudioServices.RecorderService.active
+        editDialogOpen: StudioServices.EditService.editDialogOpen
+        dialogOpen: win.unsavedPromptOpen
+            || DisplayService.countdownActive
+            || InputService.countdownActive
+            || BluetoothService.confirmOpen
+            || NetworkService.confirmOpen
+            || NetworkService.profileEditorOpen
+            || PowerService.confirmOpen
+            || StudioServices.EditService.dialogOpen
+            || networkPage.joinPromptOpen
         focusItem: rootSurface.Window.activeFocusItem
     }
 
     Component.onCompleted: {
         SettingsService.reload();
+        QuickshellService.reload();
         DisplayService.reload();
         InputService.reload();
         AudioService.reload(false);
@@ -214,7 +260,6 @@ FloatingWindow {
         ThemesService.reload(false);
         PowerService.reload(false);
         SystemService.reload();
-        KeyboardService.reload();
     }
 
     Binding {
@@ -247,15 +292,6 @@ FloatingWindow {
         value: win.visible && win.currentPage === "power"
     }
 
-    readonly property var placeholderPages: []
-
-    function currentPlaceholder() {
-        for (var i = 0; i < placeholderPages.length; i++) {
-            if (placeholderPages[i].id === win.currentPage) return placeholderPages[i];
-        }
-        return null;
-    }
-
     Rectangle {
         id: rootSurface
         width: win.effectiveWinWidth
@@ -273,6 +309,23 @@ FloatingWindow {
                 win.unsavedPromptOpen = false;
                 event.accepted = true;
                 return;
+            }
+            if (win.currentPage === "network" && networkPage.joinPromptOpen) {
+                networkPage.closeJoinPrompt();
+                event.accepted = true;
+                return;
+            }
+            if (win.currentPage === "keyboard") {
+                if (StudioServices.EditService.dialogOpen) {
+                    StudioServices.EditService.cancelDialog();
+                    event.accepted = true;
+                    return;
+                }
+                if (StudioServices.EditService.editDialogOpen && !StudioServices.RecorderService.active) {
+                    StudioServices.EditService.closeEditDialog();
+                    event.accepted = true;
+                    return;
+                }
             }
             if (win.currentPage === "apps" && defaultAppsPage.handleEscape()) {
                 event.accepted = true;
@@ -306,26 +359,26 @@ FloatingWindow {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: Deck.space12
-                    spacing: Deck.space12
+                    anchors.margins: Deck.space16
+                    spacing: Deck.space16
 
                     // Brand Header
                     Row {
                         id: brandRow
-                        spacing: 10
+                        spacing: 12
                         width: parent.width
                         topPadding: 4
                         bottomPadding: 4
 
                         Item {
-                            width: win.compactRail ? parent.width : 30
-                            height: 30
+                            width: win.compactRail ? parent.width : 34
+                            height: 34
 
                             Rectangle {
-                                x: win.compactRail ? Math.round((parent.width - width) / 2) : 4
-                                width: 30
-                                height: 30
-                                radius: 8
+                                x: win.compactRail ? Math.round((parent.width - width) / 2) : 0
+                                width: 34
+                                height: 34
+                                radius: 9
                                 color: Deck.alpha(Deck.accent, 0.15)
                                 border.width: 1
                                 border.color: Deck.accent
@@ -334,7 +387,7 @@ FloatingWindow {
                                     anchors.centerIn: parent
                                     text: ""
                                     font.family: Deck.fontFamily
-                                    font.pixelSize: 14
+                                    font.pixelSize: 16
                                     color: Deck.accent
                                 }
                             }
@@ -342,15 +395,16 @@ FloatingWindow {
 
                         Column {
                             visible: !win.compactRail
-                            width: Math.max(0, parent.width - 44)
+                            width: Math.max(0, parent.width - 46)
                             anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
 
                             Text {
                                 objectName: "elideOk"
                                 width: parent.width
                                 text: AppInfo.appDisplayName
                                 font.family: Deck.fontFamily
-                                font.pixelSize: Deck.fontSizeSmall
+                                font.pixelSize: Deck.fontSizeLarge
                                 font.weight: Font.Bold
                                 color: Deck.fg
                                 elide: Text.ElideRight
@@ -361,7 +415,7 @@ FloatingWindow {
                                 width: parent.width
                                 text: AppInfo.subtitle
                                 font.family: Deck.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Deck.fontSizeSmall
                                 color: Deck.muted
                                 elide: Text.ElideRight
                             }
@@ -413,7 +467,7 @@ FloatingWindow {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: sidebarTopCol.bottom
-                    anchors.topMargin: Deck.space12
+                    anchors.topMargin: Deck.space8
                     anchors.bottom: parent.bottom
                     anchors.leftMargin: Deck.space12
                     anchors.rightMargin: Deck.space12
@@ -426,7 +480,7 @@ FloatingWindow {
                     Column {
                         id: navCol
                         width: sidebarNavFlick.width
-                        spacing: 4
+                        spacing: 6
 
                         SidebarItem {
                             width: parent.width
@@ -455,6 +509,21 @@ FloatingWindow {
                                 globalSearch.text = "";
                                 win.railSearchExpanded = false;
                                 win.currentPage = "desktop";
+                            }
+                        }
+
+                        SidebarItem {
+                            width: parent.width
+                            icon: "󱔓"
+                            text: "Quickshell"
+                            compactRail: win.compactRail
+                            showRailTooltip: false
+                            active: win.currentPage === "quickshell" && globalSearch.text.trim().length === 0
+                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
+                            onClicked: {
+                                globalSearch.text = "";
+                                win.railSearchExpanded = false;
+                                win.currentPage = "quickshell";
                             }
                         }
 
@@ -596,9 +665,6 @@ FloatingWindow {
                                 globalSearch.text = "";
                                 win.railSearchExpanded = false;
                                 win.currentPage = "keyboard";
-                                if (!KeyboardService.available && !KeyboardService.loading) {
-                                    KeyboardService.reload();
-                                }
                             }
                         }
 
@@ -632,28 +698,6 @@ FloatingWindow {
                                 win.currentPage = "sysinfo";
                             }
                         }
-
-                        Rectangle {
-                            visible: win.placeholderPages.length > 0
-                            width: parent.width
-                            height: 1
-                            color: Deck.alpha(Deck.muted, 0.15)
-                        }
-
-                        Repeater {
-                            model: win.placeholderPages
-                            delegate: SidebarItem {
-                                required property var modelData
-                                width: parent.width
-                                icon: modelData.icon
-                                text: modelData.title
-                                badge: "soon"
-                                disabled: true
-                                compactRail: win.compactRail
-                                showRailTooltip: false
-                                active: win.currentPage === modelData.id
-                            }
-                        }
                     }
                 }
             }
@@ -671,6 +715,12 @@ FloatingWindow {
                     section: win.currentPage === "desktop" ? "desktop" : "appearance"
                     pageTitle: win.currentPage === "desktop" ? "Desktop Behavior" : "Appearance"
                     searchQuery: globalSearch.text
+                }
+
+                QuickshellPage {
+                    id: quickshellPage
+                    anchors.fill: parent
+                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "quickshell"
                 }
 
                 DisplayPage {
@@ -738,15 +788,6 @@ FloatingWindow {
                     anchors.fill: parent
                     visible: globalSearch.text.trim().length === 0 && win.currentPage === "backups"
                 }
-
-                PlaceholderPage {
-                    readonly property var ph: win.currentPlaceholder()
-                    anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && ph !== null
-                    title: ph ? ph.title : ""
-                    icon: ph ? ph.icon : ""
-                    summary: ph ? ph.summary : ""
-                }
             }
         }
 
@@ -790,7 +831,7 @@ FloatingWindow {
         // Unsaved-changes bottom bar
         Rectangle {
             id: unsavedBar
-            visible: SettingsService.hasUnsavedChanges || SettingsService.statusMessage.length > 0
+            visible: win.anyUnsavedChanges
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -808,9 +849,8 @@ FloatingWindow {
                 anchors.rightMargin: Deck.space16
                 anchors.topMargin: Deck.space8
 
-                readonly property real actionsNaturalW: SettingsService.hasUnsavedChanges ? (discardBtn.implicitWidth + Deck.space8 + saveBtn.implicitWidth) : 0
-                readonly property bool stacked: SettingsService.hasUnsavedChanges
-                    && (unsavedMsgMetrics.advanceWidth + Deck.space12 + actionsNaturalW > unsavedInner.width)
+                readonly property real actionsNaturalW: discardBtn.implicitWidth + Deck.space8 + saveBtn.implicitWidth
+                readonly property bool stacked: (unsavedMsgMetrics.advanceWidth + Deck.space12 + actionsNaturalW > unsavedInner.width)
 
                 implicitHeight: stacked
                     ? (unsavedTxt.implicitHeight + Deck.space8 + actionsRow.implicitHeight)
@@ -830,19 +870,16 @@ FloatingWindow {
                     y: unsavedInner.stacked ? 0 : Math.max(0, Math.round((unsavedInner.implicitHeight - height) / 2))
                     width: unsavedInner.stacked
                         ? unsavedInner.width
-                        : Math.max(0, unsavedInner.width - unsavedInner.actionsNaturalW - (unsavedInner.actionsNaturalW > 0 ? Deck.space12 : 0))
-                    text: SettingsService.hasUnsavedChanges
-                        ? "You have unsaved changes (live preview active)."
-                        : SettingsService.statusMessage
+                        : Math.max(0, unsavedInner.width - unsavedInner.actionsNaturalW - Deck.space12)
+                    text: "You have unsaved changes (live preview active)."
                     font.family: Deck.fontFamily
                     font.pixelSize: Deck.fontSizeSmall
-                    color: SettingsService.hasUnsavedChanges ? Deck.warning : Deck.accent
+                    color: Deck.warning
                     wrapMode: Text.WordWrap
                 }
 
                 Flow {
                     id: actionsRow
-                    visible: SettingsService.hasUnsavedChanges
                     x: unsavedInner.stacked ? 0 : Math.max(0, unsavedInner.width - width)
                     y: unsavedInner.stacked
                         ? (unsavedTxt.implicitHeight + Deck.space8)
@@ -854,18 +891,103 @@ FloatingWindow {
                         id: discardBtn
                         text: "Discard"
                         compact: true
-                        enabled: !SettingsService.busy
-                        onClicked: SettingsService.discard()
+                        enabled: !SettingsService.busy && !QuickshellService.busy
+                        onClicked: {
+                            if (SettingsService.hasUnsavedChanges) SettingsService.discard();
+                            if (QuickshellService.hasUnsavedChanges) QuickshellService.discard();
+                        }
                     }
 
                     ActionButton {
                         id: saveBtn
-                        text: SettingsService.busy ? "Saving..." : "Save"
+                        text: (SettingsService.busy || QuickshellService.busy) ? "Saving..." : "Save"
                         variant: "accent"
                         compact: true
-                        enabled: !SettingsService.busy && SettingsService.includeInstalled
-                        onClicked: SettingsService.save()
+                        enabled: !SettingsService.busy && !QuickshellService.busy && (!SettingsService.hasUnsavedChanges || SettingsService.includeInstalled)
+                        onClicked: {
+                            if (SettingsService.hasUnsavedChanges) SettingsService.save();
+                            if (QuickshellService.hasUnsavedChanges) QuickshellService.save();
+                        }
                     }
+                }
+            }
+        }
+
+        // Auto-dismissing floating mini notification for save/reload status
+        Rectangle {
+            id: statusToast
+            readonly property bool shown: win.activeStatusMessage.length > 0 && !win.anyUnsavedChanges
+            property string lastText: ""
+
+            Connections {
+                target: SettingsService
+                function onStatusMessageChanged() {
+                    if (SettingsService.statusMessage.length > 0) {
+                        statusToast.lastText = SettingsService.statusMessage;
+                    }
+                }
+            }
+
+            Connections {
+                target: QuickshellService
+                function onStatusMessageChanged() {
+                    if (QuickshellService.statusMessage.length > 0) {
+                        statusToast.lastText = QuickshellService.statusMessage;
+                    }
+                }
+            }
+
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: Deck.space16
+            anchors.bottomMargin: Deck.space16
+            width: statusToastRow.implicitWidth + 24
+            height: 32
+            radius: 16
+            color: Deck.elevated
+            border.width: 1
+            border.color: Deck.alpha(Deck.accent, 0.45)
+            z: 80
+            opacity: shown ? 1.0 : 0.0
+            visible: opacity > 0.01
+
+            transform: Translate {
+                y: statusToast.shown ? 0 : 8
+                Behavior on y { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            }
+
+            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+
+            Row {
+                id: statusToastRow
+                anchors.centerIn: parent
+                spacing: 8
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "󰄬"
+                    font.family: Deck.fontFamily
+                    font.pixelSize: 12
+                    font.weight: Font.Bold
+                    color: Deck.accent
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: statusToast.lastText
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    font.weight: Font.Medium
+                    color: Deck.fg
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    SettingsService.statusMessage = "";
+                    QuickshellService.statusMessage = "";
                 }
             }
         }

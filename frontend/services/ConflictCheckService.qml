@@ -14,7 +14,7 @@ Singleton {
     property bool disabledHeld: false
     property var disabledBinds: []
 
-    readonly property string rootPath: Deck.env("ROOT") || "."
+    readonly property string rootPath: Deck.env("ROOT") || Qt.resolvedUrl("../..").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
 
     property var _pendingArgs: null
 

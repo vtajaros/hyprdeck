@@ -14,9 +14,11 @@ Singleton {
     property string error: ""
     property string submap: "default"
 
-    readonly property string rootPath: Deck.env("ROOT") || "."
+    readonly property string rootPath: Deck.env("ROOT") || Qt.resolvedUrl("../..").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
 
     property var _pendingCallback: null
+    property bool _pendingLeave: false
+    property var _pendingLeaveCb: null
 
     Process {
         id: proc
@@ -44,6 +46,12 @@ Singleton {
                     parsed = null;
                 }
                 cb(exitCode, parsed, errStr || outStr);
+            }
+            if (root._pendingLeave) {
+                var leaveCb = root._pendingLeaveCb;
+                root._pendingLeave = false;
+                root._pendingLeaveCb = null;
+                root.leave(leaveCb);
             }
         }
     }
@@ -109,6 +117,11 @@ Singleton {
     function leave(cb) {
         if (root.leaveHandler) {
             root.leaveHandler(cb);
+            return;
+        }
+        if (root.busy) {
+            root._pendingLeave = true;
+            root._pendingLeaveCb = cb || null;
             return;
         }
         _exec(["python3", "-m", "backend.cli", "recorder", "leave", "--json"], function(code, data, raw) {

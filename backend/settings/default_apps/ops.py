@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
+from backend.editor.backups import atomic_write_bytes
 from backend.settings.default_apps.state import _scan_desktop_apps
 
 _MIME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9.+_-]*/[a-zA-Z0-9][a-zA-Z0-9.+_-]*$")
@@ -63,6 +64,7 @@ def set_default_app(
         try:
             proc = subprocess.run(
                 [xdg_mime_bin, "default", did, mt],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=5.0,
@@ -120,8 +122,9 @@ def _update_mimeapps_default(path: Path, mime_type: str, desktop_id: str) -> Non
         if in_defaults and "=" in line and not stripped.startswith("#"):
             k, _ = line.split("=", 1)
             if k.strip() == mime_type:
-                out.append(f"{mime_type}={desktop_id}")
-                replaced = True
+                if not replaced:
+                    out.append(f"{mime_type}={desktop_id}")
+                    replaced = True
                 continue
         out.append(line)
 
@@ -132,4 +135,8 @@ def _update_mimeapps_default(path: Path, mime_type: str, desktop_id: str) -> Non
     if not replaced:
         out.append(f"{mime_type}={desktop_id}")
 
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    atomic_write_bytes(
+        str(path),
+        ("\n".join(out) + "\n").encode("utf-8"),
+        mode_source=str(path) if path.is_file() else None,
+    )

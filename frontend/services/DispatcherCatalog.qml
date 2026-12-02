@@ -12,7 +12,7 @@ Singleton {
     property var catalog: []
     property var categories: []
 
-    readonly property string rootPath: Deck.env("ROOT") || "."
+    readonly property string rootPath: Deck.env("ROOT") || Qt.resolvedUrl("../..").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
 
     Process {
         id: proc

@@ -111,35 +111,35 @@ Item {
                 ActionButton {
                     text: "All Keybindings (" + (StudioServices.KeybindData.binds ? StudioServices.KeybindData.binds.length : 0) + ")"
                     compact: true
-                    variant: root.activeTab === "all" ? "primary" : "default"
+                    variant: root.activeTab === "all" ? "accent" : "neutral"
                     onClicked: root.activeTab = "all"
                 }
 
                 ActionButton {
                     text: "Conflicts (" + (StudioServices.KeybindData.conflicts ? StudioServices.KeybindData.conflicts.length : 0) + ")"
                     compact: true
-                    variant: root.activeTab === "conflicts" ? "primary" : "default"
+                    variant: root.activeTab === "conflicts" ? "accent" : "neutral"
                     onClicked: root.activeTab = "conflicts"
                 }
 
                 ActionButton {
                     text: "Disabled (" + (StudioServices.KeybindData.disabledBinds ? StudioServices.KeybindData.disabledBinds.length : 0) + ")"
                     compact: true
-                    variant: root.activeTab === "disabled" ? "primary" : "default"
+                    variant: root.activeTab === "disabled" ? "accent" : "neutral"
                     onClicked: root.activeTab = "disabled"
                 }
 
                 ActionButton {
                     text: "Backups (" + (StudioServices.EditService.backups ? StudioServices.EditService.backups.length : 0) + ")"
                     compact: true
-                    variant: root.activeTab === "backups" ? "primary" : "default"
+                    variant: root.activeTab === "backups" ? "accent" : "neutral"
                     onClicked: root.activeTab = "backups"
                 }
 
                 ActionButton {
                     text: "Studio Settings"
                     compact: true
-                    variant: root.activeTab === "settings" ? "primary" : "default"
+                    variant: root.activeTab === "settings" ? "accent" : "neutral"
                     onClicked: root.activeTab = "settings"
                 }
             }

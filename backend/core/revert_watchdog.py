@@ -54,6 +54,23 @@ def _append_log(log_path: str | None, msg: str) -> None:
         pass
 
 
+def _clear_active_guard_for_plan(plan_path: str) -> None:
+    """Remove active-guard.json if it still points to this watchdog's plan_path."""
+    from backend.core.constants import ACTIVE_GUARD_FILENAME
+
+    abs_plan = os.path.abspath(os.path.expanduser(plan_path))
+    active_path = os.path.join(os.path.dirname(abs_plan), ACTIVE_GUARD_FILENAME)
+    if not os.path.isfile(active_path):
+        return
+    try:
+        with open(active_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and os.path.abspath(str(data.get("plan_path") or "")) == abs_plan:
+            os.unlink(active_path)
+    except (OSError, json.JSONDecodeError):
+        pass
+
+
 def run_revert_watchdog(
     plan_path: str,
     timeout_seconds: float = 15.0,
@@ -62,6 +79,25 @@ def run_revert_watchdog(
     poll_interval: float = 0.05,
 ) -> int:
     """Signal readiness, wait for confirm/deadline/parent-exit, and idempotently revert if unconfirmed."""
+    try:
+        return _run_watchdog_loop(
+            plan_path=plan_path,
+            timeout_seconds=timeout_seconds,
+            watch_pid=watch_pid,
+            ready_fd=ready_fd,
+            poll_interval=poll_interval,
+        )
+    finally:
+        _clear_active_guard_for_plan(plan_path)
+
+
+def _run_watchdog_loop(
+    plan_path: str,
+    timeout_seconds: float = 15.0,
+    watch_pid: int = 0,
+    ready_fd: int | None = None,
+    poll_interval: float = 0.05,
+) -> int:
     if ready_fd is not None and ready_fd >= 0:
         try:
             os.write(ready_fd, b"READY\n")

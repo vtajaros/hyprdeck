@@ -79,8 +79,8 @@ Singleton {
     readonly property int minWindowHeight: 320
     readonly property int sidebarFullThreshold: 1100
     readonly property int sidebarCompactThreshold: 760
-    readonly property int sidebarFullWidth: 230
-    readonly property int sidebarNarrowWidth: 196
+    readonly property int sidebarFullWidth: 256
+    readonly property int sidebarNarrowWidth: 216
     readonly property int sidebarRailWidth: 64
 
     // Typography
@@ -165,12 +165,17 @@ Singleton {
         }
     }
 
-    // Poll every 1s while following system theme so atomic renames (write + mv) are detected
+    // Poll every 5s while following system theme so atomic renames (write + mv) are detected
+    property bool pollEnabled: true
+    onPollEnabledChanged: {
+        if (pollEnabled) refreshTheme();
+    }
+
     Timer {
         id: atomicPollTimer
-        interval: 1000
+        interval: 5000
         repeat: true
-        running: root.themeMode === "system"
+        running: root.themeMode === "system" && root.pollEnabled
         onTriggered: root.refreshTheme()
     }
 

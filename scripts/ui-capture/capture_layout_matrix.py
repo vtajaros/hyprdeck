@@ -148,7 +148,8 @@ def _capture_frontend(repo_root: Path, out_dir: Path, montage_bin: str | None, m
     }
     env.pop("HYPRDECK_START_HIDDEN", None)
     env.pop("HKS_START_HIDDEN", None)
-    proc = subprocess.Popen(["quickshell", "-p", str(shell_qml)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    log_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+    proc = subprocess.Popen(["quickshell", "-p", str(shell_qml)], env=env, stdout=log_file, stderr=subprocess.STDOUT, text=True)
     captured = 0
     contacts = 0
     try:
@@ -187,10 +188,11 @@ def _capture_frontend(repo_root: Path, out_dir: Path, montage_bin: str | None, m
     finally:
         proc.terminate()
         try:
-            proc.communicate(timeout=5)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
-            proc.communicate(timeout=5)
+            proc.wait(timeout=5)
+        log_file.close()
     return captured, contacts
 
 
@@ -286,10 +288,11 @@ def main() -> int:
     env.pop("HYPRDECK_START_HIDDEN", None)
     env.pop("HKS_START_HIDDEN", None)
 
+    log_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
     proc = subprocess.Popen(
         ["quickshell", "-p", str(shell_qml)],
         env=env,
-        stdout=subprocess.PIPE,
+        stdout=log_file,
         stderr=subprocess.STDOUT,
         text=True,
     )
@@ -407,10 +410,11 @@ def main() -> int:
     finally:
         proc.terminate()
         try:
-            proc.communicate(timeout=5)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
-            proc.communicate(timeout=5)
+            proc.wait(timeout=5)
+        log_file.close()
 
     print(f"capture_layout_matrix: wrote {captured_count} PNGs and {contact_count} contact sheets in {out_dir}")
     return 0

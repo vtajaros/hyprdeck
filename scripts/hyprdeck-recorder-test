@@ -7,8 +7,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRONTEND_DIR="$REPO_ROOT/frontend"
 
-# Toggle: close if already open
-MATCH_PATTERN="[q]uickshell.*$FRONTEND_DIR"
+# Toggle: close standalone test harness if already open (do not match WindowShell or IPC calls)
+MATCH_PATTERN="[q]uickshell -p ${FRONTEND_DIR}$"
 
 if pgrep -f "$MATCH_PATTERN" >/dev/null 2>&1; then
     quickshell ipc -p "$FRONTEND_DIR" call hks close >/dev/null 2>&1 || true

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -15,7 +16,12 @@ _DDC_BRI_RE = re.compile(r"VCP\s+10\s+C\s+(\d+)\s+(\d+)")
 
 def clamp_brightness_percent(percent: int | float) -> int:
     """Clamp requested brightness percentage to [5, 100] to prevent black-screen traps."""
-    rounded = int(round(float(percent)))
+    if isinstance(percent, bool):
+        raise ValueError(f"Brightness percent must be a number, got {percent!r}.")
+    val = float(percent)
+    if not math.isfinite(val):
+        raise ValueError(f"Brightness percent must be finite, got {percent!r}.")
+    rounded = int(round(val))
     return max(MIN_BRIGHTNESS_PERCENT, min(MAX_BRIGHTNESS_PERCENT, rounded))
 
 
@@ -143,8 +149,29 @@ def set_brightness(
     timeout: float = 3.0,
 ) -> dict[str, Any]:
     """Set backlight or DDC brightness, enforcing the 5% minimum floor."""
-    requested = int(round(float(percent)))
-    clamped = clamp_brightness_percent(percent)
+    try:
+        clamped = clamp_brightness_percent(percent)
+        requested = int(round(float(percent)))
+    except (TypeError, ValueError) as exc:
+        return {
+            "ok": False,
+            "percent": 0,
+            "requested_percent": 0,
+            "clamped": False,
+            "error": str(exc),
+        }
+
+    if device is not None:
+        dev_str = str(device)
+        if dev_str.startswith("-") or any(c in dev_str for c in ("\x00", "\n", "\r")):
+            return {
+                "ok": False,
+                "percent": clamped,
+                "requested_percent": requested,
+                "clamped": clamped != requested,
+                "error": f"Invalid brightnessctl device name: {dev_str!r}",
+            }
+
     was_clamped = clamped != requested
     run_fn = runner if runner is not None else subprocess.run
 

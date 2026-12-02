@@ -106,12 +106,10 @@ Singleton {
     function setOverride(bindId, desc, cat, cb) {
         var cmd = ["python3", "-m", "backend.cli", "sidecar", "set", "--id", bindId, "--json"];
         if (desc !== undefined && desc !== null) {
-            cmd.push("--desc");
-            cmd.push(desc);
+            cmd.push("--desc=" + desc);
         }
         if (cat) {
-            cmd.push("--cat");
-            cmd.push(cat);
+            cmd.push("--cat=" + cat);
         }
         _runCommand(cmd, function(success, data, err) {
             if (success) {
@@ -156,19 +154,15 @@ Singleton {
     function deleteOrphan(match, cb) {
         var cmd = ["python3", "-m", "backend.cli", "sidecar", "clear", "--json"];
         if (match && match.key) {
-            cmd.push("--key");
-            cmd.push(match.key);
+            cmd.push("--key=" + match.key);
             if (match.modifiers && match.modifiers.length > 0) {
-                cmd.push("--mods");
-                cmd.push(match.modifiers.join("+"));
+                cmd.push("--mods=" + match.modifiers.join("+"));
             }
             if (match.submap) {
-                cmd.push("--submap");
-                cmd.push(match.submap);
+                cmd.push("--submap=" + match.submap);
             }
             if (match.dispatcher) {
-                cmd.push("--dispatcher");
-                cmd.push(match.dispatcher);
+                cmd.push("--dispatcher=" + match.dispatcher);
             }
         }
         _runCommand(cmd, function(success, data, err) {

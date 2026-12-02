@@ -288,9 +288,7 @@ def apply_with_confirm_flow(
         )
 
     try:
-        tx_res = eff_apply(
-            ov_path,
-            candidate_bytes,
+        tx_kwargs: dict[str, Any] = dict(
             expected_sha256=expected_sha256,
             config_dir=abs_config_dir,
             entrypoint=abs_entry,
@@ -304,6 +302,9 @@ def apply_with_confirm_flow(
             sleep_fn=sleep_fn,
             dry_run=False,
         )
+        if apply_fn is None and pre_backup is not None:
+            tx_kwargs["existing_backup"] = pre_backup
+        tx_res = eff_apply(ov_path, candidate_bytes, **tx_kwargs)
     except Exception as exc:
         try:
             revert_guard.confirm(handle)
@@ -391,9 +392,12 @@ def revert_flow_changes(
     reload_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     default_reload_mode: str = "full",
+    no_live: bool = False,
     label: str = "settings",
 ) -> dict[str, Any]:
     """Immediately revert pending guarded changes and disarm the watchdog."""
+    from backend.editor.backups import list_backups, resolve_backup_record_path
+
     eff_handle = handle
     if eff_handle is None:
         loaded = load_active_handle(state_dir=state_dir, env=env)
@@ -443,12 +447,25 @@ def revert_flow_changes(
                 env=dict(env) if env is not None else None,
             )
             _append_log(log_path, f"Explicitly reverted {target_path} to backup {backup_id}.")
-        except BackupConflictError:
-            already_reverted = True
+        except BackupConflictError as exc:
+            bdir = str(backup_dir) if backup_dir else None
+            env_map = dict(env) if env is not None else None
+            cur_sha = compute_file_sha256(target_path) if os.path.isfile(target_path) else ""
+            recs = list_backups(backup_dir=bdir, env=env_map)
+            rec = next((r for r in recs if r.id == str(backup_id)), None)
+            bak_sha = rec.original_sha256 if rec is not None else ""
+            if not bak_sha and rec is not None:
+                bak_path = resolve_backup_record_path(rec, backup_dir=bdir, env=env_map)
+                if os.path.isfile(bak_path):
+                    bak_sha = compute_file_sha256(bak_path)
+            if cur_sha and bak_sha and cur_sha == bak_sha:
+                already_reverted = True
+            else:
+                return {"ok": False, "reverted": False, "error": f"Revert conflict on {target_path}: {exc}"}
         except BackupError as exc:
             return {"ok": False, "reverted": False, "error": f"Revert failed: {exc}"}
 
-    if reload_mode != "none" and not already_reverted:
+    if reload_mode != "none" and not no_live and not already_reverted:
         ok, err = run_reload_and_check(
             reload_mode,
             reload_runner=reload_runner,

@@ -20,6 +20,7 @@ Item {
     property bool shouldRestorePosition: false
     property bool initialLoadDone: false
     property string layoutClass: "expanded"
+    readonly property bool isPopupMode: Deck.env("MODE") === "popup"
 
     function _syncLayoutClass() {
         layoutClass = ResponsiveLogic.computeLayoutClass(root.width, layoutClass);
@@ -216,6 +217,7 @@ Item {
 
             ActionButton {
                 id: addKeybindBtn
+                visible: !root.isPopupMode
                 variant: "accent"
                 iconText: ""
                 text: "Add Keybind"

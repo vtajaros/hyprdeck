@@ -67,7 +67,6 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        root.selectedCategory = "All";
                         root.categorySelected("All");
                     }
                 }
@@ -126,7 +125,6 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            root.selectedCategory = modelData.name;
                             root.categorySelected(modelData.name);
                         }
                     }

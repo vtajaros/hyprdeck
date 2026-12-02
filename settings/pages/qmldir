@@ -10,3 +10,4 @@ SystemPage 1.0 SystemPage.qml
 KeyboardPage 1.0 KeyboardPage.qml
 BackupsPage 1.0 BackupsPage.qml
 DefaultAppsPage 1.0 DefaultAppsPage.qml
+QuickshellPage 1.0 QuickshellPage.qml

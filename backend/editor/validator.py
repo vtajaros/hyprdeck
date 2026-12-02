@@ -393,10 +393,7 @@ def _copy_config_tree(src_dir: str, dst_dir: str) -> None:
                 continue
             src_file = os.path.join(root, fname)
             dst_file = os.path.join(target_root, fname)
-            if os.path.islink(src_file):
-                link_target = os.readlink(src_file)
-                os.symlink(link_target, dst_file)
-            elif os.path.isfile(src_file):
+            if os.path.isfile(src_file):
                 shutil.copy2(src_file, dst_file)
 
 
@@ -436,6 +433,8 @@ def stage_candidate_config(
         staged_entrypoint = os.path.join(tmp_dir, rel_entry)
         staged_target = os.path.join(tmp_dir, rel_target)
         os.makedirs(os.path.dirname(staged_target), exist_ok=True)
+        if os.path.lexists(staged_target):
+            os.unlink(staged_target)
         with open(staged_target, "wb") as f:
             f.write(new_bytes)
 

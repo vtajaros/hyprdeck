@@ -13,6 +13,7 @@ from backend.core.include_block import IncludeBlockError, has_include
 from backend.core.overrides import OverridesError, parse_sections
 from backend.discovery.config_discovery import discover_config
 from backend.editor.backups import compute_file_sha256
+from backend.editor.dispatchers import _decode_lua_string
 from backend.settings.catalog import CATALOG, CATALOG_BY_ID
 
 
@@ -83,8 +84,8 @@ def _parse_lua_literal(tokens: list[str], pos: int) -> tuple[Any, int]:
         return True, pos + 1
     if tok == "false":
         return False, pos + 1
-    if tok.startswith('"') and tok.endswith('"'):
-        return json.loads(tok), pos + 1
+    if len(tok) >= 2 and tok[0] in ('"', "'") and tok.endswith(tok[0]):
+        return _decode_lua_string(tok), pos + 1
     if "." in tok:
         return float(tok), pos + 1
     return int(tok), pos + 1
@@ -101,12 +102,13 @@ def _tokenize_lua_table(src: str) -> list[str]:
         elif ch in "{}=,":
             tokens.append(ch)
             i += 1
-        elif ch == '"':
+        elif ch in ('"', "'"):
+            quote = ch
             j = i + 1
             while j < n:
                 if src[j] == "\\":
                     j += 2
-                elif src[j] == '"':
+                elif src[j] == quote:
                     j += 1
                     break
                 else:

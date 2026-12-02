@@ -271,15 +271,15 @@ def generate_lua_bind(
     if uses_main_mod and has_super:
         extras = [m for m in canonical_mods if m != "SUPER"]
         if extras:
-            combo_expr = f'mainMod .. " + {" + ".join(extras)} + {clean_key}"'
+            combo_expr = f"mainMod .. {encode_lua_string(' + ' + ' + '.join(extras) + ' + ' + clean_key)}"
         else:
-            combo_expr = f'mainMod .. " + {clean_key}"'
+            combo_expr = f"mainMod .. {encode_lua_string(' + ' + clean_key)}"
     else:
         if canonical_mods:
             combo_str = " + ".join(canonical_mods) + " + " + clean_key
         else:
             combo_str = clean_key
-        combo_expr = f'"{combo_str}"'
+        combo_expr = encode_lua_string(combo_str)
 
     if preserve_dispatcher and original_line is not None:
         rewritten = _rewrite_lua_shortcut(original_line, combo_expr)

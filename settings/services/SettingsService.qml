@@ -23,6 +23,21 @@ Singleton {
     property string error: ""
     property string statusMessage: ""
 
+    Timer {
+        id: statusClearTimer
+        interval: 2600
+        repeat: false
+        onTriggered: root.statusMessage = ""
+    }
+
+    onStatusMessageChanged: {
+        if (root.statusMessage.length > 0) {
+            statusClearTimer.restart();
+        } else {
+            statusClearTimer.stop();
+        }
+    }
+
     readonly property bool hasUnsavedChanges: {
         return Object.keys(draftValues).length > 0 || Object.keys(pendingResets).length > 0;
     }
@@ -278,6 +293,7 @@ Singleton {
 
     function discard() {
         previewTimer.stop();
+        previewProc.running = false;
         root._previewRestore = ({});
         root.draftValues = ({});
         root.pendingResets = ({});
@@ -291,6 +307,7 @@ Singleton {
     function save() {
         if (root.busy || !root.hasUnsavedChanges) return;
         previewTimer.stop();
+        previewProc.running = false;
         root._previewRestore = ({});
         root.error = "";
         root.statusMessage = "";
@@ -315,6 +332,7 @@ Singleton {
     function resetSection(sectionName) {
         if (root.busy) return;
         previewTimer.stop();
+        previewProc.running = false;
         root._previewRestore = ({});
         root.error = "";
         root.statusMessage = "";

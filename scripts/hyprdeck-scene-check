@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -29,10 +30,11 @@ def main() -> int:
         "HKS_ROOT": str(repo_root),
     }
 
+    log_file = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
     proc = subprocess.Popen(
         ["quickshell", "-p", str(shell_qml)],
         env=env,
-        stdout=subprocess.PIPE,
+        stdout=log_file,
         stderr=subprocess.STDOUT,
         text=True,
     )
@@ -123,10 +125,13 @@ def main() -> int:
     finally:
         proc.terminate()
         try:
-            logs, _ = proc.communicate(timeout=5)
+            proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
-            logs, _ = proc.communicate(timeout=5)
+            proc.wait(timeout=5)
+        log_file.seek(0)
+        logs = log_file.read()
+        log_file.close()
 
     offending: list[str] = []
     for line in logs.splitlines():

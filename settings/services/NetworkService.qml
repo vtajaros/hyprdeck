@@ -190,12 +190,13 @@ Singleton {
     }
 
     function joinWifi(ssid, security, password) {
-        var cmd = ["python3", "-m", "backend.cli", "settings", "network", "join", String(ssid), "--json"];
+        var cmd = ["python3", "-m", "backend.cli", "settings", "network", "join", "--json"];
         if (security && String(security).length > 0) {
             cmd.push("--security", String(security));
         }
-        // Never put password in argv; pass via stdin only and clear immediately
-        root._ephemeralStdin = (password && String(password).length > 0) ? (String(password) + "\n") : "";
+        cmd.push("--", String(ssid));
+        // Never put password in argv; always send a terminated line via stdin so readline() never blocks on open networks
+        root._ephemeralStdin = (password && String(password).length > 0) ? (String(password) + "\n") : "\n";
         _runOp(cmd);
     }
 
@@ -300,10 +301,12 @@ Singleton {
         workingDirectory: root.rootPath
         stdinEnabled: true
         onStarted: {
-            if (root._ephemeralStdin.length > 0) {
-                opProc.write(root._ephemeralStdin);
-                root._ephemeralStdin = "";
+            var payload = root._ephemeralStdin;
+            root._ephemeralStdin = "";
+            if (payload.length > 0) {
+                opProc.write(payload);
             }
+            opProc.stdinEnabled = false;
         }
         stdout: StdioCollector {
             onStreamFinished: {
@@ -342,6 +345,7 @@ Singleton {
             }
         }
         onExited: function(exitCode) {
+            opProc.stdinEnabled = true;
             root.busy = false;
             root.scanning = false;
             root._ephemeralStdin = "";

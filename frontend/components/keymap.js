@@ -146,24 +146,6 @@ KEY_MAP[Qt.Key_Comma] = "comma";
 KEY_MAP[Qt.Key_Period] = "period";
 KEY_MAP[Qt.Key_Slash] = "slash";
 
-// Keypad
-KEY_MAP[Qt.Key_KP_0] = "KP_0";
-KEY_MAP[Qt.Key_KP_1] = "KP_1";
-KEY_MAP[Qt.Key_KP_2] = "KP_2";
-KEY_MAP[Qt.Key_KP_3] = "KP_3";
-KEY_MAP[Qt.Key_KP_4] = "KP_4";
-KEY_MAP[Qt.Key_KP_5] = "KP_5";
-KEY_MAP[Qt.Key_KP_6] = "KP_6";
-KEY_MAP[Qt.Key_KP_7] = "KP_7";
-KEY_MAP[Qt.Key_KP_8] = "KP_8";
-KEY_MAP[Qt.Key_KP_9] = "KP_9";
-KEY_MAP[Qt.Key_KP_Add] = "KP_Add";
-KEY_MAP[Qt.Key_KP_Subtract] = "KP_Subtract";
-KEY_MAP[Qt.Key_KP_Multiply] = "KP_Multiply";
-KEY_MAP[Qt.Key_KP_Divide] = "KP_Divide";
-KEY_MAP[Qt.Key_KP_Enter] = "KP_Enter";
-KEY_MAP[Qt.Key_KP_Decimal] = "KP_Decimal";
-
 // Media & Hardware Keys
 KEY_MAP[Qt.Key_VolumeUp] = "XF86AudioRaiseVolume";
 KEY_MAP[Qt.Key_VolumeDown] = "XF86AudioLowerVolume";
@@ -209,13 +191,32 @@ function translateKeyEvent(event) {
     }
 
     var keyName = null;
+    var isKeypad = ((event.modifiers || 0) & Qt.KeypadModifier) !== 0;
+
+    if (isKeypad) {
+        if (keyInt >= Qt.Key_0 && keyInt <= Qt.Key_9) {
+            keyName = "KP_" + String(keyInt - Qt.Key_0);
+        } else if (keyInt === Qt.Key_Plus) {
+            keyName = "KP_Add";
+        } else if (keyInt === Qt.Key_Minus) {
+            keyName = "KP_Subtract";
+        } else if (keyInt === Qt.Key_Asterisk) {
+            keyName = "KP_Multiply";
+        } else if (keyInt === Qt.Key_Slash) {
+            keyName = "KP_Divide";
+        } else if (keyInt === Qt.Key_Enter || keyInt === Qt.Key_Return) {
+            keyName = "KP_Enter";
+        } else if (keyInt === Qt.Key_Period || keyInt === Qt.Key_Comma) {
+            keyName = "KP_Decimal";
+        }
+    }
 
     // Check shifted symbol first if Shift was active
-    if (SHIFT_MAP[keyInt] !== undefined) {
+    if (!keyName && SHIFT_MAP[keyInt] !== undefined) {
         keyName = SHIFT_MAP[keyInt];
-    } else if (KEY_MAP[keyInt] !== undefined) {
+    } else if (!keyName && KEY_MAP[keyInt] !== undefined) {
         keyName = KEY_MAP[keyInt];
-    } else if (scanCode > 0) {
+    } else if (!keyName && scanCode > 0) {
         // Fallback to Hyprland keycode syntax: code:<nativeScanCode>
         keyName = "code:" + scanCode;
     }

@@ -182,12 +182,14 @@ Item {
     function openPicker(assoc) {
         root.closeDropdown();
         root.pickerSearch = "";
+        pickerSearchField.text = "";
         root.pickerAssoc = assoc;
     }
 
     function closePicker() {
         root.pickerAssoc = null;
         root.pickerSearch = "";
+        pickerSearchField.text = "";
     }
 
     PageViewport {
@@ -808,7 +810,6 @@ Item {
                     width: parent.width
                     height: 34
                     placeholder: "Filter applications..."
-                    text: root.pickerSearch
                     onTextChanged: root.pickerSearch = text
                 }
             }

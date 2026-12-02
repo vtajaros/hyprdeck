@@ -241,7 +241,7 @@ def apply_edit(
     if isinstance(scan_sha256, str):
         expected_sha = scan_sha256
     elif isinstance(scan_sha256, dict):
-        expected_sha = scan_sha256.get(target_file) or scan_sha256.get(op.file)
+        expected_sha = scan_sha256.get(target_file) or scan_sha256.get(ops[0].file)
 
     if expected_sha is not None and current_sha256 != expected_sha:
         return ApplyResult(
@@ -405,6 +405,7 @@ def apply_edit(
         )
         if not reload_ok:
             restore_backup(backup_rec, force=True, backup_dir=backup_dir, env=env)
+            _run_live_reload_and_check(reload_runner=reload_runner, sleep_fn=lambda _: None)
             return ApplyResult(
                 applied=False,
                 rolled_back=True,

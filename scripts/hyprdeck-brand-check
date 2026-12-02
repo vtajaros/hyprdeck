@@ -44,7 +44,7 @@ def _tracked_files(repo_root: Path) -> list[Path]:
             out.append(p)
     # Also include untracked scripts created in the working tree if any
     for p in sorted((repo_root / "scripts").rglob("*")):
-        if p.is_file() and p not in out:
+        if p.is_file() and "__pycache__" not in p.parts and p not in out:
             out.append(p)
     return sorted(set(out))
 

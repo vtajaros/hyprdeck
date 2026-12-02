@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from typing import Any
 
@@ -1110,6 +1111,7 @@ def run_scan_pipeline(
         config_dir=disc.environment.config_dir,
         language=disc.environment.language,
         env=env,
+        files=files,
     )
     stats.disabled_binds = len(disabled_binds)
 
@@ -1331,6 +1333,8 @@ def _resolve_bind_match(doc: ScanDocument, bind_id: str) -> dict[str, Any] | Non
                     hint = hint[len(pfx):].strip()
             tokens = [t.strip() for t in re.split(r"[,+\s]+", hint) if t.strip()]
             if tokens:
+                from backend.parser.modifiers import resolve_modifier_tokens
+
                 parsed = resolve_modifier_tokens(tokens[:-1])
                 return {
                     "modifiers": list(parsed.modifiers),
@@ -1355,7 +1359,7 @@ def _handle_categories(args: argparse.Namespace) -> int:
 
 def _handle_sidecar(args: argparse.Namespace) -> int:
     is_json = bool(getattr(args, "json_output", False))
-    action = getattr(args, "sidecar_action", "list")
+    action = getattr(args, "sidecar_action", None) or "list"
     sidecar_path = resolve_sidecar_path(cli_path=getattr(args, "sidecar", None))
     if not sidecar_path:
         msg = "No sidecar path could be resolved."
@@ -2559,7 +2563,10 @@ def _handle_settings_display(
         return 0 if res.get("ok") else 1
 
     if d_action == "revert":
-        res = revert_display_changes(state_dir=getattr(args, "state_dir", None))
+        res = revert_display_changes(
+            state_dir=getattr(args, "state_dir", None),
+            no_live=bool(getattr(args, "no_live", False)),
+        )
         sys.stdout.write(json.dumps(res, indent=2) + "\n")
         sys.stdout.flush()
         return 0 if res.get("ok") else 1
@@ -2618,7 +2625,7 @@ def _handle_settings_display(
     else:
         reload_mode = "full"
 
-    watch_pid: int | None = None
+    watch_pid: int = 0
     if getattr(args, "watch_pid", None) is not None:
         wp_raw = str(args.watch_pid).strip().lower()
         if wp_raw == "ppid":
@@ -2675,7 +2682,10 @@ def _handle_settings_input(
         return 0 if res.get("ok") else 1
 
     if i_action == "revert":
-        res = revert_input_changes(state_dir=getattr(args, "state_dir", None))
+        res = revert_input_changes(
+            state_dir=getattr(args, "state_dir", None),
+            no_live=bool(getattr(args, "no_live", False)),
+        )
         sys.stdout.write(json.dumps(res, indent=2) + "\n")
         sys.stdout.flush()
         return 0 if res.get("ok") else 1
@@ -2736,7 +2746,7 @@ def _handle_settings_input(
     else:
         reload_mode = "config-only"
 
-    watch_pid: int | None = None
+    watch_pid: int = 0
     if getattr(args, "watch_pid", None) is not None:
         wp_raw = str(args.watch_pid).strip().lower()
         if wp_raw == "ppid":
@@ -2943,7 +2953,7 @@ def _handle_settings_network(args: argparse.Namespace) -> int:
     elif n_action == "dns":
         res = set_ipv4_dns(args.uuid, args.servers, timeout=timeout)
     elif n_action == "update-profile":
-        raw_payload = "" if sys.stdin.isatty() else sys.stdin.readline()
+        raw_payload = "" if sys.stdin.isatty() else sys.stdin.read()
         try:
             payload = json.loads(raw_payload) if raw_payload.strip() else {}
         except json.JSONDecodeError as exc:
@@ -3324,7 +3334,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        if args.subcommand != "recorder" and not getattr(args, "no_live", False):
+        if args.subcommand not in ("recorder", "settings", "migrate-data") and not getattr(args, "no_live", False):
             try:
                 heal_submap()
             except Exception:

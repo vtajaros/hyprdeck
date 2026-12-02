@@ -397,6 +397,7 @@ def revert_display_changes(
     env: Mapping[str, str] | None = None,
     reload_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    no_live: bool = False,
 ) -> dict[str, Any]:
     """Immediately revert pending display changes and disarm the watchdog."""
     return revert_flow_changes(
@@ -406,5 +407,6 @@ def revert_display_changes(
         reload_runner=reload_runner,
         sleep_fn=sleep_fn,
         default_reload_mode="full",
+        no_live=no_live,
         label="display",
     )

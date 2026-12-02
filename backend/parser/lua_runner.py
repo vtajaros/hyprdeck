@@ -77,6 +77,23 @@ def _apply_rlimits() -> None:
         pass
 
 
+def _find_escaping_symlinks(config_dir: str) -> list[str]:
+    """Return paths inside config_dir that are symlinks pointing outside config_dir."""
+    if not os.path.isdir(config_dir):
+        return []
+    real_root = os.path.realpath(config_dir)
+    root_prefix = real_root + os.sep
+    blocked: list[str] = []
+    for root, dirs, files in os.walk(config_dir, followlinks=False):
+        for name in dirs + files:
+            full = os.path.join(root, name)
+            if os.path.islink(full):
+                real_target = os.path.realpath(full)
+                if real_target != real_root and not real_target.startswith(root_prefix):
+                    blocked.append(os.path.abspath(full))
+    return blocked
+
+
 def run_lua_recorder(
     entrypoint: str,
     config_dir: str,
@@ -89,10 +106,13 @@ def run_lua_recorder(
     abs_entry = os.path.abspath(entrypoint)
     abs_config_dir = os.path.abspath(config_dir)
     clean_env = _build_sandbox_env(env)
+    blocked_symlinks = _find_escaping_symlinks(abs_config_dir)
+    if blocked_symlinks:
+        clean_env["HYPRDECK_BLOCKED_SYMLINKS"] = "\n".join(blocked_symlinks)
 
     from backend.core.env import get_env
 
-    limit_env = get_env("INSTRUCTION_LIMIT")
+    limit_env = get_env("INSTRUCTION_LIMIT", environ=env)
     effective_instruction_limit = (
         int(instruction_limit)
         if instruction_limit is not None

@@ -50,9 +50,8 @@ def detect_conflicts(binds: list[BindRecord]) -> list[ConflictRecord]:
     groups: dict[tuple[str, int, str, bool, bool], list[BindRecord]] = {}
 
     for b in binds:
-        # Reset or initialize conflict_ids list
-        if not hasattr(b, "conflict_ids") or b.conflict_ids is None:
-            b.conflict_ids = []
+        # Reset conflict_ids unconditionally before recomputing conflicts
+        b.conflict_ids = []
 
         grp_key = (
             b.submap or "",
@@ -124,10 +123,14 @@ def check_candidate_conflict(
     submap: str = "",
     exclude_id: str | None = None,
     disabled_binds: list[Any] | None = None,
+    flags: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     """Fast pre-flight check of candidate shortcut against existing active and disabled binds."""
     import re
     from backend.parser.modifiers import resolve_modifier_tokens
+
+    target_release = bool((flags or {}).get("release", False))
+    target_long_press = bool((flags or {}).get("long_press", False))
 
     if isinstance(mods, int):
         target_modmask = mods
@@ -153,6 +156,11 @@ def check_candidate_conflict(
         if b.modmask != target_modmask:
             continue
         if normalize_key(b.key) != target_key:
+            continue
+        b_flags = getattr(b, "flags", None) or {}
+        if bool(b_flags.get("release", False)) != target_release:
+            continue
+        if bool(b_flags.get("long_press", False)) != target_long_press:
             continue
 
         desc = ""

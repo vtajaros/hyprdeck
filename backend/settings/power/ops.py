@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import time
 from typing import Any, Callable, Mapping, Sequence
 
 from backend.core.live_cmd import DEFAULT_LIVE_CMD_TIMEOUT_SECONDS, LiveRunner, run_live_cmd
@@ -27,8 +28,22 @@ MIN_IDLE_TIMEOUT = 30
 MAX_IDLE_TIMEOUT = 86400
 _ORDERED_ROLES = ("dim", "lock", "dpms")
 
+import stat
+
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 HELPER_PATH = os.path.join(_REPO_ROOT, "scripts", "hks-power-helper")
+_SYSTEM_HELPER_PATH = "/usr/lib/hyprdeck/hks-power-helper"
+
+
+def _resolve_helper_path() -> str:
+    """Prefer root-owned system helper if safely installed; otherwise use repo helper."""
+    try:
+        st = os.stat(_SYSTEM_HELPER_PATH)
+        if stat.S_ISREG(st.st_mode) and st.st_uid == 0 and (st.st_mode & 0o022) == 0:
+            return _SYSTEM_HELPER_PATH
+    except OSError:
+        pass
+    return HELPER_PATH
 
 
 def _fail(error: str, before: Any = None, after: Any = None, **extra: Any) -> dict[str, Any]:
@@ -61,7 +76,7 @@ def set_epp(
 
     before_per_cpu = read_per_cpu_epp(sysfs_root)
     res = run_live_cmd(
-        ["pkexec", HELPER_PATH, "epp", clean],
+        ["pkexec", _resolve_helper_path(), "epp", clean],
         timeout=timeout,
         runner=runner,
     )
@@ -107,7 +122,7 @@ def set_turbo(
 
     mode_str = "on" if enabled else "off"
     res = run_live_cmd(
-        ["pkexec", HELPER_PATH, "turbo", mode_str],
+        ["pkexec", _resolve_helper_path(), "turbo", mode_str],
         timeout=timeout,
         runner=runner,
     )
@@ -151,7 +166,7 @@ def set_lid_action(
     before = probe_lid_sleep(sysfs_root, runner=runner, timeout=timeout)
 
     res = run_live_cmd(
-        ["pkexec", HELPER_PATH, "lid", clean],
+        ["pkexec", _resolve_helper_path(), "lid", clean],
         timeout=timeout,
         runner=runner,
     )
@@ -161,6 +176,16 @@ def set_lid_action(
         return _fail(res.err.strip() or f"pkexec helper failed (rc={res.rc})", before=before, cancelled=False)
 
     after = probe_lid_sleep(sysfs_root, runner=runner, timeout=timeout)
+    if after.get("available"):
+        if (
+            after.get("handle_lid_switch") != clean
+            or after.get("handle_lid_switch_external_power") != clean
+        ):
+            return _fail(
+                f"Lid action readback mismatch: expected {clean!r}, got {after!r}.",
+                before=before,
+                after=after,
+            )
     label_map = {"suspend": "Sleep", "lock": "Lock", "ignore": "Do Nothing"}
     return {
         "ok": True,
@@ -221,11 +246,11 @@ def rewrite_hypridle_timeouts(raw: str, changes: Mapping[str, Any]) -> str:
                 raise ValueError(f"No recognized {role!r} listener found in hypridle.conf.")
             new_timeouts[by_role[role]["index"]] = sec
 
-    # Strictly increasing order in file order for dim < lock < dpms
+    # Strictly increasing order across primary (dim, lock, dpms) listeners
     ordered_present = [
-        (l["role"], new_timeouts[l["index"]])
-        for l in listeners
-        if l["role"] in _ORDERED_ROLES
+        (role, new_timeouts[by_role[role]["index"]])
+        for role in _ORDERED_ROLES
+        if role in by_role
     ]
     for i in range(len(ordered_present) - 1):
         r1, t1 = ordered_present[i]
@@ -352,12 +377,24 @@ def set_idle_timeouts(
         spawn_ok = False
         spawn_err = str(exc)
 
-    pg_res = run_live_cmd(["pgrep", "-x", "hypridle"], timeout=timeout, runner=runner) if spawn_ok else None
+    pg_res = None
+    if spawn_ok:
+        for attempt in range(5):
+            pg_res = run_live_cmd(["pgrep", "-x", "hypridle"], timeout=timeout, runner=runner)
+            if pg_res.ok:
+                break
+            if attempt < 4:
+                time.sleep(0.05)
     if not spawn_ok or pg_res is None or not pg_res.ok:
         try:
             restore_backup(record, backup_dir=backup_dir, force=True, env=env_dict)
         except BackupError:
             pass
+        else:
+            try:
+                active_spawner(["hypridle"])
+            except Exception:
+                pass
         return _fail(
             f"hypridle restart verification failed ({spawn_err or 'not running'}); backup restored.",
             before=before_listeners,

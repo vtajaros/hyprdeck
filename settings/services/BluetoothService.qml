@@ -164,9 +164,7 @@ Singleton {
     }
 
     function launchBlueman() {
-        bluemanProc.running = false;
-        bluemanProc.command = ["blueman-manager"];
-        bluemanProc.running = true;
+        Quickshell.execDetached(["blueman-manager"]);
     }
 
     function _runOp(cmd) {
@@ -176,11 +174,6 @@ Singleton {
         opProc.running = false;
         opProc.command = cmd;
         opProc.running = true;
-    }
-
-    Process {
-        id: bluemanProc
-        workingDirectory: root.rootPath
     }
 
     Process {

@@ -524,8 +524,8 @@ TestCase {
         compare(ResponsiveLogic.maxWidthForProfile(""), 1100);
         compare(ResponsiveLogic.maxWidthForProfile("unknown"), 1100);
 
-        compare(ResponsiveLogic.sidebarWidthForMode("full"), 230);
-        compare(ResponsiveLogic.sidebarWidthForMode("narrow"), 196);
+        compare(ResponsiveLogic.sidebarWidthForMode("full"), 256);
+        compare(ResponsiveLogic.sidebarWidthForMode("narrow"), 216);
         compare(ResponsiveLogic.sidebarWidthForMode("rail"), 64);
 
         compare(ResponsiveLogic.isLayoutShort(560), true);

@@ -160,6 +160,7 @@ def apply_managed_change(
     verify: bool = True,
     require_binds_unchanged: bool = True,
     backup_dir: str | None = None,
+    existing_backup: BackupRecord | None = None,
     env: dict[str, str] | None = None,
     hyprland_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     reload_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
@@ -267,7 +268,7 @@ def apply_managed_change(
             entrypoint=abs_entrypoint,
             target_file=abs_target,
             new_bytes=new_bytes,
-        ) as (staged_dir, staged_entrypoint, _):
+        ) as (staged_dir, staged_entrypoint, staged_target):
             if verify:
                 verify_res = verify_with_hyprland(staged_entrypoint, runner=hyprland_runner)
                 if verify_res.ok is False:
@@ -284,6 +285,23 @@ def apply_managed_change(
                         reload_mode=reload_mode,
                         target_path=abs_target,
                     )
+                if os.path.basename(abs_target) == OVERRIDES_FILENAME and abs_target.endswith(".lua"):
+                    try:
+                        verify_with_recorder(staged_target, staged_dir, env=env)
+                    except RecorderVerificationError as exc:
+                        return TransactionResult(
+                            applied=False,
+                            rolled_back=False,
+                            created=was_absent,
+                            backup=None,
+                            diff=diff,
+                            verify=verify_res,
+                            errors=[f"Overrides verification failed: {exc}"],
+                            sha_before=sha_before,
+                            sha_after=sha_before,
+                            reload_mode=reload_mode,
+                            target_path=abs_target,
+                        )
 
             if require_binds_unchanged and before_binds is not None:
                 try:
@@ -372,11 +390,15 @@ def apply_managed_change(
                 reload_mode=reload_mode,
                 target_path=abs_target,
             )
-        backup_rec = create_backup(
-            abs_target,
-            backup_dir=backup_dir,
-            config_dir=abs_config_dir,
-            env=env,
+        backup_rec = (
+            existing_backup
+            if existing_backup is not None
+            else create_backup(
+                abs_target,
+                backup_dir=backup_dir,
+                config_dir=abs_config_dir,
+                env=env,
+            )
         )
 
     # d. Atomic write + post-write SHA check

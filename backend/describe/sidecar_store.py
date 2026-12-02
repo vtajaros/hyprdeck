@@ -114,9 +114,7 @@ def match_override_to_disabled(ov_match: dict[str, Any], d: DisabledBindRecord) 
     hint = getattr(d, "key_hint", "") or getattr(d, "original_text", "")
     if not hint:
         return False
-    for pfx in ("-- HKS-DISABLED:", "# HKS-DISABLED:", "--", "#"):
-        if hint.startswith(pfx):
-            hint = hint[len(pfx):].strip()
+    hint = re.sub(r"^(?:--|#)[\t ]*(?:HKS-DISABLED:[\t ]*)?", "", hint.strip(), flags=re.IGNORECASE).strip()
     tokens = [t.strip() for t in re.split(r"[,+\s]+", hint) if t.strip()]
     if not tokens:
         return False

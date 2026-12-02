@@ -234,6 +234,9 @@ def disconnect(
             requires_confirm=True,
         )
 
+    if dev_name.startswith("-") or any(c in dev_name for c in ("\n", "\r", "\x00")):
+        return _fail(f"Invalid device name: {dev_name!r}")
+
     res = run_live_cmd(
         ["nmcli", "device", "disconnect", dev_name],
         timeout=timeout,
@@ -268,6 +271,11 @@ def connect_new_wifi(
 ) -> dict[str, Any]:
     if not isinstance(ssid, str) or not ssid:
         return _fail("SSID must be a non-empty string.")
+    if ssid.startswith("-") or any(c in ssid for c in ("\n", "\r", "\x00")):
+        return _fail("SSID contains invalid characters.")
+    if password is not None:
+        if not isinstance(password, str) or any(c in password for c in ("\n", "\r", "\x00")):
+            return _fail("Password contains invalid control characters.")
 
     before_state = get_network_state(runner=runner)
     if not before_state.get("available"):
@@ -308,7 +316,8 @@ def connect_new_wifi(
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
     if not res.ok:
-        err = _sanitize_error(res.err.strip() or f"Wi-Fi connect failed (rc={res.rc})", password)
+        raw_msg = (res.err or "").strip() or (res.out or "").strip() or f"Wi-Fi connect failed (rc={res.rc})"
+        err = _sanitize_error(raw_msg, password)
         return _fail(err, before=before_wifi, timed_out=res.timed_out)
 
     deadline = time.monotonic() + max(0.5, float(wait_timeout))

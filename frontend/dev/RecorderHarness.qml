@@ -60,7 +60,7 @@ FloatingWindow {
                 radius: Deck.radius
                 color: Deck.surface
                 border.width: 1
-                border.color: Deck.border
+                border.color: Deck.borderColor
 
                 Column {
                     anchors.centerIn: parent
@@ -160,7 +160,7 @@ FloatingWindow {
                     radius: 6
                     color: Deck.surface
                     border.width: 1
-                    border.color: Deck.border
+                    border.color: Deck.borderColor
 
                     Text {
                         id: healBtnText

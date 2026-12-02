@@ -18,8 +18,8 @@ Rectangle {
     onItemHoveredChanged: root.railHoverState(root.itemHovered, root.text, root)
 
     implicitWidth: compactRail ? 40 : 180
-    implicitHeight: 36
-    radius: 6
+    implicitHeight: 42
+    radius: 8
     color: active
         ? Deck.alpha(Deck.accent, 0.18)
         : (mouseArea.containsMouse && !disabled ? Deck.alpha(Deck.elevated, 0.6) : "transparent")
@@ -30,11 +30,11 @@ Rectangle {
 
     Text {
         id: iconTxt
-        x: root.compactRail ? Math.round((parent.width - width) / 2) : 12
+        x: root.compactRail ? Math.round((parent.width - width) / 2) : 14
         anchors.verticalCenter: parent.verticalCenter
         text: root.icon
         font.family: Deck.fontFamily
-        font.pixelSize: 14
+        font.pixelSize: 16
         color: root.active ? Deck.accent : (root.disabled ? Deck.muted : Deck.fg)
     }
 
@@ -42,12 +42,12 @@ Rectangle {
         id: labelTxt
         objectName: "elideOk"
         visible: !root.compactRail
-        x: iconTxt.x + iconTxt.width + 10
-        width: Math.max(0, (badgeBox.visible ? badgeBox.x - 8 : parent.width - 10) - x)
+        x: iconTxt.x + iconTxt.width + 12
+        width: Math.max(0, (badgeBox.visible ? badgeBox.x - 8 : parent.width - 12) - x)
         anchors.verticalCenter: parent.verticalCenter
         text: root.text
         font.family: Deck.fontFamily
-        font.pixelSize: Deck.fontSizeSmall
+        font.pixelSize: Deck.fontSize
         font.weight: root.active ? Font.DemiBold : Font.Normal
         color: root.active ? Deck.accent : (root.disabled ? Deck.muted : Deck.fg)
         elide: Text.ElideRight

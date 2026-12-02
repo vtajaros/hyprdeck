@@ -141,9 +141,28 @@ local function resolve_sandbox_path(raw_path)
     return norm
 end
 
+local BLOCKED_SYMLINKS = {}
+do
+    local blocked_raw = _os.getenv("HYPRDECK_BLOCKED_SYMLINKS")
+    if _type(blocked_raw) == "string" and blocked_raw ~= "" then
+        for line in _string.gmatch(blocked_raw, "[^\r\n]+") do
+            local n = normalize_path(line, config_dir)
+            if n then
+                BLOCKED_SYMLINKS[#BLOCKED_SYMLINKS + 1] = n
+            end
+        end
+    end
+end
+
 local function is_inside_config_dir(norm_path)
     if not norm_path or not config_dir then
         return false
+    end
+    for i = 1, #BLOCKED_SYMLINKS do
+        local bp = BLOCKED_SYMLINKS[i]
+        if norm_path == bp or norm_path:sub(1, #bp + 1) == bp .. "/" then
+            return false
+        end
     end
     if norm_path == config_dir then
         return true
@@ -450,7 +469,8 @@ end
 hl.on = record_on
 hl.dsp = make_dsp_proxy(nil)
 
-_setmetatable(hl, {
+local HL_MT = {
+    __metatable = "hks_protected",
     __index = function(_, key)
         if _type(key) == "string" and key:sub(1, 1) == "_" then
             return nil
@@ -473,7 +493,8 @@ _setmetatable(hl, {
             return nil
         end
     end,
-})
+}
+_setmetatable(hl, HL_MT)
 
 -- Sandbox os replacement
 local ALLOWED_ENV_VARS = {
@@ -496,7 +517,8 @@ local sandbox_os = {
     clock = _os.clock,
 }
 
-_setmetatable(sandbox_os, {
+local OS_MT = {
+    __metatable = "hks_protected",
     __index = function(_, key)
         local name = _tostring(key)
         return function(...)
@@ -512,7 +534,8 @@ _setmetatable(sandbox_os, {
             return nil, "sandbox: os." .. name .. " not permitted"
         end
     end,
-})
+}
+_setmetatable(sandbox_os, OS_MT)
 
 -- Sandbox io replacement
 local function wrap_read_only_file(f)
@@ -577,7 +600,8 @@ local sandbox_io = {
     end,
 }
 
-_setmetatable(sandbox_io, {
+local IO_MT = {
+    __metatable = "hks_protected",
     __index = function(_, key)
         local name = _tostring(key)
         return function(...)
@@ -593,7 +617,8 @@ _setmetatable(sandbox_io, {
             return nil, "sandbox: io." .. name .. " not permitted"
         end
     end,
-})
+}
+_setmetatable(sandbox_io, IO_MT)
 
 -- Sandbox load / loadfile / dofile / require
 local function sandbox_load(chunk, chunkname, _mode, _env)
@@ -732,12 +757,13 @@ E.getmetatable = function(obj)
         return nil
     end
     local mt = _getmetatable(obj)
-    if mt == DSP_DESCRIPTOR_MT or mt == ARRAY_MT then
+    if mt == DSP_DESCRIPTOR_MT or mt == ARRAY_MT or mt == HL_MT or mt == OS_MT or mt == IO_MT then
         return "hks_protected"
     end
     return mt
 end
 E.string = shallow_copy(_string)
+E.string.dump = nil
 E.table = shallow_copy(_table)
 E.math = shallow_copy(_math)
 E.utf8 = shallow_copy(_utf8)
@@ -862,13 +888,14 @@ local function run_entry()
     end
 
     hook_calls = 0
+    local limit_exceeded = false
     local err_file = entry_path
     local err_line = nil
 
     _debug.sethook(function()
         hook_calls = hook_calls + 1
         if hook_calls > MAX_HOOK_CALLS then
-            _debug.sethook()
+            limit_exceeded = true
             _error("__HKS_INSTRUCTION_LIMIT__", 0)
         end
     end, "", INSTRUCTION_STEP)
@@ -887,11 +914,11 @@ local function run_entry()
 
     _debug.sethook()
 
-    if not ok then
+    if limit_exceeded or not ok then
         _collectgarbage("collect")
         complete = false
         local msg = _tostring(run_err)
-        if _string.find(msg, "__HKS_INSTRUCTION_LIMIT__", 1, true) then
+        if limit_exceeded or _string.find(msg, "__HKS_INSTRUCTION_LIMIT__", 1, true) then
             add_diagnostic(
                 "error",
                 "instruction_limit",

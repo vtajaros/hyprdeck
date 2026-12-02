@@ -168,6 +168,29 @@ def _probe_battery_sysfs(sysfs_root: str) -> dict[str, Any]:
     }
 
 
+def _pick_upower_battery_device(
+    *,
+    runner: LiveRunner | None = None,
+    timeout: float = DEFAULT_LIVE_CMD_TIMEOUT_SECONDS,
+) -> str:
+    """Enumerate UPower devices and pick the primary battery object path."""
+    enum_res = run_live_cmd(["upower", "-e"], timeout=timeout, runner=runner)
+    candidates: list[str] = []
+    if enum_res.ok and enum_res.out.strip():
+        for raw_line in enum_res.out.splitlines():
+            path = raw_line.strip()
+            if not path or path.endswith("/DisplayDevice"):
+                continue
+            if "/battery_" in path or os.path.basename(path).startswith("battery_"):
+                candidates.append(path)
+    for path in candidates:
+        if os.path.basename(path).startswith("battery_BAT"):
+            return path
+    if candidates:
+        return candidates[0]
+    return "/org/freedesktop/UPower/devices/battery_BAT1"
+
+
 def probe_battery(
     sysfs_root: str,
     *,
@@ -176,8 +199,9 @@ def probe_battery(
 ) -> dict[str, Any]:
     """Probe battery via `upower -i` with fallback to sysfs power_supply."""
     ac_online = _read_ac_online(sysfs_root)
+    dev_path = _pick_upower_battery_device(runner=runner, timeout=timeout)
     res = run_live_cmd(
-        ["upower", "-i", "/org/freedesktop/UPower/devices/battery_BAT1"],
+        ["upower", "-i", dev_path],
         timeout=timeout,
         runner=runner,
     )
@@ -192,10 +216,11 @@ def probe_battery(
     cycles = int(cycles_raw) if cycles_raw.isdigit() and int(cycles_raw) > 0 else None
     health_raw = _parse_float(kv.get("capacity"))
     health_pct = round(health_raw, 2) if health_raw is not None else None
+    default_name = os.path.basename(dev_path).removeprefix("battery_") or "BAT1"
 
     return {
         "available": True,
-        "name": kv.get("native-path") or "BAT1",
+        "name": kv.get("native-path") or default_name,
         "state": kv.get("state") or "unknown",
         "percentage": _parse_float(kv.get("percentage")),
         "energy_wh": _parse_float(kv.get("energy")),

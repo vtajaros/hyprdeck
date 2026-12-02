@@ -29,20 +29,22 @@ ShellRoot {
         target: AppInfo.ipcTarget
 
         function open() {
-            winLoader.item.openWindow();
+            if (winLoader.item) winLoader.item.openWindow();
         }
 
         function toggle() {
-            winLoader.item.toggleWindow();
+            if (winLoader.item) winLoader.item.toggleWindow();
         }
 
         function close() {
-            winLoader.item.closeWindow(false);
+            if (winLoader.item) winLoader.item.closeWindow(false);
         }
 
         function reload() {
             SettingsService.reload();
+            QuickshellService.reload();
             DisplayService.reload();
+            InputService.reload();
             AudioService.reload(false);
             BluetoothService.reload(false);
             NetworkService.reload(false);
@@ -51,11 +53,10 @@ ShellRoot {
             DefaultAppsService.reload();
             SystemService.reload();
             KeyboardService.reload();
-            BackupsService.reload();
         }
 
         function navigate(page: string) {
-            winLoader.item.navigate(page);
+            if (winLoader.item) winLoader.item.navigate(page);
         }
 
         function debugSet(id: string, jsonValue: string): string {
@@ -710,5 +711,11 @@ ShellRoot {
     Loader {
         id: winLoader
         source: "WindowShell.qml"
+    }
+
+    Binding {
+        target: Deck
+        property: "pollEnabled"
+        value: !!(winLoader.item && winLoader.item.visible)
     }
 }

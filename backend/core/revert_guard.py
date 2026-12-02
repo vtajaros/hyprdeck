@@ -107,6 +107,17 @@ def arm(
     resolved_state = resolve_state_dir(state_dir=state_dir, env=env)
     os.makedirs(resolved_state, exist_ok=True)
 
+    # Cancel any pre-existing active guard so replacing an active guard never leaves an orphan watchdog
+    prev = load_active_handle(state_dir=resolved_state, env=env)
+    if prev is not None:
+        prev_handle = prev[0]
+        try:
+            confirm(prev_handle)
+        except Exception:
+            pass
+        cancel(prev_handle)
+        clear_active_handle(state_dir=resolved_state, env=env)
+
     guard_id = uuid.uuid4().hex[:12]
     plan_path = os.path.join(resolved_state, f"plan-{guard_id}.json")
     confirm_path = str(
@@ -188,7 +199,16 @@ def arm(
             pass
 
     if not ready_data.startswith(b"READY"):
-        raise RevertGuardError("Detached revert watchdog failed READY handshake")
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=0.5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        raise RevertGuardError("Detached watchdog failed READY handshake")
 
     return RevertGuardHandle(
         plan_path=plan_path,

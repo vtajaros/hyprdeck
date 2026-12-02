@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import select
 import signal
 import subprocess
@@ -86,17 +87,31 @@ def get_free_dummy_key(
     return "XF86Launch9"
 
 
+from backend.editor.codegen import encode_lua_string
+
+_VALID_SUBMAP_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _validate_submap_name(submap_name: str) -> str:
+    if not isinstance(submap_name, str) or not _VALID_SUBMAP_RE.match(submap_name):
+        raise ValueError(f"Invalid submap name: {submap_name!r}")
+    return submap_name
+
+
 def _ensure_lua_submap_registered(
     submap_name: str,
     runner: Callable[..., subprocess.CompletedProcess[str]],
     dummy_key: str | None = None,
 ) -> bool:
     """Strategy A: Dynamically register submap with a dummy safe reset bind via hyprctl eval."""
+    _validate_submap_name(submap_name)
     key = dummy_key or get_free_dummy_key(runner)
+    submap_lit = encode_lua_string(submap_name)
+    key_lit = encode_lua_string(key)
     script = (
-        f'hl.define_submap("{submap_name}", function() '
-        f'hl.bind("", "{key}", hl.dsp.submap("reset")) '
-        f'end)'
+        f"hl.define_submap({submap_lit}, function() "
+        f"hl.bind(\"\", {key_lit}, hl.dsp.submap(\"reset\")) "
+        f"end)"
     )
     try:
         proc = runner(
@@ -203,6 +218,15 @@ def spawn_detached_watchdog(
             pass
 
     if not ready_data.startswith(b"READY") or proc.poll() is not None:
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=0.5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
         return False, None, "Detached watchdog did not confirm readiness"
     return True, proc.pid, ""
 
@@ -265,9 +289,10 @@ def enter(
 
     try:
         # If Lua, ensure submap is registered at runtime (Strategy A)
+        _validate_submap_name(submap_name)
         if language == "lua":
             _ensure_lua_submap_registered(submap_name, run_fn, dummy_key=dummy_key)
-            cmd = ["hyprctl", "dispatch", f'hl.dsp.submap("{submap_name}")']
+            cmd = ["hyprctl", "dispatch", f"hl.dsp.submap({encode_lua_string(submap_name)})"]
         else:
             cmd = ["hyprctl", "dispatch", "submap", submap_name]
 
@@ -394,7 +419,7 @@ def leave(
 
             for key in keys_to_unbind:
                 run_fn(
-                    ["hyprctl", "repl", f'hl.unbind("{key}")'],
+                    ["hyprctl", "repl", f"hl.unbind({encode_lua_string(key)})"],
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,

@@ -224,7 +224,10 @@ def apply_input_changes(
         CATALOG_BY_ID[opt_id].risky for opt_id in validated_opts
     )
 
-    eff_xkb = xkb_rules if xkb_rules is not None else load_xkb_rules(env=env)
+    needs_xkb = any(
+        k in validated_opts for k in ("input.kb_layout", "input.kb_variant", "input.kb_options")
+    )
+    eff_xkb = xkb_rules if xkb_rules is not None else (load_xkb_rules(env=env) if needs_xkb else None)
     eff_devices = (
         list(current_devices)
         if current_devices is not None
@@ -358,6 +361,7 @@ def revert_input_changes(
     env: Mapping[str, str] | None = None,
     reload_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
+    no_live: bool = False,
 ) -> dict[str, Any]:
     """Immediately revert pending input/device changes and disarm the watchdog."""
     return revert_flow_changes(
@@ -367,5 +371,6 @@ def revert_input_changes(
         reload_runner=reload_runner,
         sleep_fn=sleep_fn,
         default_reload_mode="config-only",
+        no_live=no_live,
         label="input",
     )

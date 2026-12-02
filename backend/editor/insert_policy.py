@@ -102,7 +102,7 @@ def plan_insert_bind(
             submap_depth = depths[submap_idx]
             target_idx = -1
             for idx in range(submap_idx + 1, len(lines)):
-                if depths[idx] <= submap_depth and re.search(r"\b(end|\})\b", lines[idx]):
+                if depths[idx] <= submap_depth and re.search(r"(?:\bend\b|\})", lines[idx]):
                     target_idx = max(submap_idx, idx - 1)
                     break
             if target_idx == -1:

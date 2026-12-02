@@ -183,7 +183,7 @@ def reset_settings(
             )
         resets = [option_id]
     elif section is not None:
-        if section not in ("appearance", "desktop"):
+        if section not in ("appearance", "desktop", "input"):
             return TransactionResult(
                 applied=False,
                 rolled_back=False,

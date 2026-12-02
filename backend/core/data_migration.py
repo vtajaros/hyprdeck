@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shlex
 from typing import Any, Mapping
 
 from backend.core.constants import ACTIVE_GUARD_FILENAME, LEGACY_STATE_DIR_NAME, REVERT_GUARD_SUBDIR, STATE_DIR_NAME
@@ -87,9 +88,29 @@ def migrate_data(
     ]
 
     # Check pending revert-guard state before any changes
+    from backend.core.revert_watchdog import _pid_alive
+    import json as _json
+    import time as _time
+
     for data_dir in (os.path.join(data_base, LEGACY_STATE_DIR_NAME), os.path.join(data_base, STATE_DIR_NAME)):
         guard_file = os.path.join(data_dir, REVERT_GUARD_SUBDIR, ACTIVE_GUARD_FILENAME)
         if os.path.exists(guard_file):
+            stale = False
+            try:
+                with open(guard_file, "r", encoding="utf-8") as gf:
+                    gdata = _json.load(gf)
+                if isinstance(gdata, dict) and isinstance(gdata.get("pid"), int) and gdata["pid"] > 1:
+                    dl = float(gdata.get("deadline_epoch") or 0.0)
+                    if not _pid_alive(gdata["pid"]) and (dl <= 0.0 or _time.time() > dl + 5.0):
+                        stale = True
+            except (OSError, ValueError):
+                pass
+            if stale:
+                try:
+                    os.unlink(guard_file)
+                except OSError:
+                    pass
+                continue
             return {
                 "ok": False,
                 "applied": False,
@@ -117,6 +138,24 @@ def migrate_data(
                 "files": _snapshot_tree(new_p),
             })
             continue
+
+        if old_is_link and not (new_exists and os.path.realpath(old_p) == os.path.realpath(new_p)):
+            return {
+                "ok": False,
+                "applied": False,
+                "error": f"Refusing to migrate symlink source: {old_p}",
+                "pairs": pairs,
+                "undo_commands": [],
+            }
+
+        if os.path.islink(new_p):
+            return {
+                "ok": False,
+                "applied": False,
+                "error": f"Refusing to overwrite symlink destination: {new_p}",
+                "pairs": pairs,
+                "undo_commands": [],
+            }
 
         if new_exists:
             if os.path.isdir(new_p) and os.listdir(new_p):
@@ -167,7 +206,9 @@ def migrate_data(
     undo_commands: list[str] = []
     for item in pairs:
         if item["status"] in ("pending", "already_migrated"):
-            undo_commands.append(f"rm -f {item['source']!r} && mv {item['destination']!r} {item['source']!r}")
+            src_q = shlex.quote(item["source"])
+            dst_q = shlex.quote(item["destination"])
+            undo_commands.append(f"rm -f {src_q} && mv {dst_q} {src_q}")
 
     if not apply:
         return {

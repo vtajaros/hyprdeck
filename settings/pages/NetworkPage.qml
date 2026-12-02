@@ -24,6 +24,7 @@ Item {
         root.joinPromptSecurity = String(security || "");
         pwInput.text = "";
         root.joinPromptOpen = true;
+        pwInput.forceActiveFocus();
     }
 
     function closeJoinPrompt() {
@@ -440,6 +441,13 @@ Item {
                         font.family: Deck.fontFamily
                         font.pixelSize: Deck.fontSizeSmall
                         clip: true
+                        onAccepted: {
+                            var ssid = root.joinPromptSsid;
+                            var sec = root.joinPromptSecurity;
+                            var pw = pwInput.text;
+                            root.closeJoinPrompt();
+                            NetworkService.joinWifi(ssid, sec, pw);
+                        }
                     }
                 }
 

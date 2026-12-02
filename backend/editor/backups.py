@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -178,50 +179,58 @@ def create_backup(
     _ensure_not_inside_config_dir(resolved_bdir, cfg_to_check)
 
     os.makedirs(resolved_bdir, exist_ok=True)
+    lock_path = os.path.join(resolved_bdir, "backups.lock")
 
-    sha256 = compute_file_sha256(abs_path)
+    with open(abs_path, "rb") as f:
+        raw_bytes = f.read()
+    sha256 = hashlib.sha256(raw_bytes).hexdigest()
     shorthash = sha256[:8]
     now = datetime.datetime.now(datetime.timezone.utc)
     ts_str = now.strftime("%Y%m%d-%H%M%S")
     created_at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     basename = os.path.basename(abs_path)
 
-    candidate_id = f"{basename}.{ts_str}-{shorthash}"
-    candidate_path = os.path.join(resolved_bdir, candidate_id)
-    counter = 2
-    while os.path.exists(candidate_path):
-        candidate_id = f"{basename}.{ts_str}-{shorthash}-{counter}"
-        candidate_path = os.path.join(resolved_bdir, candidate_id)
-        counter += 1
+    with open(lock_path, "a+") as lock_f:
+        fcntl.flock(lock_f.fileno(), fcntl.LOCK_EX)
+        try:
+            candidate_id = f"{basename}.{ts_str}-{shorthash}"
+            candidate_path = os.path.join(resolved_bdir, candidate_id)
+            counter = 2
+            while os.path.exists(candidate_path):
+                candidate_id = f"{basename}.{ts_str}-{shorthash}-{counter}"
+                candidate_path = os.path.join(resolved_bdir, candidate_id)
+                counter += 1
 
-    shutil.copy2(abs_path, candidate_path)
+            atomic_write_bytes(candidate_path, raw_bytes, mode_source=abs_path)
 
-    s_backup_path: str | None = None
-    s_orig_path: str | None = None
-    if sidecar_path is not None:
-        abs_sidecar = os.path.abspath(os.path.expanduser(sidecar_path))
-        s_orig_path = abs_sidecar
-        if os.path.isfile(abs_sidecar):
-            from backend.describe.sidecar_store import backup_sidecar_file
-            s_backup_path = backup_sidecar_file(abs_sidecar, backup_dir=resolved_bdir, env=env)
-        else:
-            s_backup_path = "none"
+            s_backup_path: str | None = None
+            s_orig_path: str | None = None
+            if sidecar_path is not None:
+                abs_sidecar = os.path.abspath(os.path.expanduser(sidecar_path))
+                s_orig_path = abs_sidecar
+                if os.path.isfile(abs_sidecar):
+                    from backend.describe.sidecar_store import backup_sidecar_file
+                    s_backup_path = backup_sidecar_file(abs_sidecar, backup_dir=resolved_bdir, env=env)
+                else:
+                    s_backup_path = "none"
 
-    record = BackupRecord(
-        id=candidate_id,
-        original_path=abs_path,
-        backup_path=candidate_path,
-        sha256=sha256,
-        created_at=created_at,
-        sidecar_backup_path=s_backup_path,
-        sidecar_original_path=s_orig_path,
-        reason=reason,
-    )
+            record = BackupRecord(
+                id=candidate_id,
+                original_path=abs_path,
+                backup_path=candidate_path,
+                sha256=sha256,
+                created_at=created_at,
+                sidecar_backup_path=s_backup_path,
+                sidecar_original_path=s_orig_path,
+                reason=reason,
+            )
 
-    index_path = os.path.join(resolved_bdir, "backups.json")
-    records = _read_index(index_path)
-    records.append(record)
-    _write_index(index_path, records)
+            index_path = os.path.join(resolved_bdir, "backups.json")
+            records = _read_index(index_path)
+            records.append(record)
+            _write_index(index_path, records)
+        finally:
+            fcntl.flock(lock_f.fileno(), fcntl.LOCK_UN)
 
     return record
 

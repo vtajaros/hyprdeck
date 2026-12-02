@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -312,6 +313,9 @@ def validate_device_rules(
             errors.append("Each device rule must specify a non-empty 'name'.")
             continue
         dev_name = raw_name
+        if dev_name.startswith("-"):
+            errors.append(f"Invalid input device name {dev_name!r}: must not start with '-'.")
+            continue
         if dev_name not in by_name:
             errors.append(f"Unknown input device {dev_name!r}.")
             continue
@@ -332,9 +336,27 @@ def validate_device_rules(
                     errors.append(f"Device {dev_name!r}: {k!r} must be a number.")
                     continue
                 v = float(v)
+                if not math.isfinite(v):
+                    errors.append(f"Device {dev_name!r}: {k!r} must be finite.")
+                    continue
+                if k == "sensitivity" and not (-1.0 <= v <= 1.0):
+                    errors.append(f"Device {dev_name!r}: 'sensitivity' must be between -1.0 and 1.0.")
+                    continue
+                if k == "scroll_factor" and not (0.1 <= v <= 10.0):
+                    errors.append(f"Device {dev_name!r}: 'scroll_factor' must be between 0.1 and 10.0.")
+                    continue
             elif k in ("drag_lock", "repeat_rate", "repeat_delay"):
                 if isinstance(v, bool) or not isinstance(v, int):
                     errors.append(f"Device {dev_name!r}: {k!r} must be an integer.")
+                    continue
+                if k == "drag_lock" and not (0 <= v <= 2):
+                    errors.append(f"Device {dev_name!r}: 'drag_lock' must be between 0 and 2.")
+                    continue
+                if k == "repeat_rate" and not (1 <= v <= 200):
+                    errors.append(f"Device {dev_name!r}: 'repeat_rate' must be between 1 and 200.")
+                    continue
+                if k == "repeat_delay" and not (50 <= v <= 2000):
+                    errors.append(f"Device {dev_name!r}: 'repeat_delay' must be between 50 and 2000.")
                     continue
             elif k in ("accel_profile", "kb_layout", "kb_variant", "kb_options"):
                 if not isinstance(v, str):
@@ -342,6 +364,9 @@ def validate_device_rules(
                     continue
                 if "\x00" in v or "\n" in v or "\r" in v:
                     errors.append(f"Device {dev_name!r}: {k!r} contains forbidden control chars.")
+                    continue
+                if k == "accel_profile" and v not in ("", "flat", "adaptive"):
+                    errors.append(f"Device {dev_name!r}: 'accel_profile' must be '', 'flat', or 'adaptive'.")
                     continue
             clean_props[k] = v
 

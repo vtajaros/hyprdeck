@@ -49,9 +49,10 @@ def extract_lua_statement_span(file_lines: list[str], source_line: int) -> str:
     pos = m_decl.end()  # right after the opening '('
     depth = 1
     in_str: str | None = None
+    long_str_close: str | None = None
     in_esc = False
     in_line_comment = False
-    in_block_comment = False
+    block_comment_close: str | None = None
     n = len(joined)
     close_pos = -1
 
@@ -63,17 +64,17 @@ def extract_lua_statement_span(file_lines: list[str], source_line: int) -> str:
                 in_line_comment = False
             i += 1
             continue
-        if in_block_comment:
-            if joined[i:i + 2] == "]]":
-                in_block_comment = False
-                i += 2
+        if block_comment_close is not None:
+            if joined.startswith(block_comment_close, i):
+                i += len(block_comment_close)
+                block_comment_close = None
                 continue
             i += 1
             continue
-        if in_str == "[[":
-            if joined[i:i + 2] == "]]":
-                in_str = None
-                i += 2
+        if long_str_close is not None:
+            if joined.startswith(long_str_close, i):
+                i += len(long_str_close)
+                long_str_close = None
                 continue
             i += 1
             continue
@@ -88,18 +89,21 @@ def extract_lua_statement_span(file_lines: list[str], source_line: int) -> str:
             continue
 
         # Not in string or comment
-        if joined[i:i + 4] == "--[[":
-            in_block_comment = True
-            i += 4
-            continue
         if joined[i:i + 2] == "--":
+            m_bcomm = re.match(r"\[(=*)\[", joined[i + 2:])
+            if m_bcomm:
+                block_comment_close = "]" + m_bcomm.group(1) + "]"
+                i += 2 + len(m_bcomm.group(0))
+                continue
             in_line_comment = True
             i += 2
             continue
-        if joined[i:i + 2] == "[[":
-            in_str = "[["
-            i += 2
-            continue
+        if ch == "[":
+            m_lstr = re.match(r"\[(=*)\[", joined[i:])
+            if m_lstr:
+                long_str_close = "]" + m_lstr.group(1) + "]"
+                i += len(m_lstr.group(0))
+                continue
         if ch in ('"', "'"):
             in_str = ch
             i += 1
@@ -271,26 +275,50 @@ def normalize_lua_output(
         declared_via = m_decl.group(1) if m_decl else None
 
         keys_raw = str(rb.get("keys") if rb.get("keys") is not None else "")
-        raw_parts = [p.strip() for p in keys_raw.split("+")]
-
-        if not keys_raw.strip() or any(p == "" for p in raw_parts):
-            if parse_status == "ok":
-                parse_status = "partial"
-            diagnostics.append(
-                Diagnostic(
-                    level="warning",
-                    code="invalid_key_combo",
-                    message=f"Key combination has empty token or trailing '+': '{keys_raw}'",
-                    file=source_file,
-                    line=source_line,
+        keys_stripped = keys_raw.strip()
+        m_trailing_plus = re.match(r"^(.+?)\+\s*\+$", keys_stripped)
+        if keys_stripped == "+":
+            mod_tokens = []
+            key = "+"
+        elif m_trailing_plus:
+            mod_parts = [p.strip() for p in m_trailing_plus.group(1).split("+")]
+            if any(p == "" for p in mod_parts):
+                if parse_status == "ok":
+                    parse_status = "partial"
+                diagnostics.append(
+                    Diagnostic(
+                        level="warning",
+                        code="invalid_key_combo",
+                        message=f"Key combination has empty token or trailing '+': '{keys_raw}'",
+                        file=source_file,
+                        line=source_line,
+                    )
                 )
-            )
-            non_empty = [p for p in raw_parts if p != ""]
-            mod_tokens = non_empty[:-1] if len(non_empty) > 1 else []
-            key = non_empty[-1] if non_empty else ""
+                mod_tokens = [p for p in mod_parts if p != ""]
+            else:
+                mod_tokens = mod_parts
+            key = "+"
         else:
-            mod_tokens = raw_parts[:-1]
-            key = raw_parts[-1]
+            raw_parts = [p.strip() for p in keys_raw.split("+")]
+
+            if not keys_stripped or any(p == "" for p in raw_parts):
+                if parse_status == "ok":
+                    parse_status = "partial"
+                diagnostics.append(
+                    Diagnostic(
+                        level="warning",
+                        code="invalid_key_combo",
+                        message=f"Key combination has empty token or trailing '+': '{keys_raw}'",
+                        file=source_file,
+                        line=source_line,
+                    )
+                )
+                non_empty = [p for p in raw_parts if p != ""]
+                mod_tokens = non_empty[:-1] if len(non_empty) > 1 else []
+                key = non_empty[-1] if non_empty else ""
+            else:
+                mod_tokens = raw_parts[:-1]
+                key = raw_parts[-1]
 
         parsed_mods = resolve_modifier_tokens(mod_tokens)
         if parsed_mods.unknown_tokens:

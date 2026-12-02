@@ -74,7 +74,8 @@ Item {
         if (RecorderService.active || keybindRecorder.opened) return false;
         if (!root.newKey || !root.newKey.trim()) return false;
         if (root.descriptionText.length > 200) return false;
-        if (root.isAddMode) {
+        if (!root.isAddMode && !root.bind) return false;
+        if (root.isAddMode || !root.preserveDispatcher) {
             if (root.rawExpressionMode) {
                 return !!(root.rawExpressionText && root.rawExpressionText.trim());
             }
@@ -83,10 +84,8 @@ Item {
                 return !!(root.selectedArgValue && root.selectedArgValue.trim());
             }
             return true;
-        } else {
-            if (!root.bind) return false;
-            return (root.hasShortcutChanged || root.hasDispatcherChanged || root.hasMetadataOnlyChanged);
         }
+        return (root.hasShortcutChanged || root.hasDispatcherChanged || root.hasMetadataOnlyChanged);
     }
 
     readonly property string validationHint: {
@@ -96,7 +95,7 @@ Item {
         if (!root.newKey || !root.newKey.trim()) {
             return "Select or record a keyboard shortcut";
         }
-        if (root.isAddMode) {
+        if (root.isAddMode || !root.preserveDispatcher) {
             if (root.rawExpressionMode && (!root.rawExpressionText || !root.rawExpressionText.trim())) {
                 return "Enter a raw expression";
             }
@@ -108,6 +107,49 @@ Item {
             }
         }
         return "";
+    }
+
+    function _syncFormControls() {
+        var dspIdx = 0;
+        if (DispatcherCatalog.catalog) {
+            for (var i = 0; i < DispatcherCatalog.catalog.length; i++) {
+                if (DispatcherCatalog.catalog[i].id === root.selectedDispatcherId) {
+                    dspIdx = i;
+                    break;
+                }
+            }
+        }
+        if (dispatcherCombo.currentIndex !== dspIdx) {
+            dispatcherCombo.currentIndex = dspIdx;
+        }
+        if (argField.text !== root.selectedArgValue) {
+            argField.text = root.selectedArgValue;
+        }
+        if (rawExprField.text !== root.rawExpressionText) {
+            rawExprField.text = root.rawExpressionText;
+        }
+        if (descInput.text !== root.descriptionText) {
+            descInput.text = root.descriptionText;
+        }
+        var catIdx = SidecarService.categories ? SidecarService.categories.indexOf(root.selectedCategory) : -1;
+        var targetCatIdx = catIdx !== -1 ? catIdx : 0;
+        if (catCombo.currentIndex !== targetCatIdx) {
+            catCombo.currentIndex = targetCatIdx;
+        }
+    }
+
+    Connections {
+        target: SidecarService
+        function onCategoriesChanged() {
+            if (root.visible) root._syncFormControls();
+        }
+    }
+
+    Connections {
+        target: DispatcherCatalog
+        function onCatalogChanged() {
+            if (root.visible) root._syncFormControls();
+        }
     }
 
     onVisibleChanged: {
@@ -161,6 +203,7 @@ Item {
             root.selectedArgValue = "";
         }
         ConflictCheckService.reset();
+        root._syncFormControls();
     }
 
     function initFromBind(b) {
@@ -213,6 +256,7 @@ Item {
             root.submap,
             b.id
         );
+        root._syncFormControls();
     }
 
     function modmaskToModifiers(mask) {
@@ -485,6 +529,7 @@ Item {
                             variant: "accent"
                             iconText: ""
                             text: "Record"
+                            enabled: root.isAddMode || !root.bind || !root.bind.generated
                             onClicked: {
                                 keybindRecorder.openRecorder();
                             }
@@ -651,6 +696,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         variant: "neutral"
                         text: "Change..."
+                        enabled: root.isAddMode || !root.bind || !root.bind.generated
                         onClicked: {
                             root.preserveDispatcher = false;
                         }
@@ -679,15 +725,6 @@ Item {
                             model: DispatcherCatalog.catalog
                             textRole: "label"
 
-                            currentIndex: {
-                                for (var i = 0; i < DispatcherCatalog.catalog.length; i++) {
-                                    if (DispatcherCatalog.catalog[i].id === root.selectedDispatcherId) {
-                                        return i;
-                                    }
-                                }
-                                return 0;
-                            }
-
                             onActivated: (index) => {
                                 var item = DispatcherCatalog.catalog[index];
                                 if (item) {
@@ -699,6 +736,9 @@ Item {
                                         root.selectedArgValue = field.default !== undefined ? String(field.default) : "";
                                     } else {
                                         root.selectedArgValue = "";
+                                    }
+                                    if (argField.text !== root.selectedArgValue) {
+                                        argField.text = root.selectedArgValue;
                                     }
                                 }
                             }
@@ -722,7 +762,6 @@ Item {
                             placeholderText: (root.selectedSchema && root.selectedSchema.length > 0 && root.selectedSchema[0].placeholder)
                                 ? root.selectedSchema[0].placeholder
                                 : "Argument"
-                            text: root.selectedArgValue
                             color: Deck.fg
                             font.family: Deck.fontFamily
                             font.pixelSize: Deck.fontSizeSmall
@@ -748,7 +787,6 @@ Item {
                             anchors.fill: parent
                             anchors.margins: 4
                             placeholderText: "Lua expression or Hyprlang args"
-                            text: root.rawExpressionText
                             color: Deck.fg
                             font.family: Deck.fontFamily
                             font.pixelSize: Deck.fontSizeSmall
@@ -1028,7 +1066,6 @@ Item {
                             background: null
                             verticalAlignment: TextInput.AlignVCenter
                             maximumLength: 200
-                            text: root.descriptionText
                             onTextChanged: root.descriptionText = text
                         }
                     }
@@ -1039,10 +1076,6 @@ Item {
                         width: bodyCol.width < 460 ? parent.width : 160
                         height: 34
                         model: SidecarService.categories
-                        currentIndex: {
-                            var idx = SidecarService.categories.indexOf(root.selectedCategory);
-                            return idx !== -1 ? idx : 0;
-                        }
                         onActivated: (index) => {
                             if (index >= 0 && index < SidecarService.categories.length) {
                                 root.selectedCategory = SidecarService.categories[index];
@@ -1097,7 +1130,7 @@ Item {
                                     root.selectedCategory,
                                     function(success, res, err) {
                                         if (success) {
-                                            EditService.showToast("Description saved. Undo", true);
+                                            EditService.showToast("Description saved.", false);
                                             EditService.closeEditDialog();
                                         } else {
                                             EditService.showToast("Failed to save description: " + (err || "error"), false);

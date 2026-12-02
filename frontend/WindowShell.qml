@@ -419,7 +419,7 @@ FloatingWindow {
             radius: 6
             color: Deck.elevated
             border.width: 1
-            border.color: Deck.border
+            border.color: Deck.borderColor
 
             Text {
                 id: railTipLbl

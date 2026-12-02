@@ -30,7 +30,7 @@ Singleton {
     property bool loadingBackups: false
 
     readonly property bool dryRunOnly: (Deck.env("EDIT_DRYRUN_ONLY") === "1") || !!Deck.env("FIXTURE")
-    readonly property string rootPath: Deck.env("ROOT") || "."
+    readonly property string rootPath: Deck.env("ROOT") || Qt.resolvedUrl("../..").toString().replace(/^file:\/\//, "").replace(/\/$/, "")
 
     property var _pendingCallback: null
 
@@ -167,55 +167,55 @@ Singleton {
 
         var cmd = [
             "python3", "-m", "backend.cli", "edit", "add",
-            "--mods", mods || "",
-            "--key", key,
+            "--mods=" + (mods || ""),
+            "--key=" + key,
             "--dry-run",
             "--json"
         ];
         if (dispatcher) {
-            cmd.push("--dispatcher", dispatcher);
+            cmd.push("--dispatcher=" + dispatcher);
         }
         if (args) {
-            cmd.push("--args", args);
+            cmd.push("--args=" + args);
         }
         if (flags) {
-            cmd.push("--flags", flags);
+            cmd.push("--flags=" + flags);
         }
         if (submap) {
-            cmd.push("--submap", submap);
+            cmd.push("--submap=" + submap);
         }
         if (description) {
-            cmd.push("--desc", description);
+            cmd.push("--desc=" + description);
         }
         if (category) {
-            cmd.push("--cat", category);
+            cmd.push("--cat=" + category);
         }
 
         var applyCmd = [
             "python3", "-m", "backend.cli", "edit", "add",
-            "--mods", mods || "",
-            "--key", key,
+            "--mods=" + (mods || ""),
+            "--key=" + key,
             "--apply",
             "--reload",
             "--json"
         ];
         if (dispatcher) {
-            applyCmd.push("--dispatcher", dispatcher);
+            applyCmd.push("--dispatcher=" + dispatcher);
         }
         if (args) {
-            applyCmd.push("--args", args);
+            applyCmd.push("--args=" + args);
         }
         if (flags) {
-            applyCmd.push("--flags", flags);
+            applyCmd.push("--flags=" + flags);
         }
         if (submap) {
-            applyCmd.push("--submap", submap);
+            applyCmd.push("--submap=" + submap);
         }
         if (description) {
-            applyCmd.push("--desc", description);
+            applyCmd.push("--desc=" + description);
         }
         if (category) {
-            applyCmd.push("--cat", category);
+            applyCmd.push("--cat=" + category);
         }
 
         var newLabel = (mods ? (mods + " + ") : "") + key;
@@ -255,8 +255,8 @@ Singleton {
         var cmd = [
             "python3", "-m", "backend.cli", "edit", "replace",
             "--id", bind.id,
-            "--mods", newMods || "",
-            "--key", newKey,
+            "--mods=" + (newMods || ""),
+            "--key=" + newKey,
             "--dry-run",
             "--json"
         ];
@@ -264,24 +264,24 @@ Singleton {
             cmd.push("--preserve-dispatcher");
         } else {
             if (newDispatcher) {
-                cmd.push("--dispatcher", newDispatcher);
+                cmd.push("--dispatcher=" + newDispatcher);
             }
             if (newArgs) {
-                cmd.push("--args", newArgs);
+                cmd.push("--args=" + newArgs);
             }
         }
         if (description) {
-            cmd.push("--desc", description);
+            cmd.push("--desc=" + description);
         }
         if (category) {
-            cmd.push("--cat", category);
+            cmd.push("--cat=" + category);
         }
 
         var applyCmd = [
             "python3", "-m", "backend.cli", "edit", "replace",
             "--id", bind.id,
-            "--mods", newMods || "",
-            "--key", newKey,
+            "--mods=" + (newMods || ""),
+            "--key=" + newKey,
             "--apply",
             "--reload",
             "--json"
@@ -290,17 +290,17 @@ Singleton {
             applyCmd.push("--preserve-dispatcher");
         } else {
             if (newDispatcher) {
-                applyCmd.push("--dispatcher", newDispatcher);
+                applyCmd.push("--dispatcher=" + newDispatcher);
             }
             if (newArgs) {
-                applyCmd.push("--args", newArgs);
+                applyCmd.push("--args=" + newArgs);
             }
         }
         if (description) {
-            applyCmd.push("--desc", description);
+            applyCmd.push("--desc=" + description);
         }
         if (category) {
-            applyCmd.push("--cat", category);
+            applyCmd.push("--cat=" + category);
         }
 
         var oldLabel = bind.keys_raw || bind.key || "bind";
@@ -442,9 +442,7 @@ Singleton {
                     }
                 }
             }
-            if (data.sidecar_warning && data.sidecar_warning.message) {
-                root.showToast(data.sidecar_warning.message, false);
-            } else if (op.action === "add") {
+            if (op.action === "add") {
                 root.lastAddedShortcut = op.newLabel || op.label;
                 root.lastEditedBindId = (data && data.expected_new_bind && data.expected_new_bind.id) ? data.expected_new_bind.id : "";
                 root.closeEditDialog();
@@ -463,6 +461,9 @@ Singleton {
                 showToast("Deleted " + op.label + ". Undo", true);
             } else {
                 showToast("Restored configuration.", false);
+            }
+            if (data.sidecar_warning && data.sidecar_warning.message) {
+                root.showToast(data.sidecar_warning.message, false);
             }
             loadBackups();
             KeybindData.reload();

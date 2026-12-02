@@ -226,7 +226,7 @@ Item {
                 readonly property var outData: modelData
                 readonly property string outName: outData ? String(outData.name || "") : ""
                 readonly property bool effDisabled: !!DisplayService.effectiveField(outData, "disabled")
-                readonly property string effMode: String(DisplayService.effectiveField(outData, "current_mode") || DisplayService.effectiveField(outData, "mode") || "")
+                readonly property string effMode: String(DisplayService.effectiveField(outData, "mode") || DisplayService.effectiveField(outData, "current_mode") || "")
                 readonly property real effScale: Number(DisplayService.effectiveField(outData, "scale") || 1.0)
                 readonly property int effTransform: Number(DisplayService.effectiveField(outData, "transform") || 0)
                 readonly property int effVrr: Number(DisplayService.effectiveField(outData, "vrr") || 0)
@@ -672,6 +672,15 @@ Item {
                                 color: Deck.fg
                                 text: outputCard.effPosition
                                 onEditingFinished: DisplayService.setOutputDraft(outputCard.outName, "position", text.trim())
+
+                                Connections {
+                                    target: outputCard
+                                    function onEffPositionChanged() {
+                                        if (!posInput.activeFocus && posInput.text !== outputCard.effPosition) {
+                                            posInput.text = outputCard.effPosition;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

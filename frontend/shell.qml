@@ -191,4 +191,10 @@ ShellRoot {
         id: shellLoader
         source: root.mode === "popup" ? "PopupShell.qml" : (root.mode === "card" ? "dev/CardHarness.qml" : (root.mode === "recorder-test" ? "dev/RecorderHarness.qml" : "WindowShell.qml"))
     }
+
+    Binding {
+        target: Deck
+        property: "pollEnabled"
+        value: !!(shellLoader.item && shellLoader.item.visible)
+    }
 }

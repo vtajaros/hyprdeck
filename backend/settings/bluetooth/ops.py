@@ -351,8 +351,8 @@ def set_alias(
     if not isinstance(alias, str) or not alias.strip():
         return _fail("Alias must be a non-empty string.")
     cleaned = alias.strip()
-    if len(cleaned) > 248 or any(ord(c) < 32 for c in cleaned):
-        return _fail("Alias contains invalid characters or exceeds 248 chars.")
+    if len(cleaned) > 248 or cleaned.startswith("-") or any(ord(c) < 32 for c in cleaned):
+        return _fail("Alias contains invalid characters, starts with '-', or exceeds 248 chars.")
     return _device_prop_op(
         mac=mac,
         prop="Alias",

@@ -26,7 +26,7 @@ from backend.settings.themes.state import (
 
 MIN_CURSOR_SIZE = 16
 MAX_CURSOR_SIZE = 64
-_HOSTILE_CHARS_RE = re.compile(r"[\x00-\x1f\x7f=/\\;|&$`<>(){}*?'\"`]")
+_HOSTILE_CHARS_RE = re.compile(r"[\x00-\x1f\x7f=/\\;|&$`<>(){}\[\]*?'\"`]")
 
 
 def _fail(error: str, before: Any = None, after: Any = None, **extra: Any) -> dict[str, Any]:
@@ -40,7 +40,7 @@ def validate_theme_name(name: Any) -> str:
     if not isinstance(name, str) or not name.strip():
         raise ValueError("Theme name must be a non-empty string.")
     cleaned = name.strip()
-    if ".." in cleaned or _HOSTILE_CHARS_RE.search(cleaned):
+    if cleaned.startswith("-") or ".." in cleaned or _HOSTILE_CHARS_RE.search(cleaned):
         raise ValueError(f"Unsafe or invalid theme name: {name!r}.")
     return cleaned
 

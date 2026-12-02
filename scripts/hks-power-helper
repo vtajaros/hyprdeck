@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -I
 """Privileged sysfs helper for HKS Power settings (EPP & Intel P-state turbo).
 
 Usage:
@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 _CPU_DIR_RE = re.compile(r"^cpu[0-9]+$")
 
@@ -108,17 +109,33 @@ def _handle_lid(mode: str) -> int:
         f"HandleLidSwitch={mode}\n"
         f"HandleLidSwitchExternalPower={mode}\n"
     )
-    tmp_path = conf_path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        f.write(content)
-    os.replace(tmp_path, conf_path)
+    fd, tmp_path = tempfile.mkstemp(dir=conf_dir, prefix=".99-hyprdeck-lid.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, conf_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+        raise
 
-    subprocess.run(
-        ["systemctl", "kill", "-s", "HUP", "systemd-logind"],
+    systemctl_bin = "/usr/bin/systemctl" if os.path.exists("/usr/bin/systemctl") else "systemctl"
+    proc = subprocess.run(
+        [systemctl_bin, "kill", "-s", "HUP", "systemd-logind"],
         capture_output=True,
         text=True,
         check=False,
     )
+    if proc.returncode != 0:
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+        return proc.returncode
     return 0
 
 

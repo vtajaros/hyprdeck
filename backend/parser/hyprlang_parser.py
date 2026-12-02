@@ -34,7 +34,7 @@ BIND_KW_RE = re.compile(r"^(bind[a-zA-Z]*|unbind)\s*=\s*(.*)$")
 SUBMAP_KW_RE = re.compile(r"^submap\s*=\s*(.*)$")
 SOURCE_KW_RE = re.compile(r"^source\s*=\s*(.*)$")
 GENERIC_KW_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*=\s*(.*)$")
-SECTION_OPEN_RE = re.compile(r"^([A-Za-z0-9_.:-]+)\s*\{\s*$")
+SECTION_OPEN_RE = re.compile(r"^([A-Za-z0-9_.:-]+(?:\[[^\]]+\])?)\s*\{\s*$")
 SUSPICIOUS_PREFIX_RE = re.compile(r"^(bind\w*|unbind|submap|source)\b", re.IGNORECASE)
 
 VALID_BIND_LETTERS = frozenset({"l", "r", "e", "n", "m", "t", "i", "o", "s", "d"})
@@ -233,10 +233,7 @@ def _parse_file_recursive(
             var_name = m_var.group(1)
             var_raw_val = m_var.group(2).strip()
             expanded_val, _ = expand_variables(var_raw_val, state.variables)
-            if var_name == "HOME" and state.home_dir:
-                state.variables[var_name] = expanded_val
-            else:
-                state.variables[var_name] = expanded_val
+            state.variables[var_name] = expanded_val
             continue
 
         # Inside a block section (e.g. general { ... })

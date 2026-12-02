@@ -50,6 +50,12 @@ QtObject {
                 }
             }
         }
+        onExited: (exitCode) => {
+            root.loading = false;
+            if (exitCode !== 0 && root.error.length === 0) {
+                root.error = "Backups list command exited with code " + exitCode + ".";
+            }
+        }
     }
 
     property var _diffProc: Process {
@@ -76,6 +82,12 @@ QtObject {
                 if (text && text.trim().length > 0 && root.error.length === 0) {
                     root.error = text.trim();
                 }
+            }
+        }
+        onExited: (exitCode) => {
+            root.diffLoading = false;
+            if (exitCode !== 0 && root.error.length === 0) {
+                root.error = "Backup diff command exited with code " + exitCode + ".";
             }
         }
     }
@@ -114,6 +126,12 @@ QtObject {
                 if (text && text.trim().length > 0 && root.error.length === 0) {
                     root.error = text.trim();
                 }
+            }
+        }
+        onExited: (exitCode) => {
+            root.restoring = false;
+            if (exitCode !== 0 && root.error.length === 0) {
+                root.error = "Backup restore command exited with code " + exitCode + ".";
             }
         }
     }
