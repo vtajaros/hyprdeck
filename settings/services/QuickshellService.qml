@@ -23,6 +23,8 @@ Singleton {
         barRadius: 10,
         barConcaveCorners: false,
         barBorderWidth: 2,
+        barShadow: true,
+        barShadowRange: 18,
         barOpacity: 0.88,
         barFontSize: 13,
         popupRadius: 10,
@@ -79,6 +81,8 @@ Singleton {
             barRadius: 10,
             barConcaveCorners: false,
             barBorderWidth: 2,
+            barShadow: true,
+            barShadowRange: 18,
             barOpacity: 0.88,
             barFontSize: 13,
             popupRadius: 10,
@@ -100,6 +104,8 @@ Singleton {
             barRadius: 12,
             barConcaveCorners: true,
             barBorderWidth: 1,
+            barShadow: true,
+            barShadowRange: 18,
             barOpacity: 0.96,
             barFontSize: 12,
             popupRadius: 14,
@@ -121,6 +127,8 @@ Singleton {
             barRadius: 6,
             barConcaveCorners: false,
             barBorderWidth: 1,
+            barShadow: false,
+            barShadowRange: 12,
             barOpacity: 0.92,
             barFontSize: 12,
             popupRadius: 8,
@@ -142,6 +150,8 @@ Singleton {
             barRadius: 16,
             barConcaveCorners: false,
             barBorderWidth: 2,
+            barShadow: true,
+            barShadowRange: 18,
             barOpacity: 0.86,
             barFontSize: 13,
             popupRadius: 14,
@@ -157,7 +167,7 @@ Singleton {
 
     readonly property var _presetControlledKeys: [
         "barPosition", "barStyle", "barHeight", "barEdgeMargin", "barSideMargin",
-        "barRadius", "barConcaveCorners", "barBorderWidth", "barOpacity", "barFontSize",
+        "barRadius", "barConcaveCorners", "barBorderWidth", "barShadow", "barShadowRange", "barOpacity", "barFontSize",
         "popupRadius", "popupFuse", "workspaceStyle", "workspaceRadius", "workspaceShowEmpty",
         "trayStyle", "clipboardPosition", "clipboardStyle"
     ]
@@ -547,7 +557,7 @@ Singleton {
             "        with open(p, 'r', encoding='utf-8') as f: d = json.load(f)\n" +
             "        return d if isinstance(d, dict) else {}\n" +
             "    except Exception: return {}\n" +
-            "qs_keys = ['preset','barPosition','barStyle','barHeight','barEdgeMargin','barSideMargin','barRadius','barConcaveCorners','barBorderWidth','barOpacity','barFontSize','popupRadius','popupFuse','showWorkspaces','workspaceStyle','workspaceCount','workspaceShowEmpty','workspaceRadius','showClock','showMediaPill','mediaMarqueeWidth','mediaArtRadius','showTray','trayStyle','trayIconSize','traySpacing','clipboardPosition','clipboardStyle','clipboardWidth','clipboardHeight','clipboardMaxItems','notifOrigin','notifOffsetX','notifOffsetY','notifFlushEdge','notifTimeout','notifRadius','notifFrameWidth','notifTransparency','notifWidth']\n" +
+            "qs_keys = ['preset','barPosition','barStyle','barHeight','barEdgeMargin','barSideMargin','barRadius','barConcaveCorners','barBorderWidth','barShadow','barShadowRange','barOpacity','barFontSize','popupRadius','popupFuse','showWorkspaces','workspaceStyle','workspaceCount','workspaceShowEmpty','workspaceRadius','showClock','showMediaPill','mediaMarqueeWidth','mediaArtRadius','showTray','trayStyle','trayIconSize','traySpacing','clipboardPosition','clipboardStyle','clipboardWidth','clipboardHeight','clipboardMaxItems','notifOrigin','notifOffsetX','notifOffsetY','notifFlushEdge','notifTimeout','notifRadius','notifFrameWidth','notifTransparency','notifWidth']\n" +
             "qs_obj = {k: cfg[k] for k in qs_keys if k in cfg}\n" +
             "atomic_json(qs_p, qs_obj)\n" +
             "cal_obj = read_json(cal_p)\n" +

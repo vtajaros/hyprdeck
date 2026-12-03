@@ -32,6 +32,7 @@ Item {
         opt("barStyle", "Bar Shape", "Floating rounded bar, Edge-Flush (Caelestia), or Segmented Islands (Ryoku).", "enum", { enum_values: ["floating", "flush", "islands"] }),
         opt("barConcaveCorners", "Concave Frame", "Add Caelestia-style concave screen-frame corners at the ends of an Edge-Flush bar.", "bool"),
         opt("popupFuse", "Fuse Popups", "Grow popup cards seamlessly out of the bar with Caelestia fillets (disabled automatically in Islands mode).", "bool"),
+        opt("barShadow", "Drop Shadow", "Draw Hyprland-style drop shadows behind the bar and popup cards.", "bool"),
         opt("barOpacity", "Bar Opacity", "Background opacity of the bar surface.", "float", { min: 0.40, max: 1.00, step: 0.02 }),
         opt("barFontSize", "Font Size", "Primary bar label and clock font size in pixels.", "int", { min: 11, max: 16, step: 1 })
     ]
@@ -42,6 +43,7 @@ Item {
         opt("barSideMargin", "Side Margin", "Left and right screen margin for the bar (ignored in Flush mode).", "int", { min: 0, max: 48, step: 2 }),
         opt("barRadius", "Bar Corners", "Corner rounding of the bar/islands, or concave screen-frame corner radius in Flush mode.", "int", { min: 0, max: 24, step: 1 }),
         opt("barBorderWidth", "Border Width", "Border thickness around the bar and fused popups.", "int", { min: 0, max: 4, step: 1 }),
+        opt("barShadowRange", "Shadow Range", "Blur radius of the bar and popup drop shadow in pixels.", "int", { min: 4, max: 36, step: 2 }),
         opt("popupRadius", "Popup Corners", "Outer corner rounding for popup cards and clipboard drawer.", "int", { min: 0, max: 20, step: 1 })
     ]
 
