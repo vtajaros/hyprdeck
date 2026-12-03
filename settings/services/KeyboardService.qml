@@ -13,7 +13,7 @@ Singleton {
     property string scriptPath: ""
     property var hksWindowOpen: null
     property bool hksRunning: false
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property string error: ""
     property string statusMessage: ""

@@ -605,6 +605,7 @@ def get_network_state(
     *,
     runner: LiveRunner | None = None,
     timeout: float = DEFAULT_LIVE_CMD_TIMEOUT_SECONDS,
+    rescan: bool = False,
 ) -> dict[str, Any]:
     """Probe live NetworkManager state via `nmcli -t` commands."""
     env = nmcli_env()
@@ -680,8 +681,11 @@ def get_network_state(
     has_wifi_dev = any(d.get("type") == "wifi" for d in main_devices)
     wifi_networks: list[dict[str, Any]] = []
     if has_wifi_dev and general.get("wifi_enabled") and general.get("wifi_hw_enabled"):
+        wifi_cmd = ["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY,IN-USE", "device", "wifi", "list"]
+        if not rescan:
+            wifi_cmd.extend(["--rescan", "no"])
         wifi_res = run_live_cmd(
-            ["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY,IN-USE", "device", "wifi", "list"],
+            wifi_cmd,
             timeout=timeout,
             runner=runner,
             env=env,

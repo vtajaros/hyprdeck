@@ -11,7 +11,7 @@ Singleton {
 
     property bool available: false
     property var info: ({})
-    property bool loading: true
+    property bool loading: false
     property string error: ""
 
     function reload() {

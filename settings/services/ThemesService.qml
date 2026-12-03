@@ -19,7 +19,7 @@ Singleton {
     property string colorScheme: "prefer-dark"
     property var conflicts: []
 
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property string error: ""
     property string statusMessage: ""

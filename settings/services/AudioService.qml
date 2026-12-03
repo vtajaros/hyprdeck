@@ -16,7 +16,7 @@ Singleton {
     property var outputs: []
     property var inputs: []
     property var streams: []
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property string error: ""
     property string statusMessage: ""

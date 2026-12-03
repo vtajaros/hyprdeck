@@ -179,8 +179,4 @@ QtObject {
         root.lastNote = "";
         root.lastRolledBack = false;
     }
-
-    Component.onCompleted: {
-        root.reload();
-    }
 }

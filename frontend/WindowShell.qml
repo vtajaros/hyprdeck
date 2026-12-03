@@ -55,10 +55,10 @@ FloatingWindow {
 
     function activePageItem() {
         if (win.currentPage === "all") return allBindsPage;
-        if (win.currentPage === "conflicts") return conflictsPage;
-        if (win.currentPage === "disabled") return disabledPage;
-        if (win.currentPage === "backups") return backupsPage;
-        if (win.currentPage === "settings") return settingsPage;
+        if (win.currentPage === "conflicts") return conflictsLoader.item;
+        if (win.currentPage === "disabled") return disabledLoader.item;
+        if (win.currentPage === "backups") return backupsLoader.item;
+        if (win.currentPage === "settings") return settingsLoader.item;
         return allBindsPage;
     }
 
@@ -339,35 +339,52 @@ FloatingWindow {
                             }
                         }
 
-                        Conflicts {
-                            id: conflictsPage
+                        Loader {
+                            id: conflictsLoader
                             anchors.fill: parent
-                            visible: win.currentPage === "conflicts"
-                            onRequestShowInList: function(query) {
+                            asynchronous: false
+                            active: win.currentPage === "conflicts"
+                            visible: active
+                            source: "pages/Conflicts.qml"
+                        }
+
+                        Connections {
+                            target: conflictsLoader.item
+                            ignoreUnknownSignals: true
+                            function onRequestShowInList(query) {
                                 allBindsPage.showSearch(query);
                                 win.currentPage = "all";
                             }
-                            onRequestClose: {
+                            function onRequestClose() {
                                 win.currentPage = "all";
                             }
                         }
 
-                        Disabled {
-                            id: disabledPage
+                        Loader {
+                            id: disabledLoader
                             anchors.fill: parent
-                            visible: win.currentPage === "disabled"
+                            asynchronous: false
+                            active: win.currentPage === "disabled"
+                            visible: active
+                            source: "pages/Disabled.qml"
                         }
 
-                        Backups {
-                            id: backupsPage
+                        Loader {
+                            id: backupsLoader
                             anchors.fill: parent
-                            visible: win.currentPage === "backups"
+                            asynchronous: false
+                            active: win.currentPage === "backups"
+                            visible: active
+                            source: "pages/Backups.qml"
                         }
 
-                        Settings {
-                            id: settingsPage
+                        Loader {
+                            id: settingsLoader
                             anchors.fill: parent
-                            visible: win.currentPage === "settings"
+                            asynchronous: false
+                            active: win.currentPage === "settings"
+                            visible: active
+                            source: "pages/Settings.qml"
                         }
                     }
 

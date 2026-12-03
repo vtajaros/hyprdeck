@@ -26,7 +26,12 @@ FloatingWindow {
     readonly property string activeStatusMessage: SettingsService.statusMessage.length > 0
         ? SettingsService.statusMessage
         : QuickshellService.statusMessage
-    property alias inputPageRef: inputPage
+    readonly property bool _preloadAllServices: Deck.env("SETTINGS_DEBUG") === "1"
+    property var _serviceLoaded: ({})
+    readonly property var inputPageRef: inputPageLoader.item
+    readonly property var _networkPage: networkPageLoader.item
+    readonly property var _defaultAppsPage: defaultAppsPageLoader.item
+    readonly property var _backupsPage: backupsPageLoader.item
     property alias globalSearchRef: globalSearch
     property alias rootSurfaceRef: rootSurface
     property string lastGrabStatus: ""
@@ -65,36 +70,102 @@ FloatingWindow {
     function activePageItem() {
         if (globalSearch.text.trim().length > 0) return optionsPage;
         if (win.currentPage === "appearance" || win.currentPage === "desktop") return optionsPage;
-        if (win.currentPage === "quickshell") return quickshellPage;
-        if (win.currentPage === "display") return displayPage;
-        if (win.currentPage === "input") return inputPage;
-        if (win.currentPage === "audio") return audioPage;
-        if (win.currentPage === "bluetooth") return bluetoothPage;
-        if (win.currentPage === "network") return networkPage;
-        if (win.currentPage === "themes") return themesPage;
-        if (win.currentPage === "power") return powerPage;
-        if (win.currentPage === "apps") return defaultAppsPage;
-        if (win.currentPage === "sysinfo") return systemPage;
-        if (win.currentPage === "keyboard") return keyboardPage;
-        if (win.currentPage === "backups") return backupsPage;
+        if (win.currentPage === "quickshell") return quickshellPageLoader.item;
+        if (win.currentPage === "display") return displayPageLoader.item;
+        if (win.currentPage === "input") return inputPageLoader.item;
+        if (win.currentPage === "audio") return audioPageLoader.item;
+        if (win.currentPage === "bluetooth") return bluetoothPageLoader.item;
+        if (win.currentPage === "network") return networkPageLoader.item;
+        if (win.currentPage === "themes") return themesPageLoader.item;
+        if (win.currentPage === "power") return powerPageLoader.item;
+        if (win.currentPage === "apps") return defaultAppsPageLoader.item;
+        if (win.currentPage === "sysinfo") return systemPageLoader.item;
+        if (win.currentPage === "keyboard") return keyboardPageLoader.item;
+        if (win.currentPage === "backups") return backupsPageLoader.item;
         return optionsPage;
     }
 
     function pageItemById(pageId) {
         if (pageId === "appearance" || pageId === "desktop") return optionsPage;
-        if (pageId === "quickshell") return quickshellPage;
-        if (pageId === "display") return displayPage;
-        if (pageId === "input") return inputPage;
-        if (pageId === "audio") return audioPage;
-        if (pageId === "bluetooth") return bluetoothPage;
-        if (pageId === "network") return networkPage;
-        if (pageId === "themes") return themesPage;
-        if (pageId === "power") return powerPage;
-        if (pageId === "apps") return defaultAppsPage;
-        if (pageId === "sysinfo") return systemPage;
-        if (pageId === "keyboard") return keyboardPage;
-        if (pageId === "backups") return backupsPage;
+        if (pageId === "quickshell") return quickshellPageLoader.item;
+        if (pageId === "display") return displayPageLoader.item;
+        if (pageId === "input") return inputPageLoader.item;
+        if (pageId === "audio") return audioPageLoader.item;
+        if (pageId === "bluetooth") return bluetoothPageLoader.item;
+        if (pageId === "network") return networkPageLoader.item;
+        if (pageId === "themes") return themesPageLoader.item;
+        if (pageId === "power") return powerPageLoader.item;
+        if (pageId === "apps") return defaultAppsPageLoader.item;
+        if (pageId === "sysinfo") return systemPageLoader.item;
+        if (pageId === "keyboard") return keyboardPageLoader.item;
+        if (pageId === "backups") return backupsPageLoader.item;
         return null;
+    }
+
+    function _ensureServiceForPage(pageId, forceRefresh) {
+        var pid = String(pageId || "appearance");
+        var firstTime = !win._serviceLoaded[pid];
+        if (!firstTime && !forceRefresh) {
+            return;
+        }
+        if (firstTime) {
+            const nextMap = Object.assign({}, win._serviceLoaded);
+            nextMap[pid] = true;
+            win._serviceLoaded = nextMap;
+        }
+        if (pid === "appearance" || pid === "desktop") {
+            if (!SettingsService.loading && !SettingsService.hasUnsavedChanges) {
+                SettingsService.reload();
+            }
+        } else if (pid === "quickshell") {
+            if (!QuickshellService.loading && !QuickshellService.hasUnsavedChanges) {
+                QuickshellService.reload();
+            }
+        } else if (pid === "display") {
+            if (!DisplayService.loading && !DisplayService.hasDraftChanges && !DisplayService.countdownActive) {
+                DisplayService.reload();
+            }
+        } else if (pid === "input") {
+            if (!InputService.loading && !InputService.hasDraftChanges && !InputService.countdownActive) {
+                InputService.reload();
+            }
+        } else if (pid === "audio") {
+            if (!AudioService.loading && !AudioService.busy) {
+                AudioService.reload(!firstTime);
+            }
+        } else if (pid === "bluetooth") {
+            if (!BluetoothService.loading && !BluetoothService.busy) {
+                BluetoothService.reload(!firstTime);
+            }
+        } else if (pid === "network") {
+            if (!NetworkService.loading && !NetworkService.busy) {
+                NetworkService.reload(!firstTime);
+            }
+        } else if (pid === "themes") {
+            if (!ThemesService.loading && !ThemesService.busy) {
+                ThemesService.reload(!firstTime);
+            }
+        } else if (pid === "power") {
+            if (!PowerService.loading && !PowerService.busy) {
+                PowerService.reload(!firstTime);
+            }
+        } else if (pid === "apps") {
+            if (!DefaultAppsService.loading && !DefaultAppsService.busy) {
+                DefaultAppsService.reload();
+            }
+        } else if (pid === "sysinfo") {
+            if (!SystemService.loading) {
+                SystemService.reload();
+            }
+        } else if (pid === "keyboard") {
+            if (!KeyboardService.loading && !KeyboardService.busy) {
+                KeyboardService.reload();
+            }
+        } else if (pid === "backups") {
+            if (!BackupsService.loading && !BackupsService.busy) {
+                BackupsService.reload();
+            }
+        }
     }
 
     onClosed: {
@@ -123,6 +194,7 @@ FloatingWindow {
         if (win.currentPage !== "bluetooth") {
             BluetoothService.stopScanIfActive();
         }
+        win._ensureServiceForPage(win.currentPage, false);
     }
 
     Timer {
@@ -142,30 +214,7 @@ FloatingWindow {
         if (!SettingsService.loading && !SettingsService.hasUnsavedChanges) {
             SettingsService.reload();
         }
-        if (!QuickshellService.loading && !QuickshellService.hasUnsavedChanges) {
-            QuickshellService.reload();
-        }
-        if (!DisplayService.loading && !DisplayService.hasDraftChanges && !DisplayService.countdownActive) {
-            DisplayService.reload();
-        }
-        if (!InputService.loading && !InputService.hasDraftChanges && !InputService.countdownActive) {
-            InputService.reload();
-        }
-        if (!AudioService.loading && !AudioService.busy) {
-            AudioService.reload(true);
-        }
-        if (!BluetoothService.loading && !BluetoothService.busy) {
-            BluetoothService.reload(true);
-        }
-        if (!NetworkService.loading && !NetworkService.busy) {
-            NetworkService.reload(true);
-        }
-        if (!ThemesService.loading && !ThemesService.busy) {
-            ThemesService.reload(true);
-        }
-        if (!PowerService.loading && !PowerService.busy) {
-            PowerService.reload(true);
-        }
+        win._ensureServiceForPage(win.currentPage, true);
     }
 
     function _maybeCompleteDeferredQuit() {
@@ -245,21 +294,34 @@ FloatingWindow {
             || NetworkService.profileEditorOpen
             || PowerService.confirmOpen
             || StudioServices.EditService.dialogOpen
-            || networkPage.joinPromptOpen
+            || !!(win._networkPage && win._networkPage.joinPromptOpen)
         focusItem: rootSurface.Window.activeFocusItem
     }
 
     Component.onCompleted: {
         SettingsService.reload();
-        QuickshellService.reload();
-        DisplayService.reload();
-        InputService.reload();
-        AudioService.reload(false);
-        BluetoothService.reload(false);
-        NetworkService.reload(false);
-        ThemesService.reload(false);
-        PowerService.reload(false);
-        SystemService.reload();
+        if (win._preloadAllServices) {
+            QuickshellService.reload();
+            DisplayService.reload();
+            InputService.reload();
+            AudioService.reload(false);
+            BluetoothService.reload(false);
+            NetworkService.reload(false);
+            ThemesService.reload(false);
+            PowerService.reload(false);
+            DefaultAppsService.reload();
+            BackupsService.reload();
+            KeyboardService.reload();
+            SystemService.reload();
+            win._serviceLoaded = ({
+                "appearance": true, "desktop": true, "quickshell": true, "display": true,
+                "input": true, "audio": true, "bluetooth": true, "network": true,
+                "themes": true, "power": true, "apps": true, "keyboard": true,
+                "backups": true, "sysinfo": true
+            });
+        } else {
+            win._ensureServiceForPage(win.currentPage, false);
+        }
     }
 
     Binding {
@@ -310,8 +372,8 @@ FloatingWindow {
                 event.accepted = true;
                 return;
             }
-            if (win.currentPage === "network" && networkPage.joinPromptOpen) {
-                networkPage.closeJoinPrompt();
+            if (win.currentPage === "network" && win._networkPage && win._networkPage.joinPromptOpen) {
+                win._networkPage.closeJoinPrompt();
                 event.accepted = true;
                 return;
             }
@@ -327,11 +389,11 @@ FloatingWindow {
                     return;
                 }
             }
-            if (win.currentPage === "apps" && defaultAppsPage.handleEscape()) {
+            if (win.currentPage === "apps" && win._defaultAppsPage && win._defaultAppsPage.handleEscape()) {
                 event.accepted = true;
                 return;
             }
-            if (win.currentPage === "backups" && backupsPage.handleEscape()) {
+            if (win.currentPage === "backups" && win._backupsPage && win._backupsPage.handleEscape()) {
                 event.accepted = true;
                 return;
             }
@@ -717,76 +779,112 @@ FloatingWindow {
                     searchQuery: globalSearch.text
                 }
 
-                QuickshellPage {
-                    id: quickshellPage
+                Loader {
+                    id: quickshellPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "quickshell"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "quickshell"
+                    visible: active
+                    source: "pages/QuickshellPage.qml"
                 }
 
-                DisplayPage {
-                    id: displayPage
+                Loader {
+                    id: displayPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "display"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "display"
+                    visible: active
+                    source: "pages/DisplayPage.qml"
                 }
 
-                InputPage {
-                    id: inputPage
+                Loader {
+                    id: inputPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "input"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "input"
+                    visible: active
+                    source: "pages/InputPage.qml"
                 }
 
-                AudioPage {
-                    id: audioPage
+                Loader {
+                    id: audioPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "audio"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "audio"
+                    visible: active
+                    source: "pages/AudioPage.qml"
                 }
 
-                BluetoothPage {
-                    id: bluetoothPage
+                Loader {
+                    id: bluetoothPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "bluetooth"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "bluetooth"
+                    visible: active
+                    source: "pages/BluetoothPage.qml"
                 }
 
-                NetworkPage {
-                    id: networkPage
+                Loader {
+                    id: networkPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "network"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "network"
+                    visible: active
+                    source: "pages/NetworkPage.qml"
                 }
 
-                ThemesPage {
-                    id: themesPage
+                Loader {
+                    id: themesPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "themes"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "themes"
+                    visible: active
+                    source: "pages/ThemesPage.qml"
                 }
 
-                PowerPage {
-                    id: powerPage
+                Loader {
+                    id: powerPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "power"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "power"
+                    visible: active
+                    source: "pages/PowerPage.qml"
                 }
 
-                DefaultAppsPage {
-                    id: defaultAppsPage
+                Loader {
+                    id: defaultAppsPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "apps"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "apps"
+                    visible: active
+                    source: "pages/DefaultAppsPage.qml"
                 }
 
-                SystemPage {
-                    id: systemPage
+                Loader {
+                    id: systemPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "sysinfo"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "sysinfo"
+                    visible: active
+                    source: "pages/SystemPage.qml"
                 }
 
-                KeyboardPage {
-                    id: keyboardPage
+                Loader {
+                    id: keyboardPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "keyboard"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "keyboard"
+                    visible: active
+                    source: "pages/KeyboardPage.qml"
                 }
 
-                BackupsPage {
-                    id: backupsPage
+                Loader {
+                    id: backupsPageLoader
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length === 0 && win.currentPage === "backups"
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "backups"
+                    visible: active
+                    source: "pages/BackupsPage.qml"
                 }
             }
         }

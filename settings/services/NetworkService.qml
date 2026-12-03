@@ -31,7 +31,7 @@ Singleton {
         active_connection_count: 0,
         wifi_off_would_cut_session: false
     })
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property bool scanning: false
     property string error: ""

@@ -28,7 +28,7 @@ Singleton {
     property bool includeInstalled: false
     property bool overridesPresent: false
     property string overridesSha256: "absent"
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property string error: ""
     property string warningsText: ""

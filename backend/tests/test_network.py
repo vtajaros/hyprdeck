@@ -139,7 +139,7 @@ class FakeNmcliRunner:
             return LiveCmdResult(ok=True, rc=0, out="\n".join(self.device_show) + "\n", err="")
         if argv[:3] == ["nmcli", "-t", "-f"] and argv[4:] == ["connection", "show"]:
             return LiveCmdResult(ok=True, rc=0, out="\n".join(self.connections) + "\n", err="")
-        if argv[:3] == ["nmcli", "-t", "-f"] and argv[4:] == ["device", "wifi", "list"]:
+        if argv[:3] == ["nmcli", "-t", "-f"] and argv[4:7] == ["device", "wifi", "list"]:
             return LiveCmdResult(ok=True, rc=0, out="\n".join(self.wifi_list) + "\n", err="")
 
         if argv[:3] == ["nmcli", "-t", "-f"] and len(argv) == 7 and argv[4:6] == ["connection", "show"] and argv[6] not in self.conn_details:
@@ -581,3 +581,16 @@ class TestNetworkProfileEditor(IsolatedTestCase):
                 parsed = json.loads(out2.getvalue())
                 self.assertTrue(parsed["ok"])
                 self.assertEqual(parsed["after"]["ipv4"]["dns"], ["9.9.9.9"])
+
+    def test_get_network_state_uses_rescan_no_by_default(self) -> None:
+        runner_default = FakeNmcliRunner("dual")
+        get_network_state(runner=runner_default)
+        wifi_calls = [c for c in runner_default.calls if c[4:7] == ["device", "wifi", "list"]]
+        self.assertEqual(len(wifi_calls), 1)
+        self.assertEqual(wifi_calls[0][-2:], ["--rescan", "no"])
+
+        runner_rescan = FakeNmcliRunner("dual")
+        get_network_state(runner=runner_rescan, rescan=True)
+        wifi_calls_rescan = [c for c in runner_rescan.calls if c[4:7] == ["device", "wifi", "list"]]
+        self.assertEqual(len(wifi_calls_rescan), 1)
+        self.assertEqual(wifi_calls_rescan[0][4:], ["device", "wifi", "list"])

@@ -17,7 +17,7 @@ Singleton {
     property var lidSleep: ({ available: false })
     property var capabilities: ({ has_battery: false, can_write_epp: false, can_write_turbo: false, hypridle_present: false })
 
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property string error: ""
     property string statusMessage: ""

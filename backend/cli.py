@@ -3,76 +3,93 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import re
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from backend.conflicts import check_candidate_conflict, detect_conflicts
-from backend.describe import (
-    SidecarCollisionError,
-    SidecarStoreError,
-    backup_sidecar_file,
-    build_sidecar_template,
-    delete_override,
-    list_orphans,
-    load_and_apply_sidecar,
-    migrate_override,
-    resolve_sidecar_path,
-    save_override,
-)
-from backend.describe.sidecar_store import _read_sidecar_raw, matches_equal
-from backend.discovery import (
-    DiscoveryError,
-    discover_config,
-    probe_hyprctl_binds,
-)
-from backend.editor import (
-    ApplyResult,
-    BackupConflictError,
-    BackupError,
-    BackupRecord,
-    EditConflict,
-    EditOp,
-    NotEditableError,
-    apply_edit,
-    build_op_for_bind,
-    detect_disabled_binds,
-    enter_submap,
-    generate_unified_diff,
-    get_catalog,
-    heal_submap,
-    leave_submap,
-    list_backups,
-    render_from_catalog,
-    resolve_insert_op,
-    resolve_replace_op,
-    resolve_uncomment_op,
-    restore_backup,
-    submap_status,
-)
-from backend.editor.apply import _run_live_reload_and_check
-from backend.editor.backups import create_backup, resolve_backup_dir
-from backend.models.types import (
-    VALID_CATEGORIES,
-    ConflictStats,
-    Diagnostic,
-    DisabledBindRecord,
-    ScanDocument,
-    UnbindRecord,
-)
-from backend.parser import parse_hyprlang_config, parse_lua_config
-from backend.serializer import (
-    format_conflicts_table,
-    format_summary_table,
-    make_scan_document,
-    serialize_scan_document,
-)
-from backend.validation import (
-    compare_with_oracle,
-    format_oracle_stderr_summary,
-)
+if TYPE_CHECKING:
+    from backend.models.types import ScanDocument
+    from backend.editor import ApplyResult, BackupRecord
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "check_candidate_conflict": ("backend.conflicts", "check_candidate_conflict"),
+    "detect_conflicts": ("backend.conflicts", "detect_conflicts"),
+    "SidecarCollisionError": ("backend.describe", "SidecarCollisionError"),
+    "SidecarStoreError": ("backend.describe", "SidecarStoreError"),
+    "backup_sidecar_file": ("backend.describe", "backup_sidecar_file"),
+    "build_sidecar_template": ("backend.describe", "build_sidecar_template"),
+    "delete_override": ("backend.describe", "delete_override"),
+    "list_orphans": ("backend.describe", "list_orphans"),
+    "load_and_apply_sidecar": ("backend.describe", "load_and_apply_sidecar"),
+    "migrate_override": ("backend.describe", "migrate_override"),
+    "resolve_sidecar_path": ("backend.describe", "resolve_sidecar_path"),
+    "save_override": ("backend.describe", "save_override"),
+    "_read_sidecar_raw": ("backend.describe.sidecar_store", "_read_sidecar_raw"),
+    "matches_equal": ("backend.describe.sidecar_store", "matches_equal"),
+    "DiscoveryError": ("backend.discovery", "DiscoveryError"),
+    "discover_config": ("backend.discovery", "discover_config"),
+    "probe_hyprctl_binds": ("backend.discovery", "probe_hyprctl_binds"),
+    "ApplyResult": ("backend.editor", "ApplyResult"),
+    "BackupConflictError": ("backend.editor", "BackupConflictError"),
+    "BackupError": ("backend.editor", "BackupError"),
+    "BackupRecord": ("backend.editor", "BackupRecord"),
+    "EditConflict": ("backend.editor", "EditConflict"),
+    "EditOp": ("backend.editor", "EditOp"),
+    "NotEditableError": ("backend.editor", "NotEditableError"),
+    "apply_edit": ("backend.editor", "apply_edit"),
+    "build_op_for_bind": ("backend.editor", "build_op_for_bind"),
+    "detect_disabled_binds": ("backend.editor", "detect_disabled_binds"),
+    "enter_submap": ("backend.editor", "enter_submap"),
+    "generate_unified_diff": ("backend.editor", "generate_unified_diff"),
+    "get_catalog": ("backend.editor", "get_catalog"),
+    "heal_submap": ("backend.editor", "heal_submap"),
+    "leave_submap": ("backend.editor", "leave_submap"),
+    "list_backups": ("backend.editor", "list_backups"),
+    "render_from_catalog": ("backend.editor", "render_from_catalog"),
+    "resolve_insert_op": ("backend.editor", "resolve_insert_op"),
+    "resolve_replace_op": ("backend.editor", "resolve_replace_op"),
+    "resolve_uncomment_op": ("backend.editor", "resolve_uncomment_op"),
+    "restore_backup": ("backend.editor", "restore_backup"),
+    "submap_status": ("backend.editor", "submap_status"),
+    "_run_live_reload_and_check": ("backend.editor.apply", "_run_live_reload_and_check"),
+    "create_backup": ("backend.editor.backups", "create_backup"),
+    "resolve_backup_dir": ("backend.editor.backups", "resolve_backup_dir"),
+    "VALID_CATEGORIES": ("backend.models.types", "VALID_CATEGORIES"),
+    "ConflictStats": ("backend.models.types", "ConflictStats"),
+    "Diagnostic": ("backend.models.types", "Diagnostic"),
+    "DisabledBindRecord": ("backend.models.types", "DisabledBindRecord"),
+    "ScanDocument": ("backend.models.types", "ScanDocument"),
+    "UnbindRecord": ("backend.models.types", "UnbindRecord"),
+    "parse_hyprlang_config": ("backend.parser", "parse_hyprlang_config"),
+    "parse_lua_config": ("backend.parser", "parse_lua_config"),
+    "format_conflicts_table": ("backend.serializer", "format_conflicts_table"),
+    "format_summary_table": ("backend.serializer", "format_summary_table"),
+    "make_scan_document": ("backend.serializer", "make_scan_document"),
+    "serialize_scan_document": ("backend.serializer", "serialize_scan_document"),
+    "compare_with_oracle": ("backend.validation", "compare_with_oracle"),
+    "format_oracle_stderr_summary": ("backend.validation", "format_oracle_stderr_summary"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    spec = _LAZY_EXPORTS.get(name)
+    if spec is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod_name, attr_name = spec
+    mod = importlib.import_module(mod_name)
+    val = getattr(mod, attr_name)
+    globals()[name] = val
+    return val
+
+
+def _sym(name: str) -> Any:
+    g = globals()
+    if name in g:
+        return g[name]
+    return __getattr__(name)
 
 
 class _CleanArgumentParser(argparse.ArgumentParser):
@@ -1082,6 +1099,19 @@ def run_scan_pipeline(
 
     Returns (ScanDocument, exit_code).
     """
+    discover_config = _sym("discover_config")
+    Diagnostic = _sym("Diagnostic")
+    UnbindRecord = _sym("UnbindRecord")
+    parse_lua_config = _sym("parse_lua_config")
+    parse_hyprlang_config = _sym("parse_hyprlang_config")
+    detect_disabled_binds = _sym("detect_disabled_binds")
+    load_and_apply_sidecar = _sym("load_and_apply_sidecar")
+    detect_conflicts = _sym("detect_conflicts")
+    ConflictStats = _sym("ConflictStats")
+    probe_hyprctl_binds = _sym("probe_hyprctl_binds")
+    compare_with_oracle = _sym("compare_with_oracle")
+    format_oracle_stderr_summary = _sym("format_oracle_stderr_summary")
+    make_scan_document = _sym("make_scan_document")
     disc = discover_config(
         config_dir=config_dir,
         entrypoint=entrypoint,
@@ -1347,7 +1377,7 @@ def _resolve_bind_match(doc: ScanDocument, bind_id: str) -> dict[str, Any] | Non
 
 def _handle_categories(args: argparse.Namespace) -> int:
     is_json = bool(getattr(args, "json_output", False))
-    cats = list(VALID_CATEGORIES)
+    cats = list(_sym("VALID_CATEGORIES"))
     if is_json:
         sys.stdout.write(json.dumps(cats, indent=2) + "\n")
     else:
@@ -1358,6 +1388,17 @@ def _handle_categories(args: argparse.Namespace) -> int:
 
 
 def _handle_sidecar(args: argparse.Namespace) -> int:
+    resolve_sidecar_path = _sym("resolve_sidecar_path")
+    list_orphans = _sym("list_orphans")
+    _read_sidecar_raw = _sym("_read_sidecar_raw")
+    matches_equal = _sym("matches_equal")
+    create_backup = _sym("create_backup")
+    resolve_backup_dir = _sym("resolve_backup_dir")
+    save_override = _sym("save_override")
+    delete_override = _sym("delete_override")
+    migrate_override = _sym("migrate_override")
+    SidecarStoreError = _sym("SidecarStoreError")
+
     is_json = bool(getattr(args, "json_output", False))
     action = getattr(args, "sidecar_action", None) or "list"
     sidecar_path = resolve_sidecar_path(cli_path=getattr(args, "sidecar", None))
@@ -1563,6 +1604,25 @@ def _handle_sidecar(args: argparse.Namespace) -> int:
 
 
 def _handle_edit(args: argparse.Namespace) -> int:
+    resolve_sidecar_path = _sym("resolve_sidecar_path")
+    create_backup = _sym("create_backup")
+    resolve_backup_dir = _sym("resolve_backup_dir")
+    save_override = _sym("save_override")
+    EditOp = _sym("EditOp")
+    render_from_catalog = _sym("render_from_catalog")
+    resolve_replace_op = _sym("resolve_replace_op")
+    _read_sidecar_raw = _sym("_read_sidecar_raw")
+    matches_equal = _sym("matches_equal")
+    check_candidate_conflict = _sym("check_candidate_conflict")
+    EditConflict = _sym("EditConflict")
+    resolve_insert_op = _sym("resolve_insert_op")
+    build_op_for_bind = _sym("build_op_for_bind")
+    resolve_uncomment_op = _sym("resolve_uncomment_op")
+    apply_edit = _sym("apply_edit")
+    migrate_override = _sym("migrate_override")
+    NotEditableError = _sym("NotEditableError")
+    BackupError = _sym("BackupError")
+
     is_json = bool(getattr(args, "json_output", False))
     edit_action = getattr(args, "edit_action", None)
 
@@ -2110,6 +2170,9 @@ def _handle_edit(args: argparse.Namespace) -> int:
 
 
 def _handle_backups(args: argparse.Namespace) -> int:
+    BackupError = _sym("BackupError")
+    list_backups = _sym("list_backups")
+
     is_json = bool(getattr(args, "json_output", False))
     action = getattr(args, "action", "list") or "list"
     if action == "diff":
@@ -2174,6 +2237,13 @@ def _handle_backups(args: argparse.Namespace) -> int:
 
 
 def _handle_restore(args: argparse.Namespace) -> int:
+    list_backups = _sym("list_backups")
+    BackupError = _sym("BackupError")
+    generate_unified_diff = _sym("generate_unified_diff")
+    restore_backup = _sym("restore_backup")
+    BackupConflictError = _sym("BackupConflictError")
+    _run_live_reload_and_check = _sym("_run_live_reload_and_check")
+
     is_json = bool(getattr(args, "json_output", False))
     if getattr(args, "latest", False):
         try:
@@ -2329,6 +2399,11 @@ def _handle_restore(args: argparse.Namespace) -> int:
 
 
 def _handle_recorder(args: argparse.Namespace) -> int:
+    enter_submap = _sym("enter_submap")
+    leave_submap = _sym("leave_submap")
+    submap_status = _sym("submap_status")
+    heal_submap = _sym("heal_submap")
+
     is_json = bool(getattr(args, "json_output", False))
     action = getattr(args, "recorder_action", None)
     language = getattr(args, "language", "lua")
@@ -2371,6 +2446,8 @@ def _handle_overrides(args: argparse.Namespace) -> int:
     from backend.core.overrides import OverridesError, parse_sections
     from backend.core.transaction import install_include, uninstall_include
     from backend.editor.backups import compute_file_sha256
+
+    discover_config = _sym("discover_config")
 
     disc = discover_config(
         config_dir=args.config_dir,
@@ -2584,7 +2661,7 @@ def _handle_settings_display(
         return 0
 
     # d_action == "apply"
-    disc = discover_config(
+    disc = _sym("discover_config")(
         config_dir=cfg_dir,
         entrypoint=args.entrypoint,
         no_live=args.no_live,
@@ -2702,7 +2779,7 @@ def _handle_settings_input(
         return 0
 
     # i_action == "apply"
-    disc = discover_config(
+    disc = _sym("discover_config")(
         config_dir=cfg_dir,
         entrypoint=args.entrypoint,
         no_live=args.no_live,
@@ -3117,6 +3194,8 @@ def _handle_settings_keyboard(args: argparse.Namespace) -> int:
 def _handle_settings_backups(args: argparse.Namespace, backup_dir: str | None = None) -> int:
     from backend.settings.backups_ops import diff_backup, list_enriched_backups, safe_restore_backup
 
+    BackupError = _sym("BackupError")
+
     b_action = getattr(args, "backups_action", "")
     if b_action == "list":
         try:
@@ -3235,7 +3314,7 @@ def _handle_settings(args: argparse.Namespace) -> int:
         sys.stdout.flush()
         return 0 if res.get("ok") else 1
 
-    disc = discover_config(
+    disc = _sym("discover_config")(
         config_dir=cfg_dir,
         entrypoint=args.entrypoint,
         no_live=args.no_live,
@@ -3336,7 +3415,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.subcommand not in ("recorder", "settings", "migrate-data") and not getattr(args, "no_live", False):
             try:
-                heal_submap()
+                _sym("heal_submap")()
             except Exception:
                 pass
         if args.subcommand == "scan":
@@ -3348,7 +3427,7 @@ def main(argv: list[str] | None = None) -> int:
                 sidecar_path=args.sidecar,
                 no_sidecar=args.no_sidecar,
             )
-            sys.stdout.write(serialize_scan_document(doc, compact=args.compact) + "\n")
+            sys.stdout.write(_sym("serialize_scan_document")(doc, compact=args.compact) + "\n")
             sys.stdout.flush()
             return exit_code
 
@@ -3361,11 +3440,12 @@ def main(argv: list[str] | None = None) -> int:
                 sidecar_path=args.sidecar,
                 no_sidecar=args.no_sidecar,
             )
-            sys.stdout.write(format_summary_table(doc) + "\n")
+            sys.stdout.write(_sym("format_summary_table")(doc) + "\n")
             sys.stdout.flush()
             return 0
 
         if args.subcommand == "sidecar-template":
+            build_sidecar_template = _sym("build_sidecar_template")
             if args.include_all:
                 doc, _ = run_scan_pipeline(
                     config_dir=args.config_dir,
@@ -3382,7 +3462,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.subcommand == "dispatchers":
-            sys.stdout.write(json.dumps({"ok": True, "dispatchers": get_catalog()}, indent=2) + "\n")
+            sys.stdout.write(json.dumps({"ok": True, "dispatchers": _sym("get_catalog")()}, indent=2) + "\n")
             sys.stdout.flush()
             return 0
 
@@ -3396,7 +3476,7 @@ def main(argv: list[str] | None = None) -> int:
                     no_live=bool(getattr(args, "no_live", False)),
                     with_oracle=False,
                 )
-                res = check_candidate_conflict(
+                res = _sym("check_candidate_conflict")(
                     binds=doc.binds,
                     mods=args.mods,
                     key=args.key,
@@ -3416,7 +3496,7 @@ def main(argv: list[str] | None = None) -> int:
                 sidecar_path=args.sidecar,
                 no_sidecar=args.no_sidecar,
             )
-            sys.stdout.write(format_conflicts_table(doc) + "\n")
+            sys.stdout.write(_sym("format_conflicts_table")(doc) + "\n")
             sys.stdout.flush()
             return 0
 
@@ -3446,13 +3526,16 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.subcommand == "settings":
             return _handle_settings(args)
-    except DiscoveryError as exc:
-        sys.stderr.write(f"hyprdeck: error: {exc}\n")
-        return 2
     except OSError as exc:
         sys.stderr.write(f"hyprdeck: error: {exc}\n")
         return 2
     except Exception as exc:  # pragma: no cover - defensive guard against raw tracebacks
+        disc_err = globals().get("DiscoveryError")
+        if disc_err is None and "backend.discovery" in sys.modules:
+            disc_err = getattr(sys.modules["backend.discovery"], "DiscoveryError", None)
+        if disc_err is not None and isinstance(exc, disc_err):
+            sys.stderr.write(f"hyprdeck: error: {exc}\n")
+            return 2
         sys.stderr.write(f"hyprdeck: internal error: {exc}\n")
         return 2
 

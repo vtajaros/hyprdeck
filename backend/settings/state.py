@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import subprocess
 from typing import Any, Callable
 
@@ -153,6 +154,43 @@ def _flatten_to_options(node: dict[str, Any], prefix: str, out: dict[str, Any]) 
             out[path] = v
 
 
+def _batch_getoptions_via_socket(
+    option_names: list[str],
+    timeout: float = 3.0,
+) -> dict[str, str] | None:
+    """Query all Hyprland options in a single Unix-socket [[BATCH]] call; return None to fall back."""
+    if not option_names:
+        return {}
+    sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "").strip()
+    if not sig:
+        return None
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "").strip() or "/tmp"
+    sock_path = os.path.join(xdg, "hypr", sig, ".socket.sock")
+    if not os.path.exists(sock_path):
+        return None
+    payload = ("[[BATCH]]" + " ; ".join(f"j/getoption {n}" for n in option_names)).encode("utf-8")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            sock.connect(sock_path)
+            sock.sendall(payload)
+            chunks: list[bytes] = []
+            while True:
+                data = sock.recv(65536)
+                if not data:
+                    break
+                chunks.append(data)
+    except (OSError, TimeoutError):
+        return None
+    raw = b"".join(chunks).decode("utf-8", errors="replace").strip()
+    if not raw:
+        return None
+    parts = raw.split("\n\n\n")
+    if len(parts) != len(option_names):
+        return None
+    return dict(zip(option_names, parts))
+
+
 def current_state(
     *,
     config_dir: str | None = None,
@@ -183,12 +221,18 @@ def current_state(
             except OverridesError:
                 ov_values = {}
 
+    batch_map: dict[str, str] | None = None
+    if not no_live and hyprctl_runner is None:
+        batch_map = _batch_getoptions_via_socket([opt.getoption_name for opt in CATALOG])
+
     run_fn = hyprctl_runner if hyprctl_runner is not None else subprocess.run
     options_out: list[dict[str, Any]] = []
     for opt in CATALOG:
         capable = False
         live_val: Any = None
-        if not no_live or hyprctl_runner is not None:
+        if batch_map is not None:
+            capable, live_val = parse_getoption_output(batch_map[opt.getoption_name], opt.type)
+        elif not no_live or hyprctl_runner is not None:
             try:
                 proc = run_fn(
                     ["hyprctl", "getoption", opt.getoption_name, "-j"],

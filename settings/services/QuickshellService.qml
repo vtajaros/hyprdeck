@@ -165,7 +165,7 @@ Singleton {
     property var savedConfig: Object.assign({}, defaultConfig)
     property var draftConfig: Object.assign({}, defaultConfig)
     property var customProfiles: []
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property string error: ""
     property string statusMessage: ""
@@ -585,6 +585,4 @@ Singleton {
             }
         }
     }
-
-    Component.onCompleted: reload()
 }

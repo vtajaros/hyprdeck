@@ -24,7 +24,7 @@ Singleton {
         connected_count: 0,
         connected_names: []
     })
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property bool scanning: false
     property bool needsManualPairing: false

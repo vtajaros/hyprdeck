@@ -10,7 +10,7 @@ Singleton {
     readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
 
     property bool available: false
-    property bool loading: true
+    property bool loading: false
     property bool busy: false
     property string error: ""
     property string statusMessage: ""
@@ -123,9 +123,5 @@ Singleton {
                 root.error = "Update default application exited with code " + exitCode;
             }
         }
-    }
-
-    Component.onCompleted: {
-        reload();
     }
 }

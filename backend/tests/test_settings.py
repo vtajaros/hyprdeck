@@ -119,6 +119,90 @@ class TestSettingsState(IsolatedTestCase):
         self.assertEqual(by_id["general.gaps_in"]["effective_value"], 12)
         self.assertTrue(by_id["general.gaps_in"]["capable"])
 
+    def test_current_state_batch_socket_and_fallback(self) -> None:
+        import socket as _socket
+
+        with open(_FIXTURE_PATH, "r", encoding="utf-8") as f:
+            probe = json.load(f)
+
+        cfg_dir = os.path.join(self._isolated_root, "hypr_sock")
+        os.makedirs(cfg_dir, exist_ok=True)
+        entry = os.path.join(cfg_dir, "hyprland.lua")
+        with open(entry, "w", encoding="utf-8") as f:
+            f.write(insert_include('hl.bind("SUPER + Return", hl.dsp.exec_cmd("kitty"))\n'))
+
+        sig = "test_sig"
+        sock_dir = os.path.join(self._isolated_root, "xdg", "hypr", sig)
+        os.makedirs(sock_dir, exist_ok=True)
+        sock_path = os.path.join(sock_dir, ".socket.sock")
+
+        seen_payloads: list[bytes] = []
+
+        class _FakeSock:
+            def __init__(self, *args, **kwargs):
+                self._sent = b""
+                self._read = False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def settimeout(self, t):
+                pass
+
+            def connect(self, path):
+                assert path == sock_path
+
+            def sendall(self, data):
+                seen_payloads.append(data)
+                self._sent = data
+
+            def recv(self, n):
+                if self._read:
+                    return b""
+                self._read = True
+                cmds = self._sent.decode("utf-8")[len("[[BATCH]]"):].split(" ; ")
+                responses = [
+                    probe.get(c.split("j/getoption ", 1)[1], "no such option")
+                    for c in cmds
+                ]
+                return "\n\n\n".join(responses).encode("utf-8")
+
+        # 1. Socket path present -> uses single [[BATCH]] call, zero subprocess.run
+        with mock.patch.dict(os.environ, {
+            "HYPRLAND_INSTANCE_SIGNATURE": sig,
+            "XDG_RUNTIME_DIR": os.path.join(self._isolated_root, "xdg"),
+        }):
+            with mock.patch("backend.settings.state.os.path.exists", side_effect=lambda p: True if p == sock_path else os.path.isfile(p)):
+                with mock.patch("backend.settings.state.socket.socket", _FakeSock):
+                    with mock.patch("backend.settings.state.subprocess.run") as sub_mock:
+                        st = current_state(config_dir=cfg_dir, entrypoint=entry)
+        self.assertEqual(len(seen_payloads), 1)
+        getoption_calls = [
+            c for c in sub_mock.call_args_list
+            if c.args and len(c.args[0]) >= 2 and c.args[0][1] == "getoption"
+        ]
+        self.assertEqual(getoption_calls, [])
+        by_id = {o["id"]: o for o in st["options"]}
+        self.assertEqual(by_id["general.gaps_in"]["live_value"], 8)
+
+        # 2. Socket absent -> falls back to subprocess.run per option
+        def fake_subproc(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, stdout=probe.get(argv[2], "no such option"), stderr="")
+
+        with mock.patch.dict(os.environ, {"HYPRLAND_INSTANCE_SIGNATURE": ""}, clear=False):
+            with mock.patch("backend.settings.state.subprocess.run", side_effect=fake_subproc) as sub_mock:
+                st2 = current_state(config_dir=cfg_dir, entrypoint=entry)
+        getoption_calls2 = [
+            c for c in sub_mock.call_args_list
+            if c.args and len(c.args[0]) >= 2 and c.args[0][1] == "getoption"
+        ]
+        self.assertEqual(len(getoption_calls2), len(CATALOG))
+        by_id2 = {o["id"]: o for o in st2["options"]}
+        self.assertEqual(by_id2["general.gaps_in"]["live_value"], 8)
+
 
 class TestSettingsPreview(unittest.TestCase):
     def test_validate_rejects_unknown_range_type_and_injection(self) -> None:
