@@ -22,6 +22,8 @@ Singleton {
         barSideMargin: 14,
         barRadius: 10,
         barConcaveCorners: false,
+        screenFrame: false,
+        screenFrameThickness: 10,
         barBorderWidth: 2,
         barShadow: true,
         barShadowRange: 18,
@@ -52,6 +54,7 @@ Singleton {
         trayStyle: "tinted",
         trayIconSize: 18,
         traySpacing: 0,
+        powerButtonStyle: "theme",
 
         clipboardPosition: "bottom-center",
         clipboardStyle: "morph",
@@ -67,7 +70,12 @@ Singleton {
         notifRadius: 8,
         notifFrameWidth: 2,
         notifTransparency: 8,
-        notifWidth: 400
+        notifWidth: 400,
+        notifDrawerPosition: "bottom-left",
+        notifDrawerStyle: "morph",
+        notifDrawerWidth: 440,
+        notifDrawerHeight: 540,
+        notifMaxHistory: 50
     })
 
     readonly property var presets: ({
@@ -557,7 +565,7 @@ Singleton {
             "        with open(p, 'r', encoding='utf-8') as f: d = json.load(f)\n" +
             "        return d if isinstance(d, dict) else {}\n" +
             "    except Exception: return {}\n" +
-            "qs_keys = ['preset','barPosition','barStyle','barHeight','barEdgeMargin','barSideMargin','barRadius','barConcaveCorners','barBorderWidth','barShadow','barShadowRange','barOpacity','barFontSize','popupRadius','popupFuse','showWorkspaces','workspaceStyle','workspaceCount','workspaceShowEmpty','workspaceRadius','showClock','showMediaPill','mediaMarqueeWidth','mediaArtRadius','showTray','trayStyle','trayIconSize','traySpacing','clipboardPosition','clipboardStyle','clipboardWidth','clipboardHeight','clipboardMaxItems','notifOrigin','notifOffsetX','notifOffsetY','notifFlushEdge','notifTimeout','notifRadius','notifFrameWidth','notifTransparency','notifWidth']\n" +
+            "qs_keys = ['preset','barPosition','barStyle','barHeight','barEdgeMargin','barSideMargin','barRadius','barConcaveCorners','screenFrame','screenFrameThickness','barBorderWidth','barShadow','barShadowRange','barOpacity','barFontSize','popupRadius','popupFuse','showWorkspaces','workspaceStyle','workspaceCount','workspaceShowEmpty','workspaceRadius','showClock','showMediaPill','mediaMarqueeWidth','mediaArtRadius','showTray','trayStyle','trayIconSize','traySpacing','powerButtonStyle','clipboardPosition','clipboardStyle','clipboardWidth','clipboardHeight','clipboardMaxItems','notifOrigin','notifOffsetX','notifOffsetY','notifFlushEdge','notifTimeout','notifRadius','notifFrameWidth','notifTransparency','notifWidth','notifDrawerPosition','notifDrawerStyle','notifDrawerWidth','notifDrawerHeight','notifMaxHistory']\n" +
             "qs_obj = {k: cfg[k] for k in qs_keys if k in cfg}\n" +
             "atomic_json(qs_p, qs_obj)\n" +
             "cal_obj = read_json(cal_p)\n" +

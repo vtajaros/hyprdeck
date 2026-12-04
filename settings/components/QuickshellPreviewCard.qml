@@ -25,6 +25,8 @@ Rectangle {
     readonly property int sideMargin: barStyle === "flush" ? 0 : Number(cfg.barSideMargin || 0)
     readonly property int barRadius: Number(cfg.barRadius || 0)
     readonly property bool concaveCorners: Boolean(cfg.barConcaveCorners)
+    readonly property bool screenFrame: Boolean(cfg.screenFrame)
+    readonly property int screenFrameThickness: Number(cfg.screenFrameThickness !== undefined ? cfg.screenFrameThickness : 10)
     readonly property int barBorder: Number(cfg.barBorderWidth !== undefined ? cfg.barBorderWidth : 2)
     readonly property real barOpacity: Number(cfg.barOpacity !== undefined ? cfg.barOpacity : 0.88)
 
@@ -37,6 +39,8 @@ Rectangle {
     readonly property string clipPos: String(cfg.clipboardPosition || "bottom-center")
     readonly property string clipStyle: String(cfg.clipboardStyle || "morph")
     readonly property string notifOrigin: String(cfg.notifOrigin || "bottom-left")
+    readonly property string notifDrawerPos: String(cfg.notifDrawerPosition || "bottom-left")
+    readonly property string notifDrawerStyle: String(cfg.notifDrawerStyle || "morph")
     readonly property int notifRadius: Number(cfg.notifRadius !== undefined ? cfg.notifRadius : 8)
 
     readonly property string summaryText: (barPos + " · " + barStyle + " · " + barHeight + "px · r" + barRadius)
@@ -425,15 +429,28 @@ Rectangle {
             readonly property real previewRadius: Math.min(previewBarThick / 2, Math.round(root.barRadius * 0.72))
             readonly property bool isFlush: root.barStyle === "flush"
             readonly property bool isIslands: root.barStyle === "islands"
-            readonly property real flushR: (isFlush && root.concaveCorners) ? Math.max(0, Math.min(14, Math.round(root.barRadius * 0.7))) : 0
+            readonly property bool frameFusesBar: root.screenFrame && isFlush
+            readonly property real previewFrameT: root.screenFrame ? Math.max(4, Math.round(root.screenFrameThickness * 0.6)) : 0
+            readonly property real previewFrameEdgeExtra: (root.screenFrame && !frameFusesBar) ? previewFrameT : 0
+            readonly property real previewEffectiveEdgeM: previewEdgeM + previewFrameEdgeExtra
+            readonly property real previewEffectiveSideM: previewSideM + previewFrameEdgeExtra
+            readonly property real flushR: (isFlush && root.concaveCorners && !frameFusesBar) ? Math.max(0, Math.min(14, Math.round(root.barRadius * 0.7))) : 0
+
+            readonly property real pFrameInLeft: (frameFusesBar && root.isLeft) ? previewBarThick : previewFrameT
+            readonly property real pFrameInRight: (frameFusesBar && root.isRight) ? previewBarThick : previewFrameT
+            readonly property real pFrameInTop: (frameFusesBar && !root.isVertical && !root.isBottom) ? previewBarThick : previewFrameT
+            readonly property real pFrameInBottom: (frameFusesBar && root.isBottom) ? previewBarThick : previewFrameT
+            readonly property real pFrameInW: Math.max(4, desktopCanvas.width - pFrameInLeft - pFrameInRight)
+            readonly property real pFrameInH: Math.max(4, desktopCanvas.height - pFrameInTop - pFrameInBottom)
+            readonly property real pFrameInR: Math.max(0, Math.min(14, Math.round(root.barRadius * 0.7), Math.min(pFrameInW, pFrameInH) * 0.25))
 
             // Subtle mock tiled windows in workspace background (mirrors Hyprland appearance settings)
             Item {
                 anchors.fill: parent
-                anchors.topMargin: root.isVertical ? root.hyprGapsOut : (root.isBottom ? root.hyprGapsOut : (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut))
-                anchors.bottomMargin: root.isVertical ? root.hyprGapsOut : (root.isBottom ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut) : root.hyprGapsOut)
-                anchors.leftMargin: root.isLeft ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut) : root.hyprGapsOut
-                anchors.rightMargin: root.isRight ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + root.hyprGapsOut) : root.hyprGapsOut
+                anchors.topMargin: root.isVertical ? (previewFrameT + root.hyprGapsOut) : (root.isBottom ? (previewFrameT + root.hyprGapsOut) : (desktopCanvas.previewBarThick + desktopCanvas.previewEffectiveEdgeM + root.hyprGapsOut))
+                anchors.bottomMargin: root.isVertical ? (previewFrameT + root.hyprGapsOut) : (root.isBottom ? (desktopCanvas.previewBarThick + desktopCanvas.previewEffectiveEdgeM + root.hyprGapsOut) : (previewFrameT + root.hyprGapsOut))
+                anchors.leftMargin: root.isLeft ? (desktopCanvas.previewBarThick + desktopCanvas.previewEffectiveEdgeM + root.hyprGapsOut) : (previewFrameT + root.hyprGapsOut)
+                anchors.rightMargin: root.isRight ? (desktopCanvas.previewBarThick + desktopCanvas.previewEffectiveEdgeM + root.hyprGapsOut) : (previewFrameT + root.hyprGapsOut)
 
                 Row {
                     anchors.fill: parent
@@ -465,16 +482,16 @@ Rectangle {
             Item {
                 id: miniBar
                 x: root.isVertical
-                    ? (root.isRight ? (parent.width - width - desktopCanvas.previewEdgeM) : desktopCanvas.previewEdgeM)
-                    : desktopCanvas.previewSideM
+                    ? (root.isRight ? (parent.width - width - desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewEffectiveEdgeM)
+                    : desktopCanvas.previewEffectiveSideM
                 y: root.isVertical
-                    ? desktopCanvas.previewSideM
-                    : (root.isBottom ? (parent.height - height - desktopCanvas.previewEdgeM) : desktopCanvas.previewEdgeM)
+                    ? desktopCanvas.previewEffectiveSideM
+                    : (root.isBottom ? (parent.height - height - desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewEffectiveEdgeM)
                 width: root.isVertical
                     ? desktopCanvas.previewBarThick
-                    : Math.max(40, parent.width - desktopCanvas.previewSideM * 2)
+                    : Math.max(40, parent.width - desktopCanvas.previewEffectiveSideM * 2)
                 height: root.isVertical
-                    ? Math.max(40, parent.height - desktopCanvas.previewSideM * 2)
+                    ? Math.max(40, parent.height - desktopCanvas.previewEffectiveSideM * 2)
                     : desktopCanvas.previewBarThick
 
                 Rectangle {
@@ -630,7 +647,92 @@ Rectangle {
                 }
             }
 
-            // Miniature concave corners for Flush mode
+            // Miniature Caelestia Enclosing Screen Frame
+            Shape {
+                visible: root.screenFrame && desktopCanvas.pFrameInR > 0
+                preferredRendererType: Shape.CurveRenderer
+                anchors.fill: parent
+
+                ShapePath {
+                    fillRule: ShapePath.OddEvenFill
+                    strokeColor: "transparent"
+                    fillColor: Deck.alpha(Deck.bg, root.barOpacity)
+
+                    startX: 0; startY: 0
+                    PathLine { x: desktopCanvas.width; y: 0 }
+                    PathLine { x: desktopCanvas.width; y: desktopCanvas.height }
+                    PathLine { x: 0; y: desktopCanvas.height }
+                    PathLine { x: 0; y: 0 }
+
+                    PathMove { x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInR; y: desktopCanvas.pFrameInTop }
+                    PathLine { x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW - desktopCanvas.pFrameInR; y: desktopCanvas.pFrameInTop }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW
+                        y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInR
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW; y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH - desktopCanvas.pFrameInR }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW - desktopCanvas.pFrameInR
+                        y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInR; y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft
+                        y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH - desktopCanvas.pFrameInR
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: desktopCanvas.pFrameInLeft; y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInR }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInR
+                        y: desktopCanvas.pFrameInTop
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                }
+
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: root.barBorder > 0 ? Deck.alpha(Deck.accent, 0.45) : "transparent"
+                    strokeWidth: Math.max(1, Math.min(2, root.barBorder))
+
+                    startX: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInR; startY: desktopCanvas.pFrameInTop
+                    PathLine { x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW - desktopCanvas.pFrameInR; y: desktopCanvas.pFrameInTop }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW
+                        y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInR
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW; y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH - desktopCanvas.pFrameInR }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInW - desktopCanvas.pFrameInR
+                        y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInR; y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft
+                        y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInH - desktopCanvas.pFrameInR
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                    PathLine { x: desktopCanvas.pFrameInLeft; y: desktopCanvas.pFrameInTop + desktopCanvas.pFrameInR }
+                    PathArc {
+                        x: desktopCanvas.pFrameInLeft + desktopCanvas.pFrameInR
+                        y: desktopCanvas.pFrameInTop
+                        radiusX: desktopCanvas.pFrameInR; radiusY: desktopCanvas.pFrameInR
+                        direction: PathArc.Clockwise
+                    }
+                }
+            }
+
+            // Miniature concave corners for Flush mode (when Screen Frame is off)
             Repeater {
                 model: [
                     { cornerType: "tl", show: !root.isVertical && !root.isBottom, px: 0, py: miniBar.height },
@@ -675,41 +777,76 @@ Rectangle {
                 }
             }
 
-            // Miniature Notification & Clipboard position indicators
+            // Miniature Notification Toast, Notification Drawer & Clipboard indicators
             Rectangle {
-                width: 42; height: 16
-                radius: Math.min(8, Math.round(root.notifRadius * 0.5))
+                width: 36; height: 14
+                radius: Math.min(7, Math.round(root.notifRadius * 0.45))
                 color: Deck.alpha(Deck.elevated, 0.92)
                 border.width: 1; border.color: Deck.alpha(Deck.accent, 0.55)
                 x: {
-                    if (root.notifOrigin.indexOf("left") !== -1) return root.isLeft ? (miniBar.width + 8) : 10;
+                    var padL = (root.isLeft ? (miniBar.width + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    var padR = (root.isRight ? (miniBar.width + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    if (root.notifOrigin.indexOf("left") !== -1) return padL;
                     if (root.notifOrigin.indexOf("center") !== -1) return Math.round((parent.width - width) / 2);
-                    return parent.width - width - (root.isRight ? (miniBar.width + 8) : 10);
+                    return parent.width - width - padR;
                 }
                 y: {
-                    var pad = desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + 6;
-                    if (root.notifOrigin.indexOf("top") !== -1) return (!root.isVertical && !root.isBottom) ? pad : 8;
-                    return root.isBottom ? (parent.height - height - pad) : (parent.height - height - 8);
+                    var padT = (!root.isVertical && !root.isBottom ? (miniBar.height + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    var padB = (root.isBottom ? (miniBar.height + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    if (root.notifOrigin.indexOf("top") !== -1) return padT;
+                    return parent.height - height - padB;
                 }
-                Text { anchors.centerIn: parent; text: "󰂚"; font.family: Deck.fontFamily; font.pixelSize: 9; color: Deck.accent }
+                Text { anchors.centerIn: parent; text: "󰂚"; font.family: Deck.fontFamily; font.pixelSize: 8; color: Deck.accent }
             }
 
             Rectangle {
-                width: 54; height: 14; radius: 4
+                width: 46; height: 14; radius: 4
                 color: Deck.alpha(Deck.accent, 0.22)
                 border.width: 1; border.color: Deck.accent
                 x: {
-                    if (root.clipPos === "bottom-left") return root.isLeft ? (miniBar.width + 8) : 10;
-                    if (root.clipPos === "bottom-right") return parent.width - width - (root.isRight ? (miniBar.width + 8) : 10);
+                    var padL = (root.isLeft ? (miniBar.width + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    var padR = (root.isRight ? (miniBar.width + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    if (root.clipPos === "left-center") return padL - 4;
+                    if (root.clipPos === "right-center") return parent.width - width - padR + 4;
+                    if (root.clipPos === "bottom-left") return padL;
+                    if (root.clipPos === "bottom-right") return parent.width - width - padR;
                     return Math.round((parent.width - width) / 2);
                 }
                 y: {
-                    if (root.clipPos === "top-center") {
-                        return (!root.isVertical && !root.isBottom) ? (desktopCanvas.previewBarThick + desktopCanvas.previewEdgeM + 2) : 4;
+                    var padT = (!root.isVertical && !root.isBottom ? (miniBar.height + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 2;
+                    var padB = (root.isBottom ? (miniBar.height + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 2;
+                    if (root.clipPos === "left-center" || root.clipPos === "right-center") {
+                        return Math.round((parent.height - height) / 2);
                     }
-                    return root.isBottom ? (parent.height - height - desktopCanvas.previewBarThick - desktopCanvas.previewEdgeM - 2) : (parent.height - height - 4);
+                    if (root.clipPos === "top-center") return padT;
+                    return parent.height - height - padB;
                 }
                 Text { anchors.centerIn: parent; text: "󰅍 " + root.clipStyle; font.family: Deck.fontFamily; font.pixelSize: 8; color: Deck.accent }
+            }
+
+            Rectangle {
+                width: 44; height: 14; radius: 4
+                color: Deck.alpha(Deck.accent, 0.14)
+                border.width: 1; border.color: Deck.alpha(Deck.accent, 0.75)
+                x: {
+                    var padL = (root.isLeft ? (miniBar.width + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    var padR = (root.isRight ? (miniBar.width + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 6;
+                    if (root.notifDrawerPos === "left-center") return padL - 4;
+                    if (root.notifDrawerPos === "right-center") return parent.width - width - padR + 4;
+                    if (root.notifDrawerPos === "bottom-left") return padL;
+                    if (root.notifDrawerPos === "bottom-right") return parent.width - width - padR;
+                    return Math.round((parent.width - width) / 2);
+                }
+                y: {
+                    var padT = (!root.isVertical && !root.isBottom ? (miniBar.height + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 2;
+                    var padB = (root.isBottom ? (miniBar.height + desktopCanvas.previewEffectiveEdgeM) : desktopCanvas.previewFrameT) + 2;
+                    if (root.notifDrawerPos === "left-center" || root.notifDrawerPos === "right-center") {
+                        return Math.round((parent.height - height) / 2);
+                    }
+                    if (root.notifDrawerPos === "top-center") return padT;
+                    return parent.height - height - padB;
+                }
+                Text { anchors.centerIn: parent; text: "󰂛 " + root.notifDrawerStyle; font.family: Deck.fontFamily; font.pixelSize: 8; color: Deck.accent }
             }
         }
     }

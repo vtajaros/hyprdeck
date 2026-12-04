@@ -17,12 +17,14 @@ Item {
                 { id: "right",  x: 133, y: 18, w: 14,  h: 50, r: 4 }
             ];
         }
-        if (mode === "clipboard") {
+        if (mode === "clipboard" || mode === "drawer") {
             return [
-                { id: "top-center",    x: 55,  y: 6,  w: 42, h: 16, r: 4 },
-                { id: "bottom-left",   x: 6,   y: 64, w: 42, h: 16, r: 4 },
-                { id: "bottom-center", x: 55,  y: 64, w: 42, h: 16, r: 4 },
-                { id: "bottom-right",  x: 104, y: 64, w: 42, h: 16, r: 4 }
+                { id: "top-center",    x: 55,  y: 5,  w: 42, h: 14, r: 4 },
+                { id: "bottom-left",   x: 18,  y: 67, w: 34, h: 14, r: 4 },
+                { id: "bottom-center", x: 59,  y: 67, w: 34, h: 14, r: 4 },
+                { id: "bottom-right",  x: 100, y: 67, w: 34, h: 14, r: 4 },
+                { id: "left-center",   x: 5,   y: 24, w: 14, h: 38, r: 4 },
+                { id: "right-center",  x: 133, y: 24, w: 14, h: 38, r: 4 }
             ];
         }
         return [

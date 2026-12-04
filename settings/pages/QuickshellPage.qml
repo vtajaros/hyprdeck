@@ -31,6 +31,7 @@ Item {
         opt("barPosition", "Bar Position", "Dock the Quickshell bar at the top, bottom, left, or right edge of the screen.", "placement", { placement_mode: "edges" }),
         opt("barStyle", "Bar Shape", "Floating rounded bar, Edge-Flush (Caelestia), or Segmented Islands (Ryoku).", "enum", { enum_values: ["floating", "flush", "islands"] }),
         opt("barConcaveCorners", "Concave Frame", "Add Caelestia-style concave screen-frame corners at the ends of an Edge-Flush bar.", "bool"),
+        opt("screenFrame", "Screen Frame", "Wrap all 4 screen edges in a Caelestia-style concave frame that encloses desktop windows.", "bool"),
         opt("popupFuse", "Fuse Popups", "Grow popup cards seamlessly out of the bar with Caelestia fillets (disabled automatically in Islands mode).", "bool"),
         opt("barShadow", "Drop Shadow", "Draw Hyprland-style drop shadows behind the bar and popup cards.", "bool"),
         opt("barOpacity", "Bar Opacity", "Background opacity of the bar surface.", "float", { min: 0.40, max: 1.00, step: 0.02 }),
@@ -42,6 +43,7 @@ Item {
         opt("barEdgeMargin", "Edge Margin", "Gap between the bar and top/bottom screen edge (ignored in Flush mode).", "int", { min: 0, max: 24, step: 1 }),
         opt("barSideMargin", "Side Margin", "Left and right screen margin for the bar (ignored in Flush mode).", "int", { min: 0, max: 48, step: 2 }),
         opt("barRadius", "Bar Corners", "Corner rounding of the bar/islands, or concave screen-frame corner radius in Flush mode.", "int", { min: 0, max: 24, step: 1 }),
+        opt("screenFrameThickness", "Frame Thickness", "Thickness of the enclosing screen-frame rails in pixels.", "int", { min: 4, max: 18, step: 1 }),
         opt("barBorderWidth", "Border Width", "Border thickness around the bar and fused popups.", "int", { min: 0, max: 4, step: 1 }),
         opt("barShadowRange", "Shadow Range", "Blur radius of the bar and popup drop shadow in pixels.", "int", { min: 4, max: 36, step: 2 }),
         opt("popupRadius", "Popup Corners", "Outer corner rounding for popup cards and clipboard drawer.", "int", { min: 0, max: 20, step: 1 })
@@ -75,11 +77,12 @@ Item {
         opt("showTray", "Show System Tray", "Display Network, Bluetooth, Volume, Battery, and background app tray icons in the bar.", "bool"),
         opt("trayStyle", "Tray Icon Style", "Apply monochrome accent, soft palette tint, or original/neutral colors to all system tray icons.", "enum", { enum_values: ["monochrome", "tinted", "original"] }),
         opt("trayIconSize", "Tray Icon Size", "Base icon size in pixels for Network, Bluetooth, Volume, Battery, and app tray icons.", "int", { min: 14, max: 24, step: 1 }),
-        opt("traySpacing", "Tray Spacing", "Spacing between all system tray icons (Network, Bluetooth, Volume, Battery, and app icons).", "int", { min: 0, max: 10, step: 1 })
+        opt("traySpacing", "Tray Spacing", "Spacing between all system tray icons (Network, Bluetooth, Volume, Battery, and app icons).", "int", { min: 0, max: 10, step: 1 }),
+        opt("powerButtonStyle", "Power Button Color", "Match the active wallpaper/tray theme or keep the power button crimson red.", "enum", { enum_values: ["theme", "red"] })
     ]
 
     readonly property var clipLeftOpts: [
-        opt("clipboardPosition", "Drawer Position", "Screen edge where the Super+F1 clipboard drawer opens.", "placement", { placement_mode: "clipboard" }),
+        opt("clipboardPosition", "Drawer Position", "Screen edge where the Super+C clipboard drawer opens.", "placement", { placement_mode: "clipboard" }),
         opt("clipboardStyle", "Drawer Style", "Caelestia edge-morph animation or detached floating rounded card.", "enum", { enum_values: ["morph", "floating"] })
     ]
 
@@ -102,6 +105,17 @@ Item {
         opt("notifFrameWidth", "Border Width", "Border thickness around notification cards.", "int", { min: 0, max: 4, step: 1 }),
         opt("notifTransparency", "Transparency", "Additional transparency percentage on top of Bar Opacity.", "int", { min: 0, max: 40, step: 2 }),
         opt("notifWidth", "Max Width", "Width of notification cards in pixels.", "int", { min: 260, max: 520, step: 10 })
+    ]
+
+    readonly property var notifDrawerLeftOpts: [
+        opt("notifDrawerPosition", "Drawer Position", "Screen edge where the Super+N notification drawer opens.", "placement", { placement_mode: "clipboard" }),
+        opt("notifDrawerStyle", "Drawer Style", "Caelestia edge-morph animation or detached floating rounded card.", "enum", { enum_values: ["morph", "floating"] })
+    ]
+
+    readonly property var notifDrawerRightOpts: [
+        opt("notifDrawerWidth", "Drawer Width", "Width of the notification drawer in pixels.", "int", { min: 340, max: 560, step: 10 }),
+        opt("notifDrawerHeight", "Drawer Height", "Maximum height of the notification drawer in pixels.", "int", { min: 360, max: 680, step: 10 }),
+        opt("notifMaxHistory", "History Limit", "Maximum number of persisted recent notifications retained.", "int", { min: 15, max: 100, step: 5 })
     ]
 
     readonly property real colWidth: viewport.twoColumns
@@ -361,6 +375,18 @@ Item {
                 title: "Appearance"
                 subtitle: "Corner radius, border width, transparency, and maximum width."
                 optionsList: root.notifRightOpts
+            }
+
+            OptSection {
+                title: "Notification Drawer (Super+N)"
+                subtitle: "Where the notification history drawer appears and how it animates."
+                optionsList: root.notifDrawerLeftOpts
+            }
+
+            OptSection {
+                title: "Drawer Size & History"
+                subtitle: "Notification drawer dimensions and maximum retained notifications."
+                optionsList: root.notifDrawerRightOpts
             }
         }
     }
