@@ -15,7 +15,7 @@ Item {
 
     TextMetrics {
         id: titleMetrics
-        font.family: Deck.fontFamily
+        font.family: Deck.headingFontFamily
         font.pixelSize: Deck.fontSizeTitle
         font.weight: Font.Bold
         text: root.title
@@ -69,7 +69,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: root.icon
-            font.family: Deck.fontFamily
+            font.family: Deck.iconFontFamily
             font.pixelSize: 16
             color: Deck.accent
         }
@@ -90,7 +90,7 @@ Item {
             id: titleTxt
             width: parent.width
             text: root.title
-            font.family: Deck.fontFamily
+            font.family: Deck.headingFontFamily
             font.pixelSize: Deck.fontSizeTitle
             font.weight: Font.Bold
             color: Deck.fg
@@ -102,7 +102,7 @@ Item {
             visible: root.subtitle.length > 0
             width: parent.width
             text: root.subtitle
-            font.family: Deck.fontFamily
+            font.family: Deck.smallFontFamily
             font.pixelSize: Deck.fontSizeSmall
             color: Deck.muted
             wrapMode: Text.WordWrap

@@ -33,7 +33,7 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: ""
-            font.family: Deck.fontFamily
+            font.family: Deck.iconFontFamily
             font.pixelSize: 13
             color: input.activeFocus ? Deck.accent : Deck.muted
         }
@@ -81,7 +81,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: ""
-                font.family: Deck.fontFamily
+                font.family: Deck.iconFontFamily
                 font.pixelSize: 11
                 color: Deck.muted
             }

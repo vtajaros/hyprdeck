@@ -11,6 +11,13 @@ Item {
         id: pwrLogic
     }
 
+    property string activeSubTab: "battery" // "battery" | "idle" | "sleep"
+    readonly property var subTabs: [
+        { id: "battery", label: "Battery & Performance" },
+        { id: "idle",    label: "Screen Idle" },
+        { id: "sleep",   label: "Lid & Sleep" }
+    ]
+
     property int draftDimMin: 5
     property int draftLockMin: 10
     property int draftDpmsMin: 15
@@ -124,9 +131,27 @@ Item {
             message: "No battery, CPU cpufreq, or hypridle backend detected."
         }
 
+        SubTabBar {
+            visible: PowerService.available
+            width: viewport.innerWidth
+            tabs: root.subTabs
+            activeTab: root.activeSubTab
+            onTabSelected: function(tabId) { root.activeSubTab = tabId; }
+        }
+
+        EmptyState {
+            visible: PowerService.available && root.activeSubTab === "battery"
+                && !PowerService.capabilities.has_battery && !PowerService.cpu.available
+            width: viewport.innerWidth
+            height: 180
+            icon: "󰁹"
+            title: "Battery & CPU telemetry unavailable"
+            message: "No battery or cpufreq interface detected on this system."
+        }
+
         // Battery Section
         SectionCard {
-            visible: PowerService.available && !!PowerService.capabilities.has_battery
+            visible: PowerService.available && root.activeSubTab === "battery" && !!PowerService.capabilities.has_battery
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: 6
@@ -180,7 +205,7 @@ Item {
 
         // Performance Section (EPP + Turbo)
         SectionCard {
-            visible: PowerService.available && !!PowerService.cpu.available
+            visible: PowerService.available && root.activeSubTab === "battery" && !!PowerService.cpu.available
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space12
@@ -344,9 +369,18 @@ Item {
             }
         }
 
+        EmptyState {
+            visible: PowerService.available && root.activeSubTab === "idle" && !PowerService.capabilities.hypridle_present
+            width: viewport.innerWidth
+            height: 180
+            icon: "󰒲"
+            title: "Screen idle unavailable"
+            message: "hypridle configuration was not detected."
+        }
+
         // Screen Idle Section (hypridle)
         SectionCard {
-            visible: PowerService.available && !!PowerService.capabilities.hypridle_present
+            visible: PowerService.available && root.activeSubTab === "idle" && !!PowerService.capabilities.hypridle_present
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space12
@@ -403,8 +437,8 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: root.draftDimMin + " min"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
+                        font.family: Deck.monoFontFamily
+                        font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
                     }
                 }
@@ -446,8 +480,8 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: root.draftLockMin + " min"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
+                        font.family: Deck.monoFontFamily
+                        font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
                     }
                 }
@@ -489,8 +523,8 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: root.draftDpmsMin + " min"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
+                        font.family: Deck.monoFontFamily
+                        font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
                     }
                 }
@@ -515,9 +549,18 @@ Item {
             }
         }
 
+        EmptyState {
+            visible: PowerService.available && root.activeSubTab === "sleep" && !PowerService.lidSleep.available
+            width: viewport.innerWidth
+            height: 180
+            icon: "󰌢"
+            title: "Lid & sleep controls unavailable"
+            message: "systemd-logind lid switch controls were not detected."
+        }
+
         // Lid and Sleep Section
         SectionCard {
-            visible: PowerService.available && !!PowerService.lidSleep.available
+            visible: PowerService.available && root.activeSubTab === "sleep" && !!PowerService.lidSleep.available
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space8

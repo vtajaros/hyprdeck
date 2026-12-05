@@ -12,6 +12,18 @@ Item {
     }
 
     property bool expandConflicts: false
+    property bool editingWallpaperDir: false
+    property string wallpaperDirDraft: ""
+    property string activeSubTab: "wallpaper" // "wallpaper" | "desktop" | "qt" | "consistency"
+
+    readonly property var subTabs: [
+        { id: "wallpaper",   label: "Wallpaper" },
+        { id: "desktop",     label: "Desktop Themes" },
+        { id: "qt",          label: "Qt6ct" },
+        { id: "consistency", label: ThemesService.conflicts.length > 0
+            ? ("Consistency (" + ThemesService.conflicts.length + ")")
+            : "Consistency" }
+    ]
 
     function _iconDropdownModel() {
         var raw = ThemesService.icons.installed || [];
@@ -147,9 +159,25 @@ Item {
             }
         }
 
+        SubTabBar {
+            width: viewport.innerWidth
+            tabs: root.subTabs
+            activeTab: root.activeSubTab
+            onTabSelected: function(tabId) { root.activeSubTab = tabId; }
+        }
+
+        EmptyState {
+            visible: root.activeSubTab === "consistency" && ThemesService.conflicts.length === 0
+            width: viewport.innerWidth
+            height: 180
+            icon: "󰄬"
+            title: "No theme conflicts"
+            message: "GTK, icon, cursor, and Qt6ct settings look consistent."
+        }
+
         // Consistency & Conflicts Panel
         SectionCard {
-            visible: ThemesService.conflicts.length > 0
+            visible: root.activeSubTab === "consistency" && ThemesService.conflicts.length > 0
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space8
@@ -220,8 +248,8 @@ Item {
                                 readOnly: true
                                 selectByMouse: true
                                 text: String(confCard.modelData.copy_text || "")
-                                font.family: Deck.fontFamily
-                                font.pixelSize: 11
+                                font.family: Deck.monoFontFamily
+                                font.pixelSize: Deck.monoFontSize
                                 color: Deck.fg
                                 clip: true
                             }
@@ -231,27 +259,133 @@ Item {
             }
         }
 
-        // Wallpaper (Read-only + Open Picker)
-        DeviceCard {
+        // Wallpaper Directory (editable source link for wallpaper picker)
+        SectionCard {
+            visible: root.activeSubTab === "wallpaper"
             width: viewport.innerWidth
-            cardPadding: viewport.cardPadding
-            title: "Wallpaper"
-            detailText: ThemesService.wallpaper.path
-                ? (String(ThemesService.wallpaper.path) + " (" + String(ThemesService.wallpaper.source || "none") + ")")
-                : "No active wallpaper detected."
-            actions: [
+            cardPadding: Deck.space16
+            spacing: Deck.space12
+            title: "Wallpaper Source"
+            subtitle: "Directory scanned by the wallpaper picker."
+
+            headerAction: IconButton {
+                iconText: root.editingWallpaperDir ? "󰅖" : ""
+                circular: true
+                tooltipText: root.editingWallpaperDir ? "Cancel" : "Edit wallpaper directory"
+                implicitWidth: 30
+                implicitHeight: 30
+                iconPixelSize: 14
+                enabled: !ThemesService.busy
+                onClicked: {
+                    root.editingWallpaperDir = !root.editingWallpaperDir;
+                    if (root.editingWallpaperDir) {
+                        root.wallpaperDirDraft = ThemesService.wallpaperDir;
+                        wallDirInput.text = root.wallpaperDirDraft;
+                        wallDirInput.forceActiveFocus();
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: !root.editingWallpaperDir
+                width: parent.width
+                height: wallPathCol.implicitHeight + Deck.space12 * 2
+                radius: Deck.radiusSmall
+                color: Deck.bg
+                border.width: 1
+                border.color: Deck.alpha(Deck.muted, 0.22)
+
+                Column {
+                    id: wallPathCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: Deck.space12
+                    spacing: 4
+
+                    Text {
+                        objectName: "elideOk"
+                        width: parent.width
+                        text: ThemesService.wallpaperDir
+                        font.family: Deck.monoFontFamily
+                        font.pixelSize: Deck.monoFontSize
+                        color: Deck.fg
+                        elide: Text.ElideMiddle
+                    }
+
+                    Text {
+                        objectName: "elideOk"
+                        visible: ThemesService.wallpaper.path && String(ThemesService.wallpaper.path).length > 0
+                        width: parent.width
+                        text: "Active: " + String(ThemesService.wallpaper.path || "")
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                        elide: Text.ElideMiddle
+                    }
+                }
+            }
+
+            Flow {
+                visible: root.editingWallpaperDir
+                width: parent.width
+                spacing: Deck.space8
+                readonly property bool allowSpread: true
+
+                Rectangle {
+                    width: parent.width < 420 ? parent.width : Math.max(160, parent.width - 160)
+                    height: 30
+                    radius: Deck.radiusSmall
+                    color: Deck.bg
+                    border.width: 1
+                    border.color: wallDirInput.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.35)
+
+                    TextInput {
+                        id: wallDirInput
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.family: Deck.monoFontFamily
+                        font.pixelSize: Deck.monoFontSize
+                        color: Deck.fg
+                        clip: true
+                        selectByMouse: true
+                        onTextChanged: root.wallpaperDirDraft = text
+                        Keys.onReturnPressed: {
+                            ThemesService.setWallpaperDir(wallDirInput.text);
+                            root.editingWallpaperDir = false;
+                        }
+                        Keys.onEnterPressed: {
+                            ThemesService.setWallpaperDir(wallDirInput.text);
+                            root.editingWallpaperDir = false;
+                        }
+                        Keys.onEscapePressed: root.editingWallpaperDir = false
+                    }
+                }
+
                 ActionButton {
-                    text: "Open wallpaper picker"
+                    text: "Save"
                     variant: "accent"
                     compact: true
-                    enabled: !ThemesService.busy
-                    onClicked: ThemesService.openWallpaperPicker()
+                    enabled: root.wallpaperDirDraft.trim().length > 0 && !ThemesService.busy
+                    onClicked: {
+                        ThemesService.setWallpaperDir(wallDirInput.text);
+                        root.editingWallpaperDir = false;
+                    }
                 }
-            ]
+
+                ActionButton {
+                    text: "Cancel"
+                    compact: true
+                    onClicked: root.editingWallpaperDir = false
+                }
+            }
         }
 
         // Desktop Themes (GTK, Icon, Cursor)
         SectionCard {
+            visible: root.activeSubTab === "desktop"
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space12
@@ -364,8 +498,8 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: String(ThemesService.cursor.size || 24) + " px"
-                        font.family: Deck.fontFamily
-                        font.pixelSize: Deck.fontSizeSmall
+                        font.family: Deck.monoFontFamily
+                        font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
                     }
                 }
@@ -385,6 +519,7 @@ Item {
 
         // Qt6ct
         SectionCard {
+            visible: root.activeSubTab === "qt"
             width: viewport.innerWidth
             cardPadding: Deck.space16
             spacing: Deck.space12

@@ -396,6 +396,14 @@ ShellRoot {
             if (page && String(page).length > 0) {
                 winItem.currentPage = String(page);
             }
+            var appPg = winItem.pageItemById("appearance");
+            if (appPg && appPg.hasOwnProperty("activeSubTab") && String(page) === "appearance") {
+                appPg.activeSubTab = (subTab && String(subTab).length > 0) ? String(subTab) : "geometry";
+            }
+            var qsPg = winItem.pageItemById("quickshell");
+            if (qsPg && qsPg.hasOwnProperty("activeSubTab")) {
+                qsPg.activeSubTab = (subTab && String(subTab).length > 0) ? String(subTab) : "bar";
+            }
             var inp = winItem.pageItemById("input");
             if (inp) {
                 if (subTab && String(subTab).length > 0) inp.activeTab = String(subTab);
@@ -418,9 +426,14 @@ ShellRoot {
             }
             var thm = winItem.pageItemById("themes");
             if (thm) {
+                if (thm.hasOwnProperty("activeSubTab")) thm.activeSubTab = (subTab && String(subTab).length > 0) ? String(subTab) : "wallpaper";
                 if (thm.hasOwnProperty("showAllIcons")) thm.showAllIcons = !!expandAll;
                 if (thm.hasOwnProperty("showAllCursors")) thm.showAllCursors = !!expandAll;
                 if (thm.hasOwnProperty("expandConflicts")) thm.expandConflicts = !!detailsOn;
+            }
+            var pwr = winItem.pageItemById("power");
+            if (pwr && pwr.hasOwnProperty("activeSubTab")) {
+                pwr.activeSubTab = (subTab && String(subTab).length > 0) ? String(subTab) : "battery";
             }
             return JSON.stringify({
                 ok: true,

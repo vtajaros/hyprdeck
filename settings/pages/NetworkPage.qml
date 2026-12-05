@@ -48,7 +48,10 @@ Item {
                 + "Interfaces, Wi-Fi networks, and saved connection profiles."
 
             ToggleSwitch {
-                label: "Wi-Fi"
+                label: "󰖩"
+                labelFontFamily: Deck.iconFontFamily
+                labelPixelSize: 22
+                tooltipText: NetworkService.general.wifi_enabled ? "Turn Wi-Fi off" : "Turn Wi-Fi on"
                 checked: !!NetworkService.general.wifi_enabled
                 enabled: root.wifiToggleEnabled
                 onToggled: NetworkService.requestWifiEnabled(!NetworkService.general.wifi_enabled)

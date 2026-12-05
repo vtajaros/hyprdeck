@@ -111,6 +111,19 @@ Item {
         }
     }
 
+    Component {
+        id: subTabBarComp
+        SubTabBar {
+            width: 700
+            tabs: [
+                { id: "geometry", label: "Window & Geometry" },
+                { id: "effects",  label: "Effects & Animations" },
+                { id: "fonts",    label: "Fonts" }
+            ]
+            activeTab: "geometry"
+        }
+    }
+
     TestCase {
         id: testCase
         name: "ComponentHeadlessTests"
@@ -607,6 +620,33 @@ Item {
             wait(20);
             compare(vp.verticalScrollNeeded, false);
             vp.destroy();
+        }
+
+        // 12. SubTabBar renders tabs, switches activeTab on click, and wraps cleanly when narrow
+        function test_sub_tab_bar_selection_and_responsive_wrap() {
+            var bar = subTabBarComp.createObject(testRoot);
+            verify(bar !== null);
+            var clickedId = "";
+            bar.tabSelected.connect(function(tabId) {
+                clickedId = tabId;
+                bar.activeTab = tabId;
+            });
+            wait(20);
+            compare(bar.singleRow, true);
+            var wideHeight = bar.height;
+
+            var effectsTab = findChild(bar, "subTab_effects");
+            verify(effectsTab !== null);
+            mouseClick(effectsTab);
+            wait(20);
+            compare(clickedId, "effects");
+            compare(bar.activeTab, "effects");
+
+            bar.width = 220;
+            wait(20);
+            compare(bar.singleRow, false);
+            verify(bar.height > wideHeight, "narrow SubTabBar should wrap onto multiple rows");
+            bar.destroy();
         }
     }
 }

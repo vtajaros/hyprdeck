@@ -26,8 +26,8 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(parent.width - 8, implicitWidth)
         text: root.text
-        font.family: Deck.fontFamily
-        font.pixelSize: Deck.fontSizeSmall
+        font.family: Deck.monoFontFamily
+        font.pixelSize: Deck.monoFontSize
         font.weight: Font.DemiBold
         color: Deck.accent
         elide: Text.ElideRight

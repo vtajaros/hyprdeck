@@ -87,7 +87,7 @@ Rectangle {
         id: iconTxt
         anchors.centerIn: parent
         text: root.iconText
-        font.family: Deck.fontFamily
+        font.family: Deck.iconFontFamily
         font.pixelSize: root.iconPixelSize
         color: root.contentColor
         transformOrigin: Item.Center

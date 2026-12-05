@@ -323,7 +323,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.isAddMode ? "" : ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 16
                         color: Deck.accent
                     }
@@ -561,7 +561,7 @@ Item {
 
                     Text {
                         text: ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 13
                         color: Deck.warning
                     }

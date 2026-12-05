@@ -233,7 +233,7 @@ Popup {
                 Text {
                     anchors.centerIn: parent
                     text: ""
-                    font.family: Deck.fontFamily
+                    font.family: Deck.iconFontFamily
                     font.pixelSize: 16
                     color: Deck.accent
                 }
@@ -306,7 +306,7 @@ Popup {
 
                 Text {
                     text: ""
-                    font.family: Deck.fontFamily
+                    font.family: Deck.iconFontFamily
                     font.pixelSize: 13
                     color: Deck.amber
                     anchors.verticalCenter: parent.verticalCenter

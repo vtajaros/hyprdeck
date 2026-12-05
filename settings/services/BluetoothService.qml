@@ -56,7 +56,7 @@ Singleton {
         root.rfkill = data.rfkill || ({ available: false, soft_blocked: false, hard_blocked: false });
         root.devices = data.devices || [];
         root.safety = data.safety || root.safety;
-        root.scanning = !!(root.controller && root.controller.discovering);
+        root.scanning = scanProc.running || !!(root.controller && root.controller.discovering);
         root.error = data.error ? String(data.error) : "";
     }
 
@@ -142,17 +142,49 @@ Singleton {
     }
 
     function startScan() {
+        if (!root.available || !root.controller || !root.controller.powered) {
+            root.error = "Cannot start scan while Bluetooth is powered off.";
+            return;
+        }
         root.needsManualPairing = false;
         root.manualPairMac = "";
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "scan", "start", "--json"]);
+        root.error = "";
+        var adapterPath = String(root.controller.path || "/org/bluez/hci0");
+        scanProc.running = false;
+        scanProc.command = [
+            "python3", "-c",
+            "import signal, sys, time\n" +
+            "from gi.repository import Gio, GLib\n" +
+            "path = sys.argv[1]\n" +
+            "bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)\n" +
+            "bus.call_sync('org.bluez', path, 'org.bluez.Adapter1', 'StartDiscovery', None, None, Gio.DBusCallFlags.NONE, 5000, None)\n" +
+            "loop = GLib.MainLoop()\n" +
+            "def stop(*_):\n" +
+            "    try:\n" +
+            "        bus.call_sync('org.bluez', path, 'org.bluez.Adapter1', 'StopDiscovery', None, None, Gio.DBusCallFlags.NONE, 3000, None)\n" +
+            "    except Exception:\n" +
+            "        pass\n" +
+            "    loop.quit()\n" +
+            "    return False\n" +
+            "signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(stop))\n" +
+            "signal.signal(signal.SIGINT, lambda *_: GLib.idle_add(stop))\n" +
+            "GLib.timeout_add_seconds(20, stop)\n" +
+            "loop.run()\n",
+            adapterPath
+        ];
+        root.scanning = true;
+        scanProc.running = true;
+        root.reload(true);
     }
 
     function stopScan() {
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "scan", "stop", "--json"]);
+        scanProc.running = false;
+        root.scanning = false;
+        root.reload(true);
     }
 
     function stopScanIfActive() {
-        if (root.scanning && !root.busy) {
+        if (scanProc.running || root.scanning) {
             stopScan();
         }
     }
@@ -254,6 +286,22 @@ Singleton {
             if (exitCode !== 0 && root.error.length === 0) {
                 root.error = "Bluetooth command exited with code " + exitCode;
             }
+        }
+    }
+
+    Process {
+        id: scanProc
+        stderr: StdioCollector {
+            onStreamFinished: {
+                var errTxt = (this.text || "").trim();
+                if (errTxt.length > 0 && root.error.length === 0) {
+                    root.error = errTxt;
+                }
+            }
+        }
+        onExited: function(exitCode) {
+            root.scanning = false;
+            root.reload(true);
         }
     }
 }

@@ -10,6 +10,14 @@ Item {
     property string section: "appearance" // "appearance" | "desktop"
     property string pageTitle: ""
     property string searchQuery: ""
+    property string activeSubTab: "geometry" // "geometry" | "effects" | "fonts"
+    readonly property bool fontPickerOpen: fontPickerModal.open
+
+    readonly property var appearanceSubTabs: [
+        { id: "geometry", label: "Window & Geometry" },
+        { id: "effects",  label: "Effects & Animations" },
+        { id: "fonts",    label: "Fonts" }
+    ]
 
     readonly property var filteredOptions: {
         var all = SettingsService.options || [];
@@ -31,6 +39,9 @@ Item {
     readonly property bool isSearching: root.searchQuery.trim().length > 0
     readonly property bool useTwoColumns: viewport.twoColumns && !root.isSearching
     readonly property bool useGroupedView: !root.isSearching && (root.section === "appearance" || root.section === "desktop")
+    readonly property bool showFontsTab: !root.isSearching && root.section === "appearance" && root.activeSubTab === "fonts"
+    readonly property bool showLeftGroup: root.useGroupedView && (root.section === "desktop" || root.activeSubTab === "geometry")
+    readonly property bool showRightGroup: root.useGroupedView && (root.section === "desktop" || root.activeSubTab === "effects")
     readonly property var enumOptions: {
         var opts = root.filteredOptions || [];
         var out = [];
@@ -124,17 +135,34 @@ Item {
             subtitle: root.searchQuery.trim().length > 0
                 ? "Matching options across all Hyprland settings."
                 : (root.section === "appearance"
-                    ? "Gaps, borders, rounding, blur, shadows, and animations."
+                    ? "Gaps, borders, rounding, blur, shadows, animations, and UI fonts."
                     : "Tiling layouts, dwindle/master behavior, misc flags, and cursor.")
+
+            ActionButton {
+                visible: root.searchQuery.trim().length === 0 && root.section === "appearance" && QuickshellService.hasActiveProfile
+                text: "Delete Profile"
+                variant: "danger"
+                compact: true
+                enabled: !QuickshellService.busy
+                onClicked: QuickshellService.requestDeleteActiveProfile()
+            }
 
             ActionButton {
                 id: resetSectionBtn
                 visible: root.searchQuery.trim().length === 0
-                text: "Reset to Defaults"
+                text: root.showFontsTab ? "Reset Fonts" : "Reset to Defaults"
                 variant: "accent"
                 compact: true
-                enabled: !SettingsService.busy && SettingsService.includeInstalled
-                onClicked: SettingsService.resetSection(root.section)
+                enabled: root.showFontsTab
+                    ? !Deck.isTypographyDefault
+                    : (!SettingsService.busy && SettingsService.includeInstalled)
+                onClicked: {
+                    if (root.showFontsTab) {
+                        Deck.resetTypography();
+                    } else {
+                        SettingsService.resetSection(root.section);
+                    }
+                }
             }
         }
 
@@ -182,8 +210,22 @@ Item {
             }
         }
 
+        ProfilePresetsBar {
+            visible: !root.isSearching && root.section === "appearance"
+            width: viewport.innerWidth
+            showShellPresets: false
+        }
+
+        SubTabBar {
+            visible: !root.isSearching && root.section === "appearance"
+            width: viewport.innerWidth
+            tabs: root.appearanceSubTabs
+            activeTab: root.activeSubTab
+            onTabSelected: function(tabId) { root.activeSubTab = tabId; }
+        }
+
         EmptyState {
-            visible: !SettingsService.loading && root.filteredOptions.length === 0
+            visible: !SettingsService.loading && root.filteredOptions.length === 0 && !root.showFontsTab
             width: viewport.innerWidth
             height: 220
             title: "No matching options"
@@ -191,10 +233,18 @@ Item {
         }
 
         HyprlandPreviewCard {
-            visible: !root.isSearching && (root.section === "appearance" || root.section === "desktop")
+            visible: !root.isSearching && ((root.section === "appearance" && !root.showFontsTab) || root.section === "desktop")
             section: root.section
             compactHeight: viewport.layoutShort
             width: viewport.innerWidth
+        }
+
+        FontSettingsPanel {
+            visible: root.showFontsTab
+            width: viewport.innerWidth
+            onChooseFontRequested: function(roleId) {
+                fontPickerModal.openForRole(roleId);
+            }
         }
 
         Flow {
@@ -301,22 +351,23 @@ Item {
             }
         }
 
-        // Appearance & Desktop Behavior: two grouped SectionCards side-by-side below Live Preview
+        // Appearance (tabbed) & Desktop Behavior (two grouped SectionCards side-by-side) below Live Preview
         Flow {
             id: groupedColumns
-            visible: root.useGroupedView && root.filteredOptions.length > 0
+            visible: root.useGroupedView && root.filteredOptions.length > 0 && !root.showFontsTab
             width: viewport.innerWidth
-            spacing: root.useTwoColumns ? viewport.columnSpacing : viewport.sectionSpacing
+            spacing: (root.useTwoColumns && root.section === "desktop") ? viewport.columnSpacing : viewport.sectionSpacing
             readonly property bool allowSpread: true
 
             SectionCard {
                 id: leftGroupCard
+                visible: root.showLeftGroup
                 title: root.section === "appearance" ? "Window & Geometry" : "Layout & Tiling"
                 subtitle: root.section === "appearance"
                     ? "Gaps, borders, corner rounding, and window opacity."
                     : "Tiling algorithm, split behavior, and window rules."
-                width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
-                height: root.useTwoColumns ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
+                width: (root.useTwoColumns && root.section === "desktop") ? viewport.twoColumnCardWidth : viewport.innerWidth
+                height: (root.useTwoColumns && root.section === "desktop") ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
                 cardPadding: viewport.cardPadding
                 spacing: 2
 
@@ -345,12 +396,13 @@ Item {
 
             SectionCard {
                 id: rightGroupCard
+                visible: root.showRightGroup
                 title: root.section === "appearance" ? "Effects & Animations" : "Behavior & Cursor"
                 subtitle: root.section === "appearance"
                     ? "Background blur, drop shadows, and motion."
                     : "Focus, animations, display wake, and cursor hiding."
-                width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
-                height: root.useTwoColumns ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
+                width: (root.useTwoColumns && root.section === "desktop") ? viewport.twoColumnCardWidth : viewport.innerWidth
+                height: (root.useTwoColumns && root.section === "desktop") ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
                 cardPadding: viewport.cardPadding
                 spacing: 2
 
@@ -377,5 +429,11 @@ Item {
                 }
             }
         }
+    }
+
+    FontPickerModal {
+        id: fontPickerModal
+        anchors.fill: parent
+        z: 50
     }
 }

@@ -239,7 +239,7 @@ Rectangle {
                         id: badgeLabelTxt
                         anchors.centerIn: parent
                         text: root.badgeText
-                        font.family: Deck.fontFamily
+                        font.family: Deck.smallFontFamily
                         font.pixelSize: 10
                         color: root.badgeColor
                     }
@@ -250,7 +250,7 @@ Rectangle {
                 visible: root.description.length > 0
                 width: parent.width
                 text: root.description
-                font.family: Deck.fontFamily
+                font.family: Deck.smallFontFamily
                 font.pixelSize: Deck.fontSizeSmall
                 color: Deck.muted
                 wrapMode: Text.WordWrap

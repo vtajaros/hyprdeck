@@ -11,3 +11,4 @@ singleton KeyboardService 1.0 KeyboardService.qml
 singleton BackupsService 1.0 BackupsService.qml
 singleton DefaultAppsService 1.0 DefaultAppsService.qml
 singleton QuickshellService 1.0 QuickshellService.qml
+singleton FontService 1.0 FontService.qml

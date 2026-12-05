@@ -155,8 +155,8 @@ ControlRow {
             Text {
                 anchors.centerIn: parent
                 text: logic.formatDisplay(root.currentValue)
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSizeSmall
+                font.family: Deck.monoFontFamily
+                font.pixelSize: Deck.monoFontSize
                 color: Deck.fg
             }
         }
@@ -268,8 +268,8 @@ ControlRow {
                 anchors.leftMargin: 8
                 anchors.rightMargin: 8
                 verticalAlignment: TextInput.AlignVCenter
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSizeSmall
+                font.family: Deck.monoFontFamily
+                font.pixelSize: Deck.monoFontSize
                 color: Deck.fg
                 text: String(root.currentValue !== null && root.currentValue !== undefined ? root.currentValue : "")
                 onEditingFinished: {

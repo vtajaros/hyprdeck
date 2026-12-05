@@ -5,6 +5,7 @@ Rectangle {
     id: root
 
     property string title: ""
+    property string titleIcon: ""
     property string subtitle: ""
     property string detailText: ""
     // Array of badge objects: { text, textColor?, bgColor?, borderColor? } or strings
@@ -21,7 +22,7 @@ Rectangle {
 
     TextMetrics {
         id: titleMetrics
-        font.family: Deck.fontFamily
+        font.family: Deck.headingFontFamily
         font.pixelSize: Deck.fontSize
         font.weight: Font.DemiBold
         text: root.title
@@ -44,8 +45,10 @@ Rectangle {
         id: innerBox
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: root.cardPadding
+        anchors.leftMargin: root.cardPadding
+        anchors.rightMargin: root.cardPadding
+        // Vertically centre content when the card is forced taller than its natural height
+        y: Math.max(root.cardPadding, Math.round((root.height - innerBox.implicitHeight) / 2))
 
         readonly property real actionsNaturalWidth: {
             var _trigger = actionsFlow._rev;
@@ -99,18 +102,29 @@ Rectangle {
             spacing: Deck.space4
 
             Flow {
-                visible: root.inlineBadges && (root.title.length > 0 || (root.badges || []).length > 0)
+                visible: root.inlineBadges && (root.title.length > 0 || root.titleIcon.length > 0 || (root.badges || []).length > 0)
                 width: parent.width
                 spacing: 6
 
                 Text {
+                    id: inlineTitleIcon
+                    visible: root.titleIcon.length > 0
+                    height: 20
+                    verticalAlignment: Text.AlignVCenter
+                    text: root.titleIcon
+                    font.family: Deck.iconFontFamily
+                    font.pixelSize: Deck.fontSize
+                    color: root.highlighted ? Deck.accent : Deck.muted
+                }
+
+                Text {
                     objectName: "elideOk"
                     visible: root.title.length > 0
-                    width: Math.min(Math.ceil(titleMetrics.advanceWidth) + 2, Math.max(40, infoCol.width))
+                    width: Math.min(Math.ceil(titleMetrics.advanceWidth) + 2, Math.max(40, infoCol.width - (inlineTitleIcon.visible ? (inlineTitleIcon.implicitWidth + 6) : 0)))
                     height: 20
                     verticalAlignment: Text.AlignVCenter
                     text: root.title
-                    font.family: Deck.fontFamily
+                    font.family: Deck.headingFontFamily
                     font.pixelSize: Deck.fontSize
                     font.weight: Font.DemiBold
                     color: Deck.fg
@@ -138,7 +152,7 @@ Rectangle {
 
                         TextMetrics {
                             id: inlineBadgeMetrics
-                            font.family: Deck.fontFamily
+                            font.family: Deck.smallFontFamily
                             font.pixelSize: Deck.fontSizeSmall
                             font.weight: Font.Medium
                             text: inlineBadgePill.bText
@@ -159,7 +173,7 @@ Rectangle {
                             anchors.rightMargin: 7
                             verticalAlignment: Text.AlignVCenter
                             text: inlineBadgePill.bText
-                            font.family: Deck.fontFamily
+                            font.family: Deck.smallFontFamily
                             font.pixelSize: Deck.fontSizeSmall
                             font.weight: Font.Medium
                             color: inlineBadgePill.bFg
@@ -173,7 +187,7 @@ Rectangle {
                 visible: !root.inlineBadges && root.title.length > 0
                 width: parent.width
                 text: root.title
-                font.family: Deck.fontFamily
+                font.family: Deck.headingFontFamily
                 font.pixelSize: Deck.fontSize
                 font.weight: Font.DemiBold
                 color: Deck.fg
@@ -206,7 +220,7 @@ Rectangle {
 
                         TextMetrics {
                             id: badgeMetrics
-                            font.family: Deck.fontFamily
+                            font.family: Deck.smallFontFamily
                             font.pixelSize: Deck.fontSizeSmall
                             font.weight: Font.Medium
                             text: badgePill.bText
@@ -228,7 +242,7 @@ Rectangle {
                             anchors.rightMargin: 7
                             verticalAlignment: Text.AlignVCenter
                             text: badgePill.bText
-                            font.family: Deck.fontFamily
+                            font.family: Deck.smallFontFamily
                             font.pixelSize: Deck.fontSizeSmall
                             font.weight: Font.Medium
                             color: badgePill.bFg
@@ -242,7 +256,7 @@ Rectangle {
                 visible: root.subtitle.length > 0
                 width: parent.width
                 text: root.subtitle
-                font.family: Deck.fontFamily
+                font.family: Deck.smallFontFamily
                 font.pixelSize: Deck.fontSizeSmall
                 color: Deck.muted
                 wrapMode: Text.WordWrap
@@ -253,7 +267,7 @@ Rectangle {
                 visible: root.detailText.length > 0
                 width: parent.width
                 text: root.detailText
-                font.family: Deck.fontFamily
+                font.family: Deck.smallFontFamily
                 font.pixelSize: Deck.fontSizeSmall
                 color: Deck.alpha(Deck.muted, 0.85)
                 elide: Text.ElideRight

@@ -163,6 +163,35 @@ Singleton {
         }
     }
 
+    function snapshotSection(sectionName) {
+        var snap = ({});
+        var list = root.options || [];
+        for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (!o || !o.capable || o.section !== sectionName) continue;
+            var val = root.effectiveValue(o);
+            if (val !== undefined && val !== null) {
+                snap[o.id] = val;
+            }
+        }
+        return snap;
+    }
+
+    function applySectionSnapshot(sectionName, snap) {
+        if (!snap || typeof snap !== "object") return 0;
+        var applied = 0;
+        var list = root.options || [];
+        for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (!o || !o.capable || o.section !== sectionName) continue;
+            if (snap.hasOwnProperty(o.id)) {
+                root.setDraft(o.id, snap[o.id]);
+                applied++;
+            }
+        }
+        return applied;
+    }
+
     function _appendDebugArgs(cmd, includeReloadMode) {
         if (root.debugMode && root.debugConfigDir.length > 0) {
             cmd.push("--config-dir", root.debugConfigDir);

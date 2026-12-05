@@ -17,6 +17,15 @@ Item {
     readonly property bool ctrlPowered: !!(BluetoothService.controller && BluetoothService.controller.powered)
     readonly property bool ctrlPairable: !!(BluetoothService.controller && BluetoothService.controller.pairable)
 
+    function ensurePairable() {
+        if (BluetoothService.available && root.ctrlPowered && !root.ctrlPairable && !BluetoothService.busy) {
+            BluetoothService.setPairable(true);
+        }
+    }
+
+    Component.onCompleted: ensurePairable()
+    onCtrlPoweredChanged: ensurePairable()
+
     PageViewport {
         id: viewport
         anchors.fill: parent
@@ -28,17 +37,12 @@ Item {
             subtitle: btLogic.adapterSubtitle(BluetoothService.controller, root.showDetails)
 
             ToggleSwitch {
-                label: "Power"
+                label: "󰂯"
+                labelFontFamily: Deck.iconFontFamily
+                labelPixelSize: 22
                 checked: root.ctrlPowered
                 enabled: BluetoothService.available && !BluetoothService.busy && !BluetoothService.rfkill.hard_blocked
                 onToggled: BluetoothService.requestPower(!root.ctrlPowered)
-            }
-
-            ToggleSwitch {
-                label: "Pairable"
-                checked: root.ctrlPairable
-                enabled: BluetoothService.available && root.ctrlPowered && !BluetoothService.busy
-                onToggled: BluetoothService.setPairable(!root.ctrlPairable)
             }
 
             ActionButton {
@@ -161,6 +165,8 @@ Item {
                 readonly property bool allowSpread: true
                 readonly property bool twoCol: width >= 740
                 readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
+                // Fixed row height so connected/disconnected cards never differ (highlight only)
+                readonly property real rowHeight: root.showDetails ? 78 : 56
 
                 Repeater {
                     model: root.pairedList
@@ -168,38 +174,21 @@ Item {
                         id: pairedCard
                         required property var modelData
                         width: pairedFlow.cardW
+                        height: pairedFlow.rowHeight
                         cardPadding: Deck.space12
                         nested: true
                         inlineBadges: true
                         groupActions: false
                         minInfoWidth: 160
                         highlighted: !!pairedCard.modelData.connected
+                        titleIcon: btLogic.deviceKindIcon(pairedCard.modelData)
                         title: String(pairedCard.modelData.alias || pairedCard.modelData.name || pairedCard.modelData.address)
-                        badges: {
-                            var b = [];
-                            if (pairedCard.modelData.connected && pairedCard.modelData.is_default_sink) {
-                                b.push({
-                                    text: "Default Audio",
-                                    textColor: Deck.accent,
-                                    bgColor: Deck.alpha(Deck.accent, 0.18),
-                                    borderColor: Deck.alpha(Deck.accent, 0.4)
-                                });
-                            }
-                            if (pairedCard.modelData.trusted) {
-                                b.push({
-                                    text: "Trusted",
-                                    textColor: Deck.muted,
-                                    bgColor: Deck.elevated
-                                });
-                            }
-                            return b;
-                        }
-                        subtitle: btLogic.pairedDeviceSubtitle(pairedCard.modelData, root.showDetails)
+                        subtitle: root.showDetails ? (btLogic.deviceKindLabel(pairedCard.modelData) + (pairedCard.modelData.address ? " · " + String(pairedCard.modelData.address) : "")) : ""
 
                         actions: [
                             ActionButton {
                                 readonly property bool isConnected: !!pairedCard.modelData.connected
-                                implicitWidth: isConnected ? 104 : 84
+                                implicitWidth: 104
                                 text: isConnected ? (isHovered ? "Disconnect" : "Connected") : "Connect"
                                 variant: isConnected ? (isHovered ? "danger" : "accent") : "accent"
                                 compact: true
@@ -221,7 +210,7 @@ Item {
                             },
                             IconButton {
                                 iconText: "󰆴"
-                                variant: "danger"
+                                variant: "accent"
                                 tooltipText: "Remove device"
                                 enabled: !BluetoothService.busy
                                 onClicked: BluetoothService.requestRemove(pairedCard.modelData)
@@ -278,8 +267,13 @@ Item {
                         nested: true
                         inlineBadges: true
                         groupActions: false
+                        titleIcon: btLogic.deviceKindIcon(discCard.modelData)
                         title: String(discCard.modelData.alias || discCard.modelData.name || discCard.modelData.address)
-                        subtitle: btLogic.discoveredDeviceSubtitle(discCard.modelData, root.showDetails)
+                        subtitle: {
+                            var base = btLogic.discoveredDeviceSubtitle(discCard.modelData, root.showDetails);
+                            var kind = btLogic.deviceKind(discCard.modelData);
+                            return (kind !== "device" && root.showDetails) ? (btLogic.deviceKindLabel(discCard.modelData) + " · " + base) : base;
+                        }
                         actions: [
                             ActionButton {
                                 text: "Pair"

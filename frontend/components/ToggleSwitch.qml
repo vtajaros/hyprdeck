@@ -6,6 +6,8 @@ Item {
     id: root
 
     property string label: ""
+    property string labelFontFamily: Deck.fontFamily
+    property int labelPixelSize: Deck.fontSizeSmall
     property bool checked: false
     property string tooltipText: ""
     signal toggled()
@@ -35,8 +37,8 @@ Item {
             visible: root.label.length > 0
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
-            font.family: Deck.fontFamily
-            font.pixelSize: Deck.fontSizeSmall
+            font.family: root.labelFontFamily
+            font.pixelSize: root.labelPixelSize
             font.weight: Font.DemiBold
             color: root.checked ? Deck.fg : Deck.muted
         }

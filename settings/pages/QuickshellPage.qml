@@ -134,6 +134,15 @@ Item {
             subtitle: "Bar docking, shell look presets, modules, clipboard, and notifications."
 
             ActionButton {
+                visible: QuickshellService.hasActiveProfile
+                text: "Delete Profile"
+                variant: "danger"
+                compact: true
+                enabled: !QuickshellService.busy
+                onClicked: QuickshellService.requestDeleteActiveProfile()
+            }
+
+            ActionButton {
                 text: "Reset to Defaults"
                 compact: true
                 enabled: !QuickshellService.busy
@@ -163,68 +172,18 @@ Item {
             }
         }
 
-        // Top Live Bar Preview + Presets
-        QuickshellPreviewCard {
+        // Presets & Unified Profiles Toolbar
+        ProfilePresetsBar {
             width: viewport.innerWidth
+            showShellPresets: true
         }
 
         // Sub-Tab Selector Bar
-        Rectangle {
+        SubTabBar {
             width: viewport.innerWidth
-            height: 36
-            radius: Deck.radiusMedium
-            color: Deck.surface
-            border.width: 1
-            border.color: Deck.alpha(Deck.muted, 0.18)
-
-            Row {
-                anchors.fill: parent
-                anchors.margins: 4
-                spacing: 4
-
-                Repeater {
-                    model: root.subTabs
-
-                    Rectangle {
-                        id: tabRect
-                        required property var modelData
-                        readonly property bool selected: root.activeSubTab === modelData.id
-
-                        width: Math.floor((parent.width - (root.subTabs.length - 1) * 4) / root.subTabs.length)
-                        height: parent.height
-                        radius: Deck.radiusSmall
-                        color: selected
-                            ? Deck.alpha(Deck.accent, 0.22)
-                            : (tabMa.containsMouse ? Deck.alpha(Deck.muted, 0.14) : "transparent")
-                        border.width: selected ? 1 : 0
-                        border.color: Deck.alpha(Deck.accent, 0.55)
-
-                        Behavior on color { ColorAnimation { duration: 110 } }
-
-                        Text {
-                            anchors.fill: parent
-                            anchors.leftMargin: 6
-                            anchors.rightMargin: 6
-                            verticalAlignment: Text.AlignVCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: tabRect.modelData.label
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            font.weight: tabRect.selected ? Font.DemiBold : Font.Normal
-                            color: tabRect.selected ? Deck.accent : Deck.fg
-                            elide: Text.ElideRight
-                        }
-
-                        MouseArea {
-                            id: tabMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.activeSubTab = tabRect.modelData.id
-                        }
-                    }
-                }
-            }
+            tabs: root.subTabs
+            activeTab: root.activeSubTab
+            onTabSelected: function(tabId) { root.activeSubTab = tabId; }
         }
 
         // Reusable Option Group Card component

@@ -74,6 +74,50 @@ QtObject {
         return label;
     }
 
+    // BlueZ Device1.Icon values: phone, computer, audio-headset, audio-headphones, audio-card,
+    // input-keyboard, input-mouse, input-gaming, input-tablet, modem, printer, camera-photo, ...
+    function deviceKind(device) {
+        if (!device) return "device";
+        var ic = String(device.icon || "").toLowerCase();
+        var nm = String(device.alias || device.name || "").toLowerCase();
+        if (ic === "phone") return "phone";
+        if (ic === "computer") return "computer";
+        if (ic === "audio-headset") return "headset";
+        if (ic === "audio-headphones") return "headphones";
+        if (ic === "audio-card") return "speaker";
+        if (ic === "input-keyboard") return "keyboard";
+        if (ic === "input-mouse") return "mouse";
+        if (ic === "input-gaming") return "gamepad";
+        if (ic === "input-tablet") return "tablet";
+        if (ic === "printer") return "printer";
+        if (ic.indexOf("camera") === 0) return "camera";
+        if (/watch|band|fit/.test(nm)) return "watch";
+        if (/speaker|soundbar|boom|jbl|echo/.test(nm)) return "speaker";
+        if (/buds|airpods|headphone|headset/.test(nm)) return "headphones";
+        if (device.is_audio) return "speaker";
+        return "device";
+    }
+
+    function deviceKindLabel(device) {
+        var k = deviceKind(device);
+        var labels = {
+            phone: "Phone", computer: "Computer", headset: "Headset", headphones: "Headphones",
+            speaker: "Speaker", keyboard: "Keyboard", mouse: "Mouse", gamepad: "Game controller",
+            tablet: "Tablet", printer: "Printer", camera: "Camera", watch: "Wearable", device: "Device"
+        };
+        return labels[k] || "Device";
+    }
+
+    function deviceKindIcon(device) {
+        var icons = {
+            phone: String.fromCodePoint(0xF011C), computer: String.fromCodePoint(0xF0322), headset: String.fromCodePoint(0xF02CE), headphones: String.fromCodePoint(0xF02CB),
+            speaker: String.fromCodePoint(0xF04C3), keyboard: String.fromCodePoint(0xF030C), mouse: String.fromCodePoint(0xF037D), gamepad: String.fromCodePoint(0xF02D7),
+            tablet: String.fromCodePoint(0xF04F6), printer: String.fromCodePoint(0xF042A), camera: String.fromCodePoint(0xF0100), watch: String.fromCodePoint(0xF0589),
+            device: String.fromCodePoint(0xF00AF)
+        };
+        return icons[deviceKind(device)] || icons.device;
+    }
+
     function pairedDeviceSubtitle(device, showDetails) {
         if (!device) return "";
         var parts = [device.is_audio ? "Audio" : "Paired device"];

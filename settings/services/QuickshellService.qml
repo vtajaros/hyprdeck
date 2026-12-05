@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../theme"
 
 Singleton {
     id: root
@@ -188,6 +189,14 @@ Singleton {
     property string error: ""
     property string statusMessage: ""
     property string activeProfileId: ""
+    readonly property string effectiveActiveProfileId: (root.draftConfig && typeof root.draftConfig.preset === "string" && root.draftConfig.preset.indexOf("profile:") === 0)
+        ? root.draftConfig.preset
+        : root.activeProfileId
+    readonly property string effectiveActiveProfileName: effectiveActiveProfileId !== "" ? profileNameForId(effectiveActiveProfileId) : ""
+    readonly property bool hasActiveProfile: effectiveActiveProfileId !== "" && effectiveActiveProfileName !== ""
+    property bool deleteConfirmOpen: false
+    property string deleteTargetId: ""
+    property string deleteTargetName: ""
 
     onDraftConfigChanged: {
         if (root.draftConfig && typeof root.draftConfig.preset === "string" && root.draftConfig.preset.indexOf("profile:") === 0) {
@@ -316,6 +325,8 @@ Singleton {
 
         var snap = _clone(root.draftConfig);
         snap.preset = pid;
+        var appSnap = SettingsService.snapshotSection("appearance");
+        var typoSnap = Deck.snapshotTypography();
 
         var nextList = [];
         var list = Array.isArray(root.customProfiles) ? root.customProfiles : [];
@@ -324,6 +335,8 @@ Singleton {
             id: pid,
             name: name,
             config: snap,
+            appearance: appSnap,
+            typography: typoSnap,
             updatedAt: new Date().toISOString()
         };
         for (var i = 0; i < list.length; i++) {
@@ -343,8 +356,14 @@ Singleton {
         nextDraft.preset = pid;
         root.draftConfig = nextDraft;
 
-        root._startProfileWrite(JSON.stringify(nextList), 'Saved profile "' + name + '".');
+        root._startProfileWrite(JSON.stringify(nextList), 'Saved profile "' + name + '" (Quickshell, Appearance & Fonts).');
         root.save();
+        if (SettingsService.hasUnsavedChanges && SettingsService.includeInstalled) {
+            SettingsService.save();
+        }
+        if (Deck.hasUnsavedTypography) {
+            Deck.commitTypography();
+        }
         return true;
     }
 
@@ -363,7 +382,13 @@ Singleton {
         var next = Object.assign(_clone(root.defaultConfig), found.config, { preset: found.id });
         root.draftConfig = next;
         previewWriteTimer.restart();
-        root.statusMessage = 'Loaded profile "' + found.name + '".';
+        if (found.appearance && typeof found.appearance === "object") {
+            SettingsService.applySectionSnapshot("appearance", found.appearance);
+        }
+        if (found.typography && typeof found.typography === "object") {
+            Deck.previewTypography(found.typography);
+        }
+        root.statusMessage = 'Loaded profile "' + found.name + '" (click Save to keep).';
     }
 
     function deleteProfile(profileId) {
@@ -389,6 +414,29 @@ Singleton {
             previewWriteTimer.restart();
         }
         root._startProfileWrite(JSON.stringify(nextList), removedName ? ('Deleted profile "' + removedName + '".') : "Profile deleted.");
+    }
+
+    function requestDeleteActiveProfile() {
+        if (!root.hasActiveProfile) return;
+        root.deleteTargetId = root.effectiveActiveProfileId;
+        root.deleteTargetName = root.effectiveActiveProfileName;
+        root.deleteConfirmOpen = true;
+    }
+
+    function cancelDeleteProfile() {
+        root.deleteConfirmOpen = false;
+        root.deleteTargetId = "";
+        root.deleteTargetName = "";
+    }
+
+    function confirmDeleteProfile() {
+        var tid = root.deleteTargetId;
+        root.deleteConfirmOpen = false;
+        root.deleteTargetId = "";
+        root.deleteTargetName = "";
+        if (tid.length > 0) {
+            root.deleteProfile(tid);
+        }
     }
 
     function resetDefaults() {

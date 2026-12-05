@@ -15,7 +15,7 @@ Rectangle {
 
     TextMetrics {
         id: textMetrics
-        font.family: Deck.fontFamily
+        font.family: Deck.smallFontFamily
         font.pixelSize: Deck.fontSizeSmall
         font.weight: Font.DemiBold
         text: root.text
@@ -89,7 +89,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.iconText.length > 0
             text: root.iconText
-            font.family: Deck.fontFamily
+            font.family: Deck.iconFontFamily
             font.pixelSize: root.compact ? 11 : 13
             color: root.contentColor
         }
@@ -104,7 +104,7 @@ Rectangle {
                 return Math.min(Math.ceil(textMetrics.advanceWidth) + 2, maxW);
             }
             text: root.text
-            font.family: Deck.fontFamily
+            font.family: Deck.smallFontFamily
             font.pixelSize: Deck.fontSizeSmall
             font.weight: Font.DemiBold
             color: root.contentColor

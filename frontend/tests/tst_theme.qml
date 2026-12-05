@@ -104,4 +104,93 @@ TestCase {
         compare(res.palette.bg, "#201010");
         compare(res.palette.accent, "#ff8888");
     }
+
+    function test_clamp_base_font_size() {
+        compare(ThemeLogic.clampBaseFontSize(13, 13), 13);
+        compare(ThemeLogic.clampBaseFontSize(6, 13), 10);
+        compare(ThemeLogic.clampBaseFontSize(30, 13), 18);
+        compare(ThemeLogic.clampBaseFontSize(14.6, 13), 15);
+        compare(ThemeLogic.clampBaseFontSize("not-a-number", 13), 13);
+        compare(ThemeLogic.clampBaseFontSize(undefined, 14), 14);
+    }
+
+    function test_evaluate_ui_settings_text() {
+        var emptyRes = ThemeLogic.evaluateUiSettingsText("  ", "", "JetBrainsMono Nerd Font", 13);
+        verify(!emptyRes.changed);
+        verify(!emptyRes.valid);
+        compare(emptyRes.reason, "empty");
+
+        var raw = JSON.stringify({ fontFamily: "Inter", baseFontSize: 15 });
+        var okRes = ThemeLogic.evaluateUiSettingsText(raw, "", "JetBrainsMono Nerd Font", 13);
+        verify(okRes.changed);
+        verify(okRes.valid);
+        compare(okRes.reason, "ok");
+        compare(okRes.settings.fontFamily, "Inter");
+        compare(okRes.settings.baseFontSize, 15);
+        // Backward compatibility: per-role defaults derive from general font & size
+        compare(okRes.settings.headingFontFamily, "Inter");
+        compare(okRes.settings.headingFontSize, 20);
+        compare(okRes.settings.smallFontFamily, "Inter");
+        compare(okRes.settings.smallFontSize, 13);
+        compare(okRes.settings.monoFontFamily, "JetBrainsMono Nerd Font");
+        compare(okRes.settings.monoFontSize, 14);
+
+        var rolesRaw = JSON.stringify({
+            fontFamily: "Inter",
+            baseFontSize: 14,
+            headingFontFamily: "Adwaita Sans",
+            headingFontSize: 99,
+            smallFontFamily: "DejaVu Sans",
+            smallFontSize: 3,
+            monoFontFamily: "Hack",
+            monoFontSize: 12
+        });
+        var rolesRes = ThemeLogic.evaluateUiSettingsText(rolesRaw, "", "JetBrainsMono Nerd Font", 13);
+        verify(rolesRes.valid);
+        compare(rolesRes.settings.headingFontFamily, "Adwaita Sans");
+        compare(rolesRes.settings.headingFontSize, 26);
+        compare(rolesRes.settings.smallFontFamily, "DejaVu Sans");
+        compare(rolesRes.settings.smallFontSize, 9);
+        compare(rolesRes.settings.monoFontFamily, "Hack");
+        compare(rolesRes.settings.monoFontSize, 12);
+
+        var sameRes = ThemeLogic.evaluateUiSettingsText(raw, raw, "JetBrainsMono Nerd Font", 13);
+        verify(!sameRes.changed);
+        verify(sameRes.valid);
+        compare(sameRes.reason, "unchanged");
+
+        var badJson = ThemeLogic.evaluateUiSettingsText("{bad", raw, "JetBrainsMono Nerd Font", 13);
+        verify(badJson.changed);
+        verify(!badJson.valid);
+        compare(badJson.reason, "invalid_json");
+
+        var clamped = ThemeLogic.evaluateUiSettingsText(
+            JSON.stringify({ fontFamily: "", baseFontSize: 99 }),
+            "",
+            "JetBrainsMono Nerd Font",
+            13
+        );
+        verify(clamped.valid);
+        compare(clamped.settings.fontFamily, "JetBrainsMono Nerd Font");
+        compare(clamped.settings.baseFontSize, 18);
+    }
+
+    function test_parse_and_filter_font_list() {
+        var parsed = ThemeLogic.parseFontList(
+            "Inter\n  DejaVu Sans  \nInter\n\nAdwaita Sans\n",
+            ["JetBrainsMono Nerd Font", "Inter"]
+        );
+        compare(parsed.length, 4);
+        compare(parsed[0], "Adwaita Sans");
+        compare(parsed[1], "DejaVu Sans");
+        compare(parsed[2], "Inter");
+        compare(parsed[3], "JetBrainsMono Nerd Font");
+
+        var allFonts = ThemeLogic.filterFontList(parsed, "   ");
+        compare(allFonts.length, 4);
+
+        var filtered = ThemeLogic.filterFontList(parsed, "nerd");
+        compare(filtered.length, 1);
+        compare(filtered[0], "JetBrainsMono Nerd Font");
+    }
 }

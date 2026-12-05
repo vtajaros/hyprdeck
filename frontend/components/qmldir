@@ -20,3 +20,4 @@ ControlRow 1.0 ControlRow.qml
 DropdownSelect 1.0 DropdownSelect.qml
 IconButton 1.0 IconButton.qml
 ToggleSwitch 1.0 ToggleSwitch.qml
+SubTabBar 1.0 SubTabBar.qml

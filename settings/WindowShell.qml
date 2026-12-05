@@ -22,7 +22,7 @@ FloatingWindow {
     property bool unsavedPromptOpen: false
     property bool _quitAfterDiscard: false
     property string currentPage: Deck.env("SETTINGS_PAGE") || "appearance"
-    readonly property bool anyUnsavedChanges: SettingsService.hasUnsavedChanges || QuickshellService.hasUnsavedChanges
+    readonly property bool anyUnsavedChanges: SettingsService.hasUnsavedChanges || QuickshellService.hasUnsavedChanges || Deck.hasUnsavedTypography
     readonly property string activeStatusMessage: SettingsService.statusMessage.length > 0
         ? SettingsService.statusMessage
         : QuickshellService.statusMessage
@@ -178,6 +178,9 @@ FloatingWindow {
         if (QuickshellService.hasUnsavedChanges) {
             QuickshellService.discard();
         }
+        if (Deck.hasUnsavedTypography) {
+            Deck.discardTypography();
+        }
         win.unsavedPromptOpen = false;
         if (win.keepAlive) {
             win.visible = false;
@@ -259,6 +262,9 @@ FloatingWindow {
             QuickshellService.discard();
             discardedAsync = true;
         }
+        if (Deck.hasUnsavedTypography) {
+            Deck.discardTypography();
+        }
         if (!win.keepAlive && (discardedAsync || SettingsService.busy || QuickshellService.busy)) {
             win.unsavedPromptOpen = false;
             win._quitAfterDiscard = true;
@@ -293,15 +299,17 @@ FloatingWindow {
             || NetworkService.confirmOpen
             || NetworkService.profileEditorOpen
             || PowerService.confirmOpen
+            || QuickshellService.deleteConfirmOpen
             || StudioServices.EditService.dialogOpen
+            || optionsPage.fontPickerOpen
             || !!(win._networkPage && win._networkPage.joinPromptOpen)
         focusItem: rootSurface.Window.activeFocusItem
     }
 
     Component.onCompleted: {
         SettingsService.reload();
+        QuickshellService.reload();
         if (win._preloadAllServices) {
-            QuickshellService.reload();
             DisplayService.reload();
             InputService.reload();
             AudioService.reload(false);
@@ -448,7 +456,7 @@ FloatingWindow {
                                 Text {
                                     anchors.centerIn: parent
                                     text: ""
-                                    font.family: Deck.fontFamily
+                                    font.family: Deck.iconFontFamily
                                     font.pixelSize: 16
                                     color: Deck.accent
                                 }
@@ -465,7 +473,7 @@ FloatingWindow {
                                 objectName: "elideOk"
                                 width: parent.width
                                 text: AppInfo.appDisplayName
-                                font.family: Deck.fontFamily
+                                font.family: Deck.headingFontFamily
                                 font.pixelSize: Deck.fontSizeLarge
                                 font.weight: Font.Bold
                                 color: Deck.fg
@@ -476,7 +484,7 @@ FloatingWindow {
                                 objectName: "elideOk"
                                 width: parent.width
                                 text: AppInfo.subtitle
-                                font.family: Deck.fontFamily
+                                font.family: Deck.smallFontFamily
                                 font.pixelSize: Deck.fontSizeSmall
                                 color: Deck.muted
                                 elide: Text.ElideRight
@@ -505,7 +513,7 @@ FloatingWindow {
                             Text {
                                 anchors.centerIn: parent
                                 text: "󰍉"
-                                font.family: Deck.fontFamily
+                                font.family: Deck.iconFontFamily
                                 font.pixelSize: 15
                                 color: (win.railSearchExpanded || globalSearch.text.length > 0) ? Deck.accent : Deck.fg
                             }
@@ -957,7 +965,7 @@ FloatingWindow {
 
                 TextMetrics {
                     id: unsavedMsgMetrics
-                    font.family: Deck.fontFamily
+                    font.family: Deck.smallFontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     text: unsavedTxt.text
                 }
@@ -970,7 +978,7 @@ FloatingWindow {
                         ? unsavedInner.width
                         : Math.max(0, unsavedInner.width - unsavedInner.actionsNaturalW - Deck.space12)
                     text: "You have unsaved changes (live preview active)."
-                    font.family: Deck.fontFamily
+                    font.family: Deck.smallFontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     color: Deck.warning
                     wrapMode: Text.WordWrap
@@ -993,6 +1001,7 @@ FloatingWindow {
                         onClicked: {
                             if (SettingsService.hasUnsavedChanges) SettingsService.discard();
                             if (QuickshellService.hasUnsavedChanges) QuickshellService.discard();
+                            if (Deck.hasUnsavedTypography) Deck.discardTypography();
                         }
                     }
 
@@ -1005,6 +1014,7 @@ FloatingWindow {
                         onClicked: {
                             if (SettingsService.hasUnsavedChanges) SettingsService.save();
                             if (QuickshellService.hasUnsavedChanges) QuickshellService.save();
+                            if (Deck.hasUnsavedTypography) Deck.commitTypography();
                         }
                     }
                 }
@@ -1064,7 +1074,7 @@ FloatingWindow {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "󰄬"
-                    font.family: Deck.fontFamily
+                    font.family: Deck.iconFontFamily
                     font.pixelSize: 12
                     font.weight: Font.Bold
                     color: Deck.accent
@@ -1073,7 +1083,7 @@ FloatingWindow {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: statusToast.lastText
-                    font.family: Deck.fontFamily
+                    font.family: Deck.smallFontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     font.weight: Font.Medium
                     color: Deck.fg
@@ -1232,6 +1242,83 @@ FloatingWindow {
                                     DisplayService.revertChanges();
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Delete Saved Profile Confirmation Modal
+        Rectangle {
+            anchors.fill: parent
+            visible: QuickshellService.deleteConfirmOpen
+            color: Deck.alpha(Deck.bg, 0.72)
+            z: 36
+            focus: QuickshellService.deleteConfirmOpen
+
+            Keys.onEscapePressed: function(event) {
+                QuickshellService.cancelDeleteProfile();
+                event.accepted = true;
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: QuickshellService.cancelDeleteProfile()
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(440, parent.width - Deck.space24)
+                height: delProfCol.implicitHeight + 36
+                radius: Deck.radius
+                color: Deck.surface
+                border.width: 1
+                border.color: Deck.critical
+
+                MouseArea { anchors.fill: parent }
+
+                Column {
+                    id: delProfCol
+                    anchors.fill: parent
+                    anchors.margins: 18
+                    spacing: 12
+
+                    Text {
+                        width: parent.width
+                        text: "Delete profile?"
+                        font.family: Deck.headingFontFamily
+                        font.pixelSize: Deck.fontSizeLarge
+                        font.weight: Font.Bold
+                        color: Deck.fg
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: 'Are you sure you want to delete "' + QuickshellService.deleteTargetName + '"? This cannot be undone.'
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Flow {
+                        width: parent.width
+                        layoutDirection: Qt.RightToLeft
+                        spacing: 8
+
+                        ActionButton {
+                            text: "Delete Profile"
+                            variant: "danger"
+                            compact: true
+                            enabled: !QuickshellService.busy
+                            onClicked: QuickshellService.confirmDeleteProfile()
+                        }
+
+                        ActionButton {
+                            text: "Cancel"
+                            compact: true
+                            onClicked: QuickshellService.cancelDeleteProfile()
                         }
                     }
                 }

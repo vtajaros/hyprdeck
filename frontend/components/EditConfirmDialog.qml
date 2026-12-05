@@ -64,7 +64,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: EditService.activeOp && EditService.activeOp.isDestructive ? "" : ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 16
                         color: EditService.activeOp && EditService.activeOp.isDestructive ? Deck.critical : Deck.accent
                     }
@@ -207,7 +207,7 @@ Item {
                         spacing: 4
                         Text {
                             text: parent.parent.isOk ? "" : (parent.parent.isFailed ? "" : "")
-                            font.family: Deck.fontFamily
+                            font.family: Deck.iconFontFamily
                             font.pixelSize: 10
                             color: parent.parent.isOk
                                 ? Deck.accent
@@ -269,7 +269,7 @@ Item {
                         spacing: 4
                         Text {
                             text: ""
-                            font.family: Deck.fontFamily
+                            font.family: Deck.iconFontFamily
                             font.pixelSize: 10
                             color: Deck.accent
                         }
@@ -299,7 +299,7 @@ Item {
                         spacing: 4
                         Text {
                             text: ""
-                            font.family: Deck.fontFamily
+                            font.family: Deck.iconFontFamily
                             font.pixelSize: 10
                             color: Deck.muted
                         }
@@ -334,7 +334,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 11
                         color: Deck.accent
                     }
@@ -372,7 +372,7 @@ Item {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: (parent.parent.scWarn || (parent.parent.mig && parent.parent.mig.collision)) ? "" : ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 11
                         color: (parent.parent.scWarn || (parent.parent.mig && parent.parent.mig.collision)) ? Deck.warning : Deck.accent
                     }
@@ -418,7 +418,7 @@ Item {
 
                     Text {
                         text: ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 13
                         color: Deck.warning
                     }
@@ -470,7 +470,7 @@ Item {
 
                     Text {
                         text: ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 12
                         color: Deck.warning
                     }
@@ -571,7 +571,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: ""
-                            font.family: Deck.fontFamily
+                            font.family: Deck.iconFontFamily
                             font.pixelSize: 11
                             color: "#ffffff"
                             visible: root.deleteConfirmed
@@ -613,7 +613,7 @@ Item {
 
                         Text {
                             text: ""
-                            font.family: Deck.fontFamily
+                            font.family: Deck.iconFontFamily
                             font.pixelSize: 12
                             color: Deck.muted
                         }

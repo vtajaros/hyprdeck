@@ -180,8 +180,8 @@ Item {
     PageViewport {
         id: viewport
         anchors.fill: parent
-        widthProfile: root.activeTab === "keyboard" ? "form" : "grid"
-        allowTwoColumns: true
+        widthProfile: "form"
+        allowTwoColumns: false
 
         header: PageHeader {
             icon: "󰌌"
@@ -221,27 +221,16 @@ Item {
         }
 
         // Sub-tabs
-        ChipFlow {
+        SubTabBar {
             width: viewport.innerWidth
-            layoutClass: viewport.layoutClass
-            layoutShort: viewport.layoutShort
-            spacing: Deck.space8
-
-            Repeater {
-                model: [
-                    { id: "keyboard", label: "Keyboard" },
-                    { id: "mouse", label: "Mouse" },
-                    { id: "touchpad", label: "Touchpad" },
-                    { id: "devices", label: "Devices" }
-                ]
-                delegate: ActionButton {
-                    required property var modelData
-                    text: modelData.label
-                    compact: true
-                    variant: root.activeTab === modelData.id ? "accent" : "neutral"
-                    onClicked: root.activeTab = modelData.id
-                }
-            }
+            tabs: [
+                { id: "keyboard", label: "Keyboard" },
+                { id: "mouse",    label: "Mouse" },
+                { id: "touchpad", label: "Touchpad" },
+                { id: "devices",  label: "Devices" }
+            ]
+            activeTab: root.activeTab
+            onTabSelected: function(tabId) { root.activeTab = tabId; }
         }
 
         // Include missing warning
@@ -745,23 +734,18 @@ Item {
                 message: "No capable mouse options were detected for this session."
             }
 
-            Flow {
+            Column {
                 id: mouseColumns
                 readonly property var leftOpts: root._partitionMouseOptions(false)
                 readonly property var rightOpts: root._partitionMouseOptions(true)
-                readonly property bool bothCols: leftOpts.length > 0 && rightOpts.length > 0
                 visible: leftOpts.length > 0 || rightOpts.length > 0
                 width: parent.width
-                spacing: viewport.twoColumns ? viewport.columnSpacing : Deck.space12
-                readonly property bool allowSpread: true
+                spacing: Deck.space12
 
                 InputOptionCard {
                     id: mouseLeftCard
                     visible: mouseColumns.leftOpts.length > 0
-                    width: (viewport.twoColumns && mouseColumns.bothCols) ? viewport.twoColumnCardWidth : mouseColumns.width
-                    height: (viewport.twoColumns && mouseColumns.bothCols)
-                        ? Math.max(mouseLeftCard.implicitHeight, mouseRightCard.implicitHeight)
-                        : implicitHeight
+                    width: mouseColumns.width
                     title: "Tracking & Speed"
                     subtitle: "Acceleration curve, pointer sensitivity, scroll speed, and focus."
                     options: mouseColumns.leftOpts
@@ -771,10 +755,7 @@ Item {
                 InputOptionCard {
                     id: mouseRightCard
                     visible: mouseColumns.rightOpts.length > 0
-                    width: (viewport.twoColumns && mouseColumns.bothCols) ? viewport.twoColumnCardWidth : mouseColumns.width
-                    height: (viewport.twoColumns && mouseColumns.bothCols)
-                        ? Math.max(mouseLeftCard.implicitHeight, mouseRightCard.implicitHeight)
-                        : implicitHeight
+                    width: mouseColumns.width
                     title: "Buttons & Behavior"
                     subtitle: "Raw input, handedness, and scroll direction."
                     options: mouseColumns.rightOpts
@@ -798,23 +779,18 @@ Item {
                 message: "No capable touchpad options were detected for this session."
             }
 
-            Flow {
+            Column {
                 id: touchpadColumns
                 readonly property var leftOpts: root._partitionTouchpadOptions(true)
                 readonly property var rightOpts: root._partitionTouchpadOptions(false)
-                readonly property bool bothCols: leftOpts.length > 0 && rightOpts.length > 0
                 visible: leftOpts.length > 0 || rightOpts.length > 0
                 width: parent.width
-                spacing: viewport.twoColumns ? viewport.columnSpacing : Deck.space12
-                readonly property bool allowSpread: true
+                spacing: Deck.space12
 
                 InputOptionCard {
                     id: tpLeftCard
                     visible: touchpadColumns.leftOpts.length > 0
-                    width: (viewport.twoColumns && touchpadColumns.bothCols) ? viewport.twoColumnCardWidth : touchpadColumns.width
-                    height: (viewport.twoColumns && touchpadColumns.bothCols)
-                        ? Math.max(tpLeftCard.implicitHeight, tpRightCard.implicitHeight)
-                        : implicitHeight
+                    width: touchpadColumns.width
                     title: "Scroll & Drag"
                     subtitle: "Scroll speed, drag lock, and natural scrolling."
                     options: touchpadColumns.leftOpts
@@ -824,10 +800,7 @@ Item {
                 InputOptionCard {
                     id: tpRightCard
                     visible: touchpadColumns.rightOpts.length > 0
-                    width: (viewport.twoColumns && touchpadColumns.bothCols) ? viewport.twoColumnCardWidth : touchpadColumns.width
-                    height: (viewport.twoColumns && touchpadColumns.bothCols)
-                        ? Math.max(tpLeftCard.implicitHeight, tpRightCard.implicitHeight)
-                        : implicitHeight
+                    width: touchpadColumns.width
                     title: "Tapping & Palm Rejection"
                     subtitle: "Tap gestures, clickfinger modes, and typing guard."
                     options: touchpadColumns.rightOpts
@@ -854,19 +827,16 @@ Item {
                 onClicked: root.showVirtualDevices = !root.showVirtualDevices
             }
 
-            Flow {
+            Column {
                 id: inputDevFlow
                 width: parent.width
                 spacing: Deck.space8
-                readonly property bool allowSpread: true
-                readonly property bool twoCol: width >= 740
-                readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
 
                 Repeater {
                     model: inputLogic.filterDevices(InputService.devices, root.showVirtualDevices)
                     delegate: DeviceCard {
                         required property var modelData
-                        width: inputDevFlow.cardW
+                        width: inputDevFlow.width
                         cardPadding: Deck.space8
                         nested: true
                         inlineBadges: true

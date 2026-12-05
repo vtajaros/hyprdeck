@@ -8,9 +8,11 @@ Singleton {
     id: root
 
     readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string wallpaperDirConfigPath: (Quickshell.env("HOME") || "/home/delata") + "/.config/hyprdeck/wallpaper-dir"
     readonly property bool debugMode: Deck.env("SETTINGS_DEBUG") === "1"
 
     property bool available: false
+    property string wallpaperDir: "/mnt/BEWD/wallpaper bg/goated"
     property var wallpaper: ({ path: "", exists: false, source: "none" })
     property var gtk: ({ gsettings_theme: "", gtk3_theme: "", gtk4_theme: "", env_theme: null, effective_theme: "", installed: [] })
     property var icons: ({ gsettings_theme: "", gtk3_theme: "", gtk4_theme: "", qt6ct_theme: "", is_dynamic: false, installed: [] })
@@ -105,6 +107,76 @@ Singleton {
 
     function openWallpaperPicker() {
         _runOp(["python3", "-m", "backend.cli", "settings", "themes", "wallpaper", "open", "--json"]);
+    }
+
+    function _loadWallpaperDir() {
+        var raw = (typeof wallDirFile.text === "function")
+            ? wallDirFile.text()
+            : String(wallDirFile.text || "");
+        var line = String(raw || "").split(/\r?\n/)[0].trim();
+        if (line.length > 0) {
+            root.wallpaperDir = line;
+        }
+    }
+
+    function setWallpaperDir(rawPath) {
+        var trimmed = String(rawPath || "").trim();
+        if (trimmed.length === 0 || wallDirSaveProc.running) return;
+        root.error = "";
+        root.busy = true;
+        wallDirSaveProc.targetDir = trimmed;
+        wallDirSaveProc.running = true;
+    }
+
+    Component.onCompleted: _loadWallpaperDir()
+
+    FileView {
+        id: wallDirFile
+        path: root.wallpaperDirConfigPath
+        blockLoading: true
+        watchChanges: true
+        printErrors: false
+        onFileChanged: wallDirFile.reload()
+        onLoaded: root._loadWallpaperDir()
+    }
+
+    Process {
+        id: wallDirSaveProc
+        property string targetDir: ""
+        command: [
+            "python3", "-c",
+            "import json, os, sys\n" +
+            "cfg_p, raw_d = sys.argv[1:3]\n" +
+            "d = os.path.abspath(os.path.expanduser(raw_d.strip()))\n" +
+            "if not os.path.isdir(d):\n" +
+            "    print(json.dumps({'ok': False, 'error': 'Directory not found: ' + d}))\n" +
+            "    sys.exit(0)\n" +
+            "os.makedirs(os.path.dirname(cfg_p), exist_ok=True)\n" +
+            "tmp = cfg_p + '.tmp'\n" +
+            "with open(tmp, 'w', encoding='utf-8') as f: f.write(d + '\\n')\n" +
+            "os.replace(tmp, cfg_p)\n" +
+            "print(json.dumps({'ok': True, 'dir': d}))\n",
+            root.wallpaperDirConfigPath,
+            wallDirSaveProc.targetDir
+        ]
+        stdout: StdioCollector { id: wallDirOut; waitForEnd: true }
+        stderr: StdioCollector { id: wallDirErr; waitForEnd: true }
+        onExited: (code, status) => {
+            root.busy = false;
+            try {
+                var res = JSON.parse((wallDirOut.text || "").trim() || "{}");
+                if (!res.ok) {
+                    root.error = res.error || "Failed to update wallpaper directory.";
+                    return;
+                }
+                root.wallpaperDir = String(res.dir || wallDirSaveProc.targetDir);
+                root.statusMessage = "Updated wallpaper source directory.";
+                var script = (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/wallpaper-carousel/get-wallpapers.py";
+                Quickshell.execDetached(["python3", script]);
+            } catch (e) {
+                root.error = (wallDirErr.text || "").trim() || ("Failed to update wallpaper directory: " + e.message);
+            }
+        }
     }
 
     function revertToPrevious() {

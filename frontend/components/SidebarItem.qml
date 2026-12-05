@@ -33,7 +33,7 @@ Rectangle {
         x: root.compactRail ? Math.round((parent.width - width) / 2) : 14
         anchors.verticalCenter: parent.verticalCenter
         text: root.icon
-        font.family: Deck.fontFamily
+        font.family: Deck.iconFontFamily
         font.pixelSize: 16
         color: root.active ? Deck.accent : (root.disabled ? Deck.muted : Deck.fg)
     }

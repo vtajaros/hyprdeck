@@ -564,7 +564,7 @@ Rectangle {
                     visible: !root.isVertical
                     anchors.left: parent.left; anchors.leftMargin: 7; anchors.verticalCenter: parent.verticalCenter
                     spacing: 5
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: "󰣇"; font.family: Deck.fontFamily; font.pixelSize: 12; color: Deck.accent }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: "󰣇"; font.family: Deck.iconFontFamily; font.pixelSize: 12; color: Deck.accent }
                     Row {
                         visible: root.showWorkspaces; anchors.verticalCenter: parent.verticalCenter; spacing: 3
                         Repeater {
@@ -599,9 +599,9 @@ Rectangle {
                     Rectangle {
                         visible: root.showMedia; anchors.verticalCenter: parent.verticalCenter; width: 46; height: parent.height - 8; radius: 4
                         color: Deck.alpha(Deck.accent, 0.14)
-                        Text { anchors.centerIn: parent; text: "󰎆 Track"; font.family: Deck.fontFamily; font.pixelSize: 8; color: Deck.accent }
+                        Text { anchors.centerIn: parent; text: "󰎆 Track"; font.family: Deck.iconFontFamily; font.pixelSize: 8; color: Deck.accent }
                     }
-                    Text { visible: root.showTray; anchors.verticalCenter: parent.verticalCenter; text: "󰖩 󰂯 󰕾"; font.family: Deck.fontFamily; font.pixelSize: 9; color: Deck.fg }
+                    Text { visible: root.showTray; anchors.verticalCenter: parent.verticalCenter; text: "󰖩 󰂯 󰕾"; font.family: Deck.iconFontFamily; font.pixelSize: 9; color: Deck.fg }
                     Text { visible: root.showTray; anchors.verticalCenter: parent.verticalCenter; text: "• •"; font.family: Deck.fontFamily; font.pixelSize: 9; color: Deck.accent }
                 }
 
@@ -611,7 +611,7 @@ Rectangle {
                     visible: root.isVertical
                     anchors.top: parent.top; anchors.topMargin: 6; anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 4
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "󰣇"; font.family: Deck.fontFamily; font.pixelSize: 12; color: Deck.accent }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: "󰣇"; font.family: Deck.iconFontFamily; font.pixelSize: 12; color: Deck.accent }
                     Column {
                         visible: root.showWorkspaces; anchors.horizontalCenter: parent.horizontalCenter; spacing: 3
                         Repeater {
@@ -641,9 +641,9 @@ Rectangle {
                     visible: root.isVertical
                     anchors.bottom: parent.bottom; anchors.bottomMargin: 6; anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 3
-                    Text { visible: root.showMedia; anchors.horizontalCenter: parent.horizontalCenter; text: "󰎆"; font.family: Deck.fontFamily; font.pixelSize: 9; color: Deck.accent }
-                    Text { visible: root.showTray; anchors.horizontalCenter: parent.horizontalCenter; text: "󰖩"; font.family: Deck.fontFamily; font.pixelSize: 9; color: Deck.fg }
-                    Text { visible: root.showTray; anchors.horizontalCenter: parent.horizontalCenter; text: "󰕾"; font.family: Deck.fontFamily; font.pixelSize: 9; color: Deck.fg }
+                    Text { visible: root.showMedia; anchors.horizontalCenter: parent.horizontalCenter; text: "󰎆"; font.family: Deck.iconFontFamily; font.pixelSize: 9; color: Deck.accent }
+                    Text { visible: root.showTray; anchors.horizontalCenter: parent.horizontalCenter; text: "󰖩"; font.family: Deck.iconFontFamily; font.pixelSize: 9; color: Deck.fg }
+                    Text { visible: root.showTray; anchors.horizontalCenter: parent.horizontalCenter; text: "󰕾"; font.family: Deck.iconFontFamily; font.pixelSize: 9; color: Deck.fg }
                 }
             }
 
@@ -796,7 +796,7 @@ Rectangle {
                     if (root.notifOrigin.indexOf("top") !== -1) return padT;
                     return parent.height - height - padB;
                 }
-                Text { anchors.centerIn: parent; text: "󰂚"; font.family: Deck.fontFamily; font.pixelSize: 8; color: Deck.accent }
+                Text { anchors.centerIn: parent; text: "󰂚"; font.family: Deck.iconFontFamily; font.pixelSize: 8; color: Deck.accent }
             }
 
             Rectangle {
@@ -821,7 +821,7 @@ Rectangle {
                     if (root.clipPos === "top-center") return padT;
                     return parent.height - height - padB;
                 }
-                Text { anchors.centerIn: parent; text: "󰅍 " + root.clipStyle; font.family: Deck.fontFamily; font.pixelSize: 8; color: Deck.accent }
+                Text { anchors.centerIn: parent; text: "󰅍 " + root.clipStyle; font.family: Deck.iconFontFamily; font.pixelSize: 8; color: Deck.accent }
             }
 
             Rectangle {
@@ -846,7 +846,7 @@ Rectangle {
                     if (root.notifDrawerPos === "top-center") return padT;
                     return parent.height - height - padB;
                 }
-                Text { anchors.centerIn: parent; text: "󰂛 " + root.notifDrawerStyle; font.family: Deck.fontFamily; font.pixelSize: 8; color: Deck.accent }
+                Text { anchors.centerIn: parent; text: "󰂛 " + root.notifDrawerStyle; font.family: Deck.iconFontFamily; font.pixelSize: 8; color: Deck.accent }
             }
         }
     }

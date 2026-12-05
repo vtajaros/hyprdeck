@@ -25,8 +25,8 @@ Rectangle {
 
     TextMetrics {
         id: titleMetrics
-        font.family: Deck.fontFamily
-        font.pixelSize: Deck.fontSize
+        font.family: Deck.headingFontFamily
+        font.pixelSize: Deck.sectionTitleFontSize
         font.weight: Font.DemiBold
         text: root.title
     }
@@ -105,8 +105,8 @@ Rectangle {
                     visible: root.title.length > 0
                     width: parent.width
                     text: root.title
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSize
+                    font.family: Deck.headingFontFamily
+                    font.pixelSize: Deck.sectionTitleFontSize
                     font.weight: Font.DemiBold
                     color: Deck.fg
                     wrapMode: Text.WordWrap
@@ -116,7 +116,7 @@ Rectangle {
                     visible: root.subtitle.length > 0
                     width: parent.width
                     text: root.subtitle
-                    font.family: Deck.fontFamily
+                    font.family: Deck.smallFontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     color: Deck.muted
                     wrapMode: Text.WordWrap

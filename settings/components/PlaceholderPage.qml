@@ -16,7 +16,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.icon
-            font.family: Deck.fontFamily
+            font.family: Deck.iconFontFamily
             font.pixelSize: 36
             color: Deck.muted
         }

@@ -128,7 +128,7 @@ Rectangle {
                     Text {
                         anchors.centerIn: parent
                         text: ""
-                        font.family: Deck.fontFamily
+                        font.family: Deck.iconFontFamily
                         font.pixelSize: 10
                         color: compactPencilMa.containsMouse ? Deck.accent : Deck.alpha(Deck.muted, 0.65)
                     }
@@ -336,7 +336,7 @@ Rectangle {
                             Text {
                                 anchors.centerIn: parent
                                 text: ""
-                                font.family: Deck.fontFamily
+                                font.family: Deck.iconFontFamily
                                 font.pixelSize: 10
                                 color: pencilMa.containsMouse ? Deck.accent : Deck.alpha(Deck.muted, 0.6)
                             }
@@ -842,7 +842,7 @@ Rectangle {
                                     Text {
                                         anchors.centerIn: parent
                                         text: ""
-                                        font.family: Deck.fontFamily
+                                        font.family: Deck.iconFontFamily
                                         font.pixelSize: 11
                                         color: Deck.muted
                                     }

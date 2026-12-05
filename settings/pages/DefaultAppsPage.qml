@@ -377,7 +377,7 @@ Item {
                                 Text {
                                     anchors.centerIn: parent
                                     text: root.categoryIcon(essCard.modelData.category || "Other")
-                                    font.family: Deck.fontFamily
+                                    font.family: Deck.iconFontFamily
                                     font.pixelSize: 16
                                     color: Deck.accent
                                 }
@@ -500,7 +500,7 @@ Item {
                                 Text {
                                     anchors.centerIn: parent
                                     text: root.categoryIcon(advCard.modelData.category || "Other")
-                                    font.family: Deck.fontFamily
+                                    font.family: Deck.iconFontFamily
                                     font.pixelSize: 16
                                     color: Deck.accent
                                 }
@@ -635,7 +635,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 16
                                     text: root.appIcon(ddItem.modelData.desktop_id, ddItem.modelData.name, root.dropdownAssoc ? root.dropdownAssoc.category : "Other")
-                                    font.family: Deck.fontFamily
+                                    font.family: Deck.iconFontFamily
                                     font.pixelSize: Deck.fontSize
                                     color: ddItem.isCurrent ? Deck.accent : Deck.fg
                                 }
@@ -693,7 +693,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 14
                                 text: "󰀻"
-                                font.family: Deck.fontFamily
+                                font.family: Deck.iconFontFamily
                                 font.pixelSize: Deck.fontSizeSmall
                                 color: Deck.muted
                             }

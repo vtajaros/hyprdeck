@@ -498,7 +498,7 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: ""
-                font.family: Deck.fontFamily
+                font.family: Deck.iconFontFamily
                 font.pixelSize: 12
                 color: Deck.accent
             }
