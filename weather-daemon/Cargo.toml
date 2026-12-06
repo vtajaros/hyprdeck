@@ -1,0 +1,18 @@
+[package]
+name = "hyprdeck-weather"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight async Open-Meteo polling and caching daemon for Quickshell"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

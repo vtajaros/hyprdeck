@@ -1,6 +1,6 @@
 # HyprDeck
 
-**System Settings & Control Center for Hyprland** — built with Quickshell (QtQuick / QML) and a zero-dependency Python standard-library backend.
+**System Settings & Control Center for Hyprland** — built with Quickshell (QtQuick / QML), a zero-dependency Python standard-library backend, and compiled Rust Quickshell helpers (`hyprdeck-weather`, `hyprdeck-qs-helper`).
 
 HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck-settings`) for configuring Hyprland visuals, displays, input devices, audio, networking, Bluetooth, themes, power, default applications, keyboard shortcuts, and config backups, alongside **Keybind Studio** (`./scripts/hyprdeck-window`) and the **Popup HUD** (`./scripts/hyprdeck-popup`) for inspecting, recording, and safely editing `hyprland.lua` / `hyprland.conf` bindings.
 
@@ -13,7 +13,7 @@ HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck
 #### Hyprland Customization
 - **Appearance** — Interactive **Hyprland Live Preview Card** synced to the live wallpaper (with interactive Open, Close, and Resize controls), grouped 2-column compact boolean (`BoolToggleChip`) and enum (`EnumOptionChip`) cards, live `hyprctl eval` preview, staged writes to `hks-overrides.lua`, and wallpaper-accented **Reset to Defaults**.
 - **Desktop Behavior** — Window management, gaps/layout/tiling, focus, and animations arranged in grouped 2-column compact cards with live `hyprctl eval` preview and per-section reset.
-- **Quickshell** — Live bar preview (`QuickshellPreviewCard`), preset/profile save & load (`quickshell-profiles.json`), visual `PlacementPicker` for bar docking (`top` / `bottom` / `left` / `right`), clipboard drawer placement (`bottom-left` / `bottom-center` / `bottom-right`), native Quickshell notification placement & edge-border hiding, and clock/calendar/media/tray controls.
+- **Quickshell** — Live bar preview (`QuickshellPreviewCard`), preset/profile save & load (`quickshell-profiles.json`), visual `PlacementPicker` for bar docking (`top` / `bottom` / `left` / `right`), clipboard drawer placement (`bottom-left` / `bottom-center` / `bottom-right`), native Quickshell notification placement & edge-border hiding, and clock/calendar/Open-Meteo weather/media/tray controls.
 - **Keyboard Shortcuts** — Embedded Keybind Studio with 5 tabs (`All Keybindings`, `Conflicts`, `Disabled`, `Backups`, `Studio Settings`), smart collapsible **2-column app & category group cards** (*Spectacle & Screenshots*, *Quickshell & OSD*, *Media Playback*, *Brightness Controls*, *App Launchers*, *Window Management*, *Workspaces*, *System & Session*, *Mouse Actions*, plus auto-promoted apps with 3+ shortcuts) using chevron expand buttons, auto-expand on search/filter with **Expand All / Collapse All**, a 2-column compact shortcut grid that hides raw commands until click-to-expand, wallpaper-accented keycaps, and human-friendly labels for laptop `Fn` / `XF86` keys.
 
 #### Hardware & System Controls
@@ -62,11 +62,20 @@ Every config-mutating or privileged operation in HyprDeck is designed to fail cl
 - **`lua5.4`** (for `hyprland.lua` syntax validation and config parsing)
 - **`quickshell`** (Qt 6 / QtQuick Wayland shell runtime)
 - **`hyprctl`** / Hyprland (live monitor/input state, `eval` preview, config reload, and `--oracle` verification)
+- **Rust toolchain (`cargo` / `rustc`)** *(optional, for building the bundled Quickshell helpers `hyprdeck-weather` and `hyprdeck-qs-helper`)*
 - Optional runtime tools used by individual Settings pages: `pactl` / `wpctl`, `bluetoothctl`, `nmcli`, `hypridle`, `ddcutil` / `brightnessctl`, `pkexec`, `upower`
 
 ---
 
 ## Quick Start
+
+### Build & Install Rust Quickshell Helpers
+
+```bash
+./scripts/install-rust-helpers
+```
+
+Compiles `weather-daemon` (`hyprdeck-weather`) and `qs-helper` (`hyprdeck-qs-helper`) in release mode and installs them into `~/.config/quickshell/scripts/`.
 
 ### Launch the GUI
 
@@ -111,6 +120,7 @@ python3 -m backend.cli migrate-data
 - `HYPRDECK_ROOT` — Override the repository root directory.
 - `HYPRDECK_BACKUP_DIR` — Override the backup snapshot directory (default `~/.local/share/hyprdeck/backups`).
 - `HYPRDECK_THEME_COLORS_PATH` — Override `colors.json` path for theme palette testing.
+- `HYPRDECK_SETTINGS_IDLE_EXIT_SEC` — Idle timeout in seconds before a hidden `hyprdeck-settings --daemon` window auto-exits to free RAM (default `300`; `0` disables auto-exit).
 - `HYPRDECK_SETTINGS_DEBUG=1` — Expose Quickshell IPC layout audit and inspection helpers.
 
 ---
@@ -121,7 +131,9 @@ python3 -m backend.cli migrate-data
 settings/       HyprDeck Settings QML app (pages, services, components, tests)
 frontend/       Keybind Studio, Popup HUD, shared Deck theme, and responsive UI primitives
 backend/        Stdlib-only Python CLI, config parsers, settings ops, backup/restore engine, tests
-scripts/        Launchers (hyprdeck-settings, hyprdeck-window, hyprdeck-popup) & verification guards
+weather-daemon/ Rust Open-Meteo background polling & caching daemon (hyprdeck-weather)
+qs-helper/      Rust unified CLI helper for Quickshell & Settings JSON/media/clipboard (hyprdeck-qs-helper)
+scripts/        Launchers (hyprdeck-settings, hyprdeck-window, hyprdeck-popup), Rust installer & guards
 shared/         JSON schemas (bindings.schema.json)
 docs/           Runbook, roadmap, legacy compatibility inventory, and architecture notes
 ```

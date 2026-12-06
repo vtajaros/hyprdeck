@@ -18,6 +18,21 @@ FloatingWindow {
     visible: Deck.env("START_HIDDEN") !== "1"
 
     readonly property bool keepAlive: Deck.env("KEEP_ALIVE") === "1"
+    readonly property int idleExitSec: {
+        var raw = Deck.env("SETTINGS_IDLE_EXIT_SEC");
+        if (raw === "") return 300;
+        var n = parseInt(raw, 10);
+        return isNaN(n) ? 300 : Math.max(0, n);
+    }
+    readonly property bool _canIdleExit: win.keepAlive
+        && win.idleExitSec > 0
+        && !win.visible
+        && !win.reopening
+        && !win.anyUnsavedChanges
+        && !SettingsService.busy
+        && !QuickshellService.busy
+        && !DisplayService.countdownActive
+        && !InputService.countdownActive
     property bool reopening: false
     property bool unsavedPromptOpen: false
     property bool _quitAfterDiscard: false
@@ -207,6 +222,18 @@ FloatingWindow {
         onTriggered: {
             win.visible = true;
             win.reopening = false;
+        }
+    }
+
+    Timer {
+        id: idleExitTimer
+        interval: Math.max(1000, win.idleExitSec * 1000)
+        repeat: false
+        running: win._canIdleExit
+        onTriggered: {
+            if (win._canIdleExit) {
+                Qt.quit();
+            }
         }
     }
 

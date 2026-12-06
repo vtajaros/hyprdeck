@@ -6,6 +6,7 @@ milestones_history    | docs/MILESTONES.md                      | HKS|hks|Hyprla
 roadmap_history       | docs/ROADMAP.md                         | HKS|hks|Hyprland Keybind Studio
 handoff_legacy_notes  | HANDOFF.md                              | HKS-disabled|HKS: custom binds|hks-overrides\.lua|HKS_\*|scripts/hks-\*|HKS_ROOT|HKS\.qml|Managed by Hyprland Keybind Studio
 handoff_legacy_notes  | docs/HANDOFF.md                         | HKS-disabled|HKS: custom binds|hks-overrides\.lua|HKS_\*|scripts/hks-\*|HKS_ROOT|HKS\.qml|Managed by Hyprland Keybind Studio
+handoff_legacy_notes  | docs/HANDOFF_UI_DIAGNOSIS.md            | `hks` paths
 runbook_legacy_notes  | docs/RUNBOOK.md                         | HKS: custom binds|hks_record|hks-window|hks-overrides|legacy `HKS` / `Hyprland Keybind Studio`
 brand_guard_self      | scripts/hyprdeck-brand-check            | HKS|hks|Hyprland Keybind Studio
 brand_guard_self      | scripts/hyprdeck-brand-allowlist.txt    | HKS|hks|Hyprland Keybind Studio

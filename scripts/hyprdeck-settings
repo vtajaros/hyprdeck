@@ -107,6 +107,8 @@ start_instance() {
     fi
     hyprdeck_env_export_pair ROOT "$REPO_ROOT"
     hyprdeck_env_export_pair KEEP_ALIVE "1"
+    IDLE_EXIT_SEC="$(hyprdeck_env_get SETTINGS_IDLE_EXIT_SEC 300)"
+    hyprdeck_env_export_pair SETTINGS_IDLE_EXIT_SEC "$IDLE_EXIT_SEC"
     export QML_XHR_ALLOW_FILE_READ=1
     if [ "$1" = "hidden" ]; then
         hyprdeck_env_export_pair START_HIDDEN "1"

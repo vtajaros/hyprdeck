@@ -38,3 +38,6 @@ Thumbs.db
 # Local scan outputs and scratch directories
 *.scan.json
 /local/
+
+# Rust build artifacts
+target/

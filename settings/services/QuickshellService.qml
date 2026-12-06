@@ -7,12 +7,13 @@ import "../theme"
 Singleton {
     id: root
 
-    readonly property string homeDir: Quickshell.env("HOME") || "/home/delata"
+    readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
     readonly property string qsDataDir: homeDir + "/.config/quickshell/data"
     readonly property string qsSettingsPath: qsDataDir + "/quickshell-settings.json"
     readonly property string profilesPath: qsDataDir + "/quickshell-profiles.json"
     readonly property string calSettingsPath: qsDataDir + "/calendar-settings.json"
     readonly property string cavaSettingsPath: qsDataDir + "/cava-settings.json"
+    readonly property string helperBin: homeDir + "/.config/quickshell/scripts/hyprdeck-qs-helper"
 
     readonly property var defaultConfig: ({
         preset: "default",
@@ -43,6 +44,12 @@ Singleton {
         clockTimeFormat: "24h",
         clockDateFormat: "ddd, MMM dd",
         showWeekNumbers: true,
+        calendarPopup12h: true,
+        weatherLocation: "Imus, Cavite, Philippines",
+        weatherLatitude: "14.4297",
+        weatherLongitude: "120.9367",
+        weatherTimezone: "Asia/Manila",
+        weatherPollMinutes: 15,
 
         showMediaPill: true,
         mediaMarqueeWidth: 220,
@@ -504,36 +511,9 @@ Singleton {
     Process {
         id: loadProc
         command: [
-            "python3", "-c",
-            "import json, os, sys\n" +
-            "qs_p, cal_p, cava_p, prof_p, defs_raw = sys.argv[1:6]\n" +
-            "cfg = json.loads(defs_raw)\n" +
-            "def read_json(p):\n" +
-            "    if not os.path.isfile(p): return {}\n" +
-            "    try:\n" +
-            "        with open(p, 'r', encoding='utf-8') as f: d = json.load(f)\n" +
-            "        return d if isinstance(d, dict) else {}\n" +
-            "    except Exception: return {}\n" +
-            "qs = read_json(qs_p)\n" +
-            "for k in list(cfg.keys()):\n" +
-            "    if k in qs and k not in ('clockTimeFormat','clockDateFormat','showWeekNumbers','cardEnabled','barEnabled','barZone'):\n" +
-            "        cfg[k] = qs[k]\n" +
-            "cal = read_json(cal_p)\n" +
-            "if 'clockTimeFormat' in cal: cfg['clockTimeFormat'] = cal['clockTimeFormat']\n" +
-            "if 'clockDateFormat' in cal: cfg['clockDateFormat'] = ('none' if cal['clockDateFormat'] == '' else cal['clockDateFormat'])\n" +
-            "if 'showWeekNumbers' in cal: cfg['showWeekNumbers'] = bool(cal['showWeekNumbers'])\n" +
-            "cava = read_json(cava_p)\n" +
-            "if 'cardEnabled' in cava: cfg['cardEnabled'] = bool(cava['cardEnabled'])\n" +
-            "if 'barEnabled' in cava: cfg['barEnabled'] = bool(cava['barEnabled'])\n" +
-            "if 'barZone' in cava: cfg['barZone'] = cava['barZone']\n" +
-            "profiles = []\n" +
-            "if os.path.isfile(prof_p):\n" +
-            "    try:\n" +
-            "        with open(prof_p, 'r', encoding='utf-8') as f: raw_p = json.load(f)\n" +
-            "        if isinstance(raw_p, list):\n" +
-            "            profiles = [p for p in raw_p if isinstance(p, dict) and p.get('id') and p.get('name') and isinstance(p.get('config'), dict)]\n" +
-            "    except Exception: profiles = []\n" +
-            "print(json.dumps({'config': cfg, 'profiles': profiles}, ensure_ascii=False))\n",
+            root.helperBin,
+            "qs-settings",
+            "load",
             root.qsSettingsPath,
             root.calSettingsPath,
             root.cavaSettingsPath,
@@ -566,14 +546,9 @@ Singleton {
         property string payload: "[]"
         property string pendingStatus: ""
         command: [
-            "python3", "-c",
-            "import json, os, sys\n" +
-            "prof_p, raw = sys.argv[1:3]\n" +
-            "data = json.loads(raw)\n" +
-            "os.makedirs(os.path.dirname(prof_p), exist_ok=True)\n" +
-            "tmp = prof_p + '.tmp'\n" +
-            "with open(tmp, 'w', encoding='utf-8') as f: json.dump(data, f, indent=2, ensure_ascii=False); f.write('\\n')\n" +
-            "os.replace(tmp, prof_p)\n",
+            root.helperBin,
+            "qs-settings",
+            "write-profiles",
             root.profilesPath,
             profileProc.payload
         ]
@@ -598,35 +573,9 @@ Singleton {
         property string payload: "{}"
         property string actionTag: "preview"
         command: [
-            "python3", "-c",
-            "import json, os, sys\n" +
-            "qs_p, cal_p, cava_p, payload_raw = sys.argv[1:5]\n" +
-            "cfg = json.loads(payload_raw)\n" +
-            "def atomic_json(p, obj):\n" +
-            "    os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
-            "    tmp = p + '.tmp'\n" +
-            "    with open(tmp, 'w', encoding='utf-8') as f: json.dump(obj, f, indent=2, ensure_ascii=False); f.write('\\n')\n" +
-            "    os.replace(tmp, p)\n" +
-            "def read_json(p):\n" +
-            "    if not os.path.isfile(p): return {}\n" +
-            "    try:\n" +
-            "        with open(p, 'r', encoding='utf-8') as f: d = json.load(f)\n" +
-            "        return d if isinstance(d, dict) else {}\n" +
-            "    except Exception: return {}\n" +
-            "qs_keys = ['preset','barPosition','barStyle','barHeight','barEdgeMargin','barSideMargin','barRadius','barConcaveCorners','screenFrame','screenFrameThickness','barBorderWidth','barShadow','barShadowRange','barOpacity','barFontSize','popupRadius','popupFuse','showWorkspaces','workspaceStyle','workspaceCount','workspaceShowEmpty','workspaceRadius','showClock','showMediaPill','mediaMarqueeWidth','mediaArtRadius','showTray','trayStyle','trayIconSize','traySpacing','powerButtonStyle','clipboardPosition','clipboardStyle','clipboardWidth','clipboardHeight','clipboardMaxItems','notifOrigin','notifOffsetX','notifOffsetY','notifFlushEdge','notifTimeout','notifRadius','notifFrameWidth','notifTransparency','notifWidth','notifDrawerPosition','notifDrawerStyle','notifDrawerWidth','notifDrawerHeight','notifMaxHistory']\n" +
-            "qs_obj = {k: cfg[k] for k in qs_keys if k in cfg}\n" +
-            "atomic_json(qs_p, qs_obj)\n" +
-            "cal_obj = read_json(cal_p)\n" +
-            "cal_obj['clockTimeFormat'] = cfg.get('clockTimeFormat', '24h')\n" +
-            "df = cfg.get('clockDateFormat', 'ddd, MMM dd')\n" +
-            "cal_obj['clockDateFormat'] = ('' if df == 'none' else df)\n" +
-            "cal_obj['showWeekNumbers'] = bool(cfg.get('showWeekNumbers', True))\n" +
-            "atomic_json(cal_p, cal_obj)\n" +
-            "cava_obj = read_json(cava_p)\n" +
-            "cava_obj['cardEnabled'] = bool(cfg.get('cardEnabled', True))\n" +
-            "cava_obj['barEnabled'] = bool(cfg.get('barEnabled', True))\n" +
-            "cava_obj['barZone'] = cfg.get('barZone', 'full')\n" +
-            "atomic_json(cava_p, cava_obj)\n",
+            root.helperBin,
+            "qs-settings",
+            "write",
             root.qsSettingsPath,
             root.calSettingsPath,
             root.cavaSettingsPath,

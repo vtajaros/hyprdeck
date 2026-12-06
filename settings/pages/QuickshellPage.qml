@@ -61,7 +61,16 @@ Item {
         opt("showClock", "Show Clock", "Display the center clock pill (click opens Calendar).", "bool"),
         opt("clockTimeFormat", "Time Format", "Switch between 24-hour and 12-hour AM/PM clock display.", "enum", { enum_values: ["24h", "12h"] }),
         opt("clockDateFormat", "Date Format", "Date prefix shown before the clock time.", "enum", { enum_values: ["ddd, MMM dd", "MMM dd", "ddd dd", "none"] }),
-        opt("showWeekNumbers", "Week Numbers", "Show ISO week numbers in the Calendar popup.", "bool")
+        opt("showWeekNumbers", "Week Numbers", "Show ISO week numbers in the Calendar popup.", "bool"),
+        opt("calendarPopup12h", "Drawer 12h Clock", "Use 12-hour AM/PM clock format inside the Calendar & Weather drawer header.", "bool")
+    ]
+
+    readonly property var weatherOpts: [
+        opt("weatherLocation", "Location Label", "Display name shown in the Calendar & Weather drawer header.", "string"),
+        opt("weatherLatitude", "Latitude", "Geographic latitude passed to Open-Meteo (default: 14.4297).", "string"),
+        opt("weatherLongitude", "Longitude", "Geographic longitude passed to Open-Meteo (default: 120.9367).", "string"),
+        opt("weatherTimezone", "Timezone", "IANA timezone identifier for hourly forecast alignment (default: Asia/Manila).", "string"),
+        opt("weatherPollMinutes", "Poll Interval (min)", "How often the Rust weather daemon polls Open-Meteo in the background.", "int", { min: 15, max: 30, step: 5 })
     ]
 
     readonly property var mediaLeftOpts: [
@@ -245,6 +254,13 @@ Item {
                 title: "Calendar & Clock"
                 subtitle: "Top bar clock visibility, time/date format, and calendar weeks."
                 optionsList: root.clockRightOpts
+            }
+
+            OptSection {
+                title: "Weather"
+                subtitle: "Open-Meteo coordinates, timezone, location label, and background polling."
+                width: viewport.innerWidth
+                optionsList: root.weatherOpts
             }
         }
 

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Build and install HyprDeck's Rust Quickshell helpers (`hyprdeck-weather` and
+# `hyprdeck-qs-helper`) into ${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts/.
+# =============================================================================
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -d "$HOME/.cargo/bin" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+if ! command -v cargo >/dev/null 2>&1; then
+    echo "install-rust-helpers: cargo not found in PATH or ~/.cargo/bin." >&2
+    exit 1
+fi
+
+DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts"
+mkdir -p "$DEST_DIR"
+
+for crate in weather-daemon qs-helper; do
+    echo "Building $crate..."
+    cargo build --release --manifest-path "$REPO_ROOT/$crate/Cargo.toml"
+done
+
+install -m 0755 "$REPO_ROOT/weather-daemon/target/release/hyprdeck-weather" "$DEST_DIR/hyprdeck-weather"
+install -m 0755 "$REPO_ROOT/qs-helper/target/release/hyprdeck-qs-helper" "$DEST_DIR/hyprdeck-qs-helper"
+
+echo "Installed Rust helpers to $DEST_DIR:"
+ls -lh "$DEST_DIR/hyprdeck-weather" "$DEST_DIR/hyprdeck-qs-helper"
