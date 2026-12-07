@@ -255,7 +255,7 @@ ControlRow {
         }
 
         Rectangle {
-            width: Math.max(96, Math.min(180, (root.stacked ? root.contentInnerWidth : root.inlineControlsBudget) - (root.optType === "color" ? 30 : 0) - root.resetSlotWidth))
+            width: Math.max(96, Math.min(root.optType === "string" ? 240 : 180, (root.stacked ? root.contentInnerWidth : root.inlineControlsBudget) - (root.optType === "color" ? 30 : 0) - root.resetSlotWidth))
             height: 28
             radius: Deck.radiusSmall
             color: Deck.bg
@@ -267,6 +267,8 @@ ControlRow {
                 anchors.fill: parent
                 anchors.leftMargin: 8
                 anchors.rightMargin: 8
+                clip: true
+                selectByMouse: true
                 verticalAlignment: TextInput.AlignVCenter
                 font.family: Deck.monoFontFamily
                 font.pixelSize: Deck.monoFontSize

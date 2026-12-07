@@ -52,10 +52,45 @@ Singleton {
 
         showMediaPill: true,
         mediaMarqueeWidth: 220,
-        mediaArtRadius: 0,
+        mediaArtRadius: 6,
         cardEnabled: true,
+        cardStyle: "wave",
+        cardAlign: "bottom",
+        cardChannel: "stereo",
+        cardReverse: false,
+        cardInvert: false,
+        cardBars: 40,
+        cardOpacity: 0.24,
+        cardSensitivity: 100,
         barEnabled: true,
+        cavaBarStyle: "mirror",
+        barAlign: "bottom",
         barZone: "full",
+        barChannel: "stereo",
+        barReverse: false,
+        barInvert: false,
+        barBars: 72,
+        cavaBarOpacity: 0.18,
+        barLeftEnabled: true,
+        barLeftStyle: "mirror",
+        barLeftAlign: "bottom",
+        barLeftChannel: "left",
+        barLeftReverse: true,
+        barLeftInvert: false,
+        barLeftBars: 36,
+        barLeftOpacity: 0.18,
+        barRightEnabled: true,
+        barRightStyle: "mirror",
+        barRightAlign: "bottom",
+        barRightChannel: "right",
+        barRightReverse: false,
+        barRightInvert: false,
+        barRightBars: 36,
+        barRightOpacity: 0.18,
+        allAudio: false,
+        sensitivity: 100,
+        smooth: true,
+        framerate: 30,
 
         showTray: true,
         trayStyle: "tinted",
@@ -194,6 +229,7 @@ Singleton {
     property bool busy: false
     property string error: ""
     property string statusMessage: ""
+    property string ytCacheSizeText: "0 B"
     property string activeProfileId: ""
     readonly property string effectiveActiveProfileId: (root.draftConfig && typeof root.draftConfig.preset === "string" && root.draftConfig.preset.indexOf("profile:") === 0)
         ? root.draftConfig.preset
@@ -475,6 +511,19 @@ Singleton {
         ]);
     }
 
+    function clearYtPreviewCache() {
+        var cacheDir = (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews";
+        Quickshell.execDetached(["sh", "-c", "rm -f \"$1\"/*.gif \"$1\"/*.skip \"$1\"/*.lock 2>/dev/null || true", "sh", cacheDir]);
+        root.ytCacheSizeText = "0 B (0 clips)";
+        root.statusMessage = "YouTube preview cache cleared.";
+    }
+
+    function refreshYtCacheSize() {
+        if (!ytCacheSizeProc.running) {
+            ytCacheSizeProc.running = true;
+        }
+    }
+
     function sendTestNotification() {
         if (previewWriteTimer.running || writeProc.running) {
             previewWriteTimer.stop();
@@ -490,6 +539,7 @@ Singleton {
         root.error = "";
         root.loading = true;
         loadProc.running = true;
+        refreshYtCacheSize();
     }
 
     function _flushWrite(action) {
@@ -505,6 +555,29 @@ Singleton {
         writeProc.payload = JSON.stringify(root.draftConfig);
         writeProc.actionTag = action;
         writeProc.running = true;
+    }
+
+    Process {
+        id: ytCacheSizeProc
+        readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews"
+        command: [
+            "sh", "-c",
+            "d=\"$1\"; if [ ! -d \"$d\" ]; then echo '0 B (0 clips)'; exit 0; fi; " +
+            "bytes=$(du -sb \"$d\" 2>/dev/null | cut -f1); " +
+            "clips=$(ls -1 \"$d\"/*.gif 2>/dev/null | wc -l); " +
+            "awk -v b=\"${bytes:-0}\" -v c=\"${clips:-0}\" 'BEGIN { " +
+            "if (b >= 1048576) printf \"%.1f MB (%d clips)\\n\", b/1048576, c; " +
+            "else if (b >= 1024) printf \"%.0f KB (%d clips)\\n\", b/1024, c; " +
+            "else printf \"%d B (%d clips)\\n\", b, c; }'",
+            "sh", ytCacheSizeProc.cacheDir
+        ]
+        stdout: StdioCollector { id: ytCacheOut; waitForEnd: true }
+        onExited: (code) => {
+            if (code === 0) {
+                var txt = String(ytCacheOut.text || "").trim();
+                if (txt) root.ytCacheSizeText = txt;
+            }
+        }
     }
 
     Process {

@@ -3,6 +3,48 @@ use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::Path;
 
+// (bundle_key, cava_json_key)
+const CAVA_KEY_MAP: &[(&str, &str)] = &[
+    ("cardEnabled", "cardEnabled"),
+    ("cardStyle", "cardStyle"),
+    ("cardAlign", "cardAlign"),
+    ("cardChannel", "cardChannel"),
+    ("cardReverse", "cardReverse"),
+    ("cardInvert", "cardInvert"),
+    ("cardBars", "cardBars"),
+    ("cardOpacity", "cardOpacity"),
+    ("cardSensitivity", "cardSensitivity"),
+    ("barEnabled", "barEnabled"),
+    ("cavaBarStyle", "barStyle"),
+    ("barAlign", "barAlign"),
+    ("barZone", "barZone"),
+    ("barChannel", "barChannel"),
+    ("barReverse", "barReverse"),
+    ("barInvert", "barInvert"),
+    ("barBars", "barBars"),
+    ("cavaBarOpacity", "barOpacity"),
+    ("barLeftEnabled", "barLeftEnabled"),
+    ("barLeftStyle", "barLeftStyle"),
+    ("barLeftAlign", "barLeftAlign"),
+    ("barLeftChannel", "barLeftChannel"),
+    ("barLeftReverse", "barLeftReverse"),
+    ("barLeftInvert", "barLeftInvert"),
+    ("barLeftBars", "barLeftBars"),
+    ("barLeftOpacity", "barLeftOpacity"),
+    ("barRightEnabled", "barRightEnabled"),
+    ("barRightStyle", "barRightStyle"),
+    ("barRightAlign", "barRightAlign"),
+    ("barRightChannel", "barRightChannel"),
+    ("barRightReverse", "barRightReverse"),
+    ("barRightInvert", "barRightInvert"),
+    ("barRightBars", "barRightBars"),
+    ("barRightOpacity", "barRightOpacity"),
+    ("allAudio", "allAudio"),
+    ("sensitivity", "sensitivity"),
+    ("smooth", "smooth"),
+    ("framerate", "framerate"),
+];
+
 const QS_EXCLUDE_FROM_MAIN: &[&str] = &[
     "clockTimeFormat",
     "clockDateFormat",
@@ -14,8 +56,43 @@ const QS_EXCLUDE_FROM_MAIN: &[&str] = &[
     "weatherTimezone",
     "weatherPollMinutes",
     "cardEnabled",
+    "cardStyle",
+    "cardAlign",
+    "cardChannel",
+    "cardReverse",
+    "cardInvert",
+    "cardBars",
+    "cardOpacity",
+    "cardSensitivity",
     "barEnabled",
+    "cavaBarStyle",
+    "barAlign",
     "barZone",
+    "barChannel",
+    "barReverse",
+    "barInvert",
+    "barBars",
+    "cavaBarOpacity",
+    "barLeftEnabled",
+    "barLeftStyle",
+    "barLeftAlign",
+    "barLeftChannel",
+    "barLeftReverse",
+    "barLeftInvert",
+    "barLeftBars",
+    "barLeftOpacity",
+    "barRightEnabled",
+    "barRightStyle",
+    "barRightAlign",
+    "barRightChannel",
+    "barRightReverse",
+    "barRightInvert",
+    "barRightBars",
+    "barRightOpacity",
+    "allAudio",
+    "sensitivity",
+    "smooth",
+    "framerate",
 ];
 
 const QS_WRITE_KEYS: &[&str] = &[
@@ -163,14 +240,10 @@ pub fn load_settings_bundle(
     }
 
     let cava = read_json_object(cava_path);
-    if let Some(v) = cava.get("cardEnabled") {
-        cfg.insert("cardEnabled".to_string(), json!(value_as_bool(Some(v), true)));
-    }
-    if let Some(v) = cava.get("barEnabled") {
-        cfg.insert("barEnabled".to_string(), json!(value_as_bool(Some(v), true)));
-    }
-    if let Some(v) = cava.get("barZone") {
-        cfg.insert("barZone".to_string(), v.clone());
+    for &(bundle_k, cava_k) in CAVA_KEY_MAP {
+        if let Some(v) = cava.get(cava_k) {
+            cfg.insert(bundle_k.to_string(), v.clone());
+        }
     }
 
     let mut profiles = Vec::new();
@@ -270,18 +343,11 @@ pub fn write_settings_bundle(
     atomic_pretty_json(cal_path, &Value::Object(cal_obj))?;
 
     let mut cava_obj = read_json_object(cava_path);
-    cava_obj.insert(
-        "cardEnabled".to_string(),
-        json!(value_as_bool(cfg.get("cardEnabled"), true)),
-    );
-    cava_obj.insert(
-        "barEnabled".to_string(),
-        json!(value_as_bool(cfg.get("barEnabled"), true)),
-    );
-    cava_obj.insert(
-        "barZone".to_string(),
-        cfg.get("barZone").cloned().unwrap_or_else(|| json!("full")),
-    );
+    for &(bundle_k, cava_k) in CAVA_KEY_MAP {
+        if let Some(v) = cfg.get(bundle_k) {
+            cava_obj.insert(cava_k.to_string(), v.clone());
+        }
+    }
     atomic_pretty_json(cava_path, &Value::Object(cava_obj))?;
 
     Ok(())

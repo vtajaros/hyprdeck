@@ -8,6 +8,8 @@ Item {
     id: root
 
     property string activeSubTab: "bar" // "bar" | "ws_clock" | "media_tray" | "clipboard" | "notifications"
+    onActiveSubTabChanged: if (activeSubTab === "media_tray") QuickshellService.refreshYtCacheSize()
+    onVisibleChanged: if (visible && activeSubTab === "media_tray") QuickshellService.refreshYtCacheSize()
 
     readonly property var subTabs: [
         { id: "bar",           label: "Bar & Dock" },
@@ -76,10 +78,60 @@ Item {
     readonly property var mediaLeftOpts: [
         opt("showMediaPill", "Show Media Pill", "Display the active media player pill in the top bar.", "bool"),
         opt("mediaMarqueeWidth", "Marquee Width", "Maximum text width of the scrolling media pill in the bar.", "int", { min: 120, max: 360, step: 10 }),
-        opt("mediaArtRadius", "Cover Corners", "Corner rounding for album art / video thumbnails in the music popup (0 = sharp rectangle).", "int", { min: 0, max: 16, step: 1 }),
-        opt("cardEnabled", "Player Visualizer", "Show the Cava spectrum visualizer inside the music player popup.", "bool"),
-        opt("barEnabled", "Bar Visualizer", "Show the Cava spectrum visualizer behind the bar.", "bool"),
-        opt("barZone", "Bar Vis Zone", "Where the bar visualizer renders across the bar.", "enum", { enum_values: ["full", "left", "right", "split"] })
+        opt("mediaArtRadius", "Cover Corners", "Corner rounding for album art / video thumbnails in the music popup (0 = sharp rectangle).", "int", { min: 0, max: 16, step: 1 })
+    ]
+
+    readonly property var visPlayerOpts: [
+        opt("cardEnabled", "Player Visualizer", "Render the Cava spectrum visualizer inside the music player card.", "bool"),
+        opt("cardStyle", "Style", "Visual waveform / bar rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
+        opt("cardAlign", "Alignment", "Vertical anchor inside the media player card.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("cardChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
+        opt("cardReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
+        opt("cardInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
+        opt("cardBars", "Bars", "Number of spectrum bars in the player card.", "int", { min: 16, max: 96, step: 4 }),
+        opt("cardOpacity", "Opacity", "Fill opacity of the player visualizer.", "float", { min: 0.05, max: 0.60, step: 0.01 }),
+        opt("cardSensitivity", "Gain (%)", "Amplitude multiplier for the player visualizer.", "int", { min: 50, max: 200, step: 5 })
+    ]
+
+    readonly property var visBarOpts: [
+        opt("barEnabled", "Top Bar Visualizer", "Render the Cava spectrum visualizer behind the bar.", "bool"),
+        opt("barZone", "Bar Zone", "Where the bar visualizer renders across the bar.", "enum", { enum_values: ["full", "left", "right", "split"] }),
+        opt("cavaBarStyle", "Style", "Visual waveform / bar rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
+        opt("barAlign", "Alignment", "Vertical anchor inside the bar.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("barChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
+        opt("barReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
+        opt("barInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
+        opt("barBars", "Bars", "Number of spectrum bars across the bar.", "int", { min: 16, max: 160, step: 4 }),
+        opt("cavaBarOpacity", "Opacity", "Fill opacity of the bar visualizer.", "float", { min: 0.05, max: 0.45, step: 0.01 })
+    ]
+
+    readonly property var visBarLeftOpts: [
+        opt("barLeftEnabled", "Enable Left Flank", "Render visualizer on the left side when Bar Zone is Split.", "bool"),
+        opt("barLeftStyle", "Style", "Left flank rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
+        opt("barLeftAlign", "Alignment", "Vertical anchor for the left flank.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("barLeftChannel", "Channel", "Audio channel for the left flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
+        opt("barLeftReverse", "Flip Frequency", "Reverse frequency direction on the left flank.", "bool"),
+        opt("barLeftInvert", "Invert Vertical", "Invert the left flank vertically.", "bool"),
+        opt("barLeftBars", "Bars", "Number of bars on the left flank.", "int", { min: 8, max: 96, step: 4 }),
+        opt("barLeftOpacity", "Opacity", "Fill opacity of the left flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
+    ]
+
+    readonly property var visBarRightOpts: [
+        opt("barRightEnabled", "Enable Right Flank", "Render visualizer on the right side when Bar Zone is Split.", "bool"),
+        opt("barRightStyle", "Style", "Right flank rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
+        opt("barRightAlign", "Alignment", "Vertical anchor for the right flank.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("barRightChannel", "Channel", "Audio channel for the right flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
+        opt("barRightReverse", "Flip Frequency", "Reverse frequency direction on the right flank.", "bool"),
+        opt("barRightInvert", "Invert Vertical", "Invert the right flank vertically.", "bool"),
+        opt("barRightBars", "Bars", "Number of bars on the right flank.", "int", { min: 8, max: 96, step: 4 }),
+        opt("barRightOpacity", "Opacity", "Fill opacity of the right flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
+    ]
+
+    readonly property var visAudioOpts: [
+        opt("allAudio", "Capture All Audio", "React to all PipeWire audio streams instead of only active MPRIS media.", "bool"),
+        opt("sensitivity", "Master Gain (%)", "Global Cava sensitivity percentage.", "int", { min: 50, max: 200, step: 5 }),
+        opt("smooth", "Smooth Motion", "Apply Cava monstercat / integral smoothing for fluid bars.", "bool"),
+        opt("framerate", "Framerate (FPS)", "Cava capture framerate (higher is smoother, 30 FPS saves CPU).", "int", { min: 15, max: 60, step: 5 })
     ]
 
     readonly property var trayRightOpts: [
@@ -270,16 +322,95 @@ Item {
             width: viewport.innerWidth
             spacing: Deck.space12
 
-            OptSection {
-                title: "Music Player & Visualizer"
-                subtitle: "Media pill width, cover shape, and Cava visualizer toggles."
-                optionsList: root.mediaLeftOpts
+            SectionCard {
+                id: musicPlayerCard
+                width: root.colWidth
+                height: Math.max(implicitHeight, systemTrayCard.implicitHeight)
+                title: "Music Player"
+                subtitle: "Media pill visibility, marquee width, cover corner radius, and preview cache."
+
+                Repeater {
+                    model: root.mediaLeftOpts
+
+                    SettingRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: index > 0
+                        cardPadding: Deck.space8
+                        option: modelData
+                        currentValue: QuickshellService.getField(modelData.id)
+                        modified: QuickshellService.isFieldModified(modelData.id)
+                        onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
+                        onResetRequested: function(optId) { QuickshellService.resetField(optId); }
+                    }
+                }
+
+                Item {
+                    width: parent.width
+                    height: clearCacheRow.implicitHeight
+
+                    Row {
+                        id: clearCacheRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Deck.space12
+
+                        ActionButton {
+                            text: "Clear YT Preview Cache"
+                            compact: true
+                            onClicked: QuickshellService.clearYtPreviewCache()
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: QuickshellService.ytCacheSizeText
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            color: Deck.muted
+                        }
+                    }
+                }
             }
 
             OptSection {
+                id: systemTrayCard
+                height: Math.max(implicitHeight, musicPlayerCard.implicitHeight)
                 title: "System Tray"
                 subtitle: "Tray icon visibility, color treatment, size, and spacing."
                 optionsList: root.trayRightOpts
+            }
+
+            OptSection {
+                title: "Player Visualizer"
+                subtitle: "Cava spectrum style, channel routing, bars, opacity, and gain for the media card."
+                optionsList: root.visPlayerOpts
+            }
+
+            OptSection {
+                title: "Top Bar Visualizer"
+                subtitle: "Cava spectrum style, zone, channel routing, bars, and opacity for the top bar."
+                optionsList: root.visBarOpts
+            }
+
+            OptSection {
+                visible: QuickshellService.getField("barZone") === "split"
+                title: "Top Bar Split — Left Flank"
+                subtitle: "Independent visualizer controls for the left side of the bar."
+                optionsList: root.visBarLeftOpts
+            }
+
+            OptSection {
+                visible: QuickshellService.getField("barZone") === "split"
+                title: "Top Bar Split — Right Flank"
+                subtitle: "Independent visualizer controls for the right side of the bar."
+                optionsList: root.visBarRightOpts
+            }
+
+            OptSection {
+                title: "Visualizer Audio Engine"
+                subtitle: "PipeWire capture source, master sensitivity, smoothing, and framerate."
+                optionsList: root.visAudioOpts
             }
         }
 
