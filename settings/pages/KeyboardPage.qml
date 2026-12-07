@@ -338,17 +338,12 @@ Item {
                 }
             }
 
-            // Smart collapsible app/category groups (2-column when collapsed, full-width when expanded)
-            Flow {
+            // Collapsible app/category groups (always full-width so headers never jump on expand)
+            Column {
                 id: groupsFlow
                 readonly property bool allowSpread: true
                 width: parent.width
                 spacing: Deck.space12
-
-                readonly property bool twoColGroups: width >= 700
-                readonly property real collapsedWidth: twoColGroups
-                    ? Math.floor((width - spacing) / 2)
-                    : width
 
                 Repeater {
                     model: (!StudioServices.KeybindData.error && root.groupedBinds) ? root.groupedBinds : []
@@ -357,7 +352,7 @@ Item {
                         required property var modelData
                         readonly property bool groupExpanded: root.isGroupExpanded(modelData.id)
 
-                        width: groupExpanded ? groupsFlow.width : groupsFlow.collapsedWidth
+                        width: groupsFlow.width
                         cardPadding: Deck.space12
                         spacing: Deck.space12
                         clickableHeader: true
