@@ -32,7 +32,7 @@ Singleton {
         if (!root.busy) {
             root.error = "";
         }
-        stateProc.command = ["python3", "-m", "backend.cli", "settings", "keyboard", "state", "--json"];
+        stateProc.command = [Deck.helperBin, "keyboard", "state", "--root", root.rootPath];
         stateProc.running = true;
     }
 
@@ -41,7 +41,7 @@ Singleton {
         root.busy = true;
         root.error = "";
         root.statusMessage = "";
-        opProc.command = ["python3", "-m", "backend.cli", "settings", "keyboard", "open", "--json"];
+        opProc.command = [Deck.helperBin, "keyboard", "open", "--root", root.rootPath];
         opProc.running = true;
     }
 

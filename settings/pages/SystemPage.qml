@@ -36,6 +36,7 @@ Item {
         };
         pushRow("Hostname", inf.hostname);
         pushRow("Operating System", inf.os_name);
+        pushRow("OS Age", inf.os_age);
         pushRow("Kernel", inf.kernel);
         pushRow("Hardware", inf.vendor_model);
         pushRow("Processor", inf.cpu_model ? (inf.cpu_model + (inf.cpu_cores ? (" (" + inf.cpu_cores + " threads)") : "")) : null);

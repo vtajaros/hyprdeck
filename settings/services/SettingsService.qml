@@ -218,7 +218,7 @@ Singleton {
             var payload = JSON.stringify(merged);
             previewProc.running = false;
             previewProc.command = [
-                "python3", "-m", "backend.cli", "settings", "preview",
+                Deck.cliBin, "settings", "preview",
                 "--inline", payload, "--json"
             ];
             previewProc.running = true;
@@ -270,7 +270,7 @@ Singleton {
     Process {
         id: revertProc
         workingDirectory: root.rootPath
-        command: ["python3", "-m", "backend.cli", "settings", "revert-preview", "--json"]
+        command: [Deck.cliBin, "settings", "revert-preview", "--json"]
         stdout: StdioCollector { id: revOut; waitForEnd: true }
         stderr: StdioCollector { id: revErr; waitForEnd: true }
         onExited: (code, status) => {
@@ -313,7 +313,7 @@ Singleton {
     function reload() {
         root.error = "";
         root.loading = true;
-        var cmd = ["python3", "-m", "backend.cli", "settings", "state", "--json"];
+        var cmd = [Deck.cliBin, "settings", "state", "--json"];
         _appendDebugArgs(cmd, false);
         stateProc.running = false;
         stateProc.command = cmd;
@@ -346,7 +346,7 @@ Singleton {
             resets: Object.keys(root.pendingResets)
         });
         var cmd = [
-            "python3", "-m", "backend.cli", "settings", "commit",
+            Deck.cliBin, "settings", "commit",
             "--inline", payload,
             "--apply",
             "--scan-sha256", root.overridesSha256,
@@ -367,7 +367,7 @@ Singleton {
         root.statusMessage = "";
         root.busy = true;
         var cmd = [
-            "python3", "-m", "backend.cli", "settings", "reset",
+            Deck.cliBin, "settings", "reset",
             "--section", sectionName,
             "--apply",
             "--scan-sha256", root.overridesSha256,

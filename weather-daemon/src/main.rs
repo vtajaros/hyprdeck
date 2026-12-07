@@ -92,12 +92,20 @@ async fn main() -> ExitCode {
 
     // Daemon mode: decide initial wait from existing cache freshness & config match
     let mut initial_delay = Duration::ZERO;
+    let mut last_poll_at: Option<tokio::time::Instant> = None;
     if let Some(ref c) = mem_cache {
         if !c.stale && config_matches_cache(&cfg, c) {
             let age_ms = Utc::now().timestamp_millis() - c.fetched_at_ms;
             let poll_ms = (cfg.poll_minutes * 60 * 1000) as i64;
-            if age_ms >= 0 && age_ms < poll_ms {
-                initial_delay = Duration::from_millis((poll_ms - age_ms) as u64);
+            if age_ms >= 0 {
+                last_poll_at = Some(
+                    tokio::time::Instant::now()
+                        .checked_sub(Duration::from_millis(age_ms as u64))
+                        .unwrap_or_else(tokio::time::Instant::now),
+                );
+                if age_ms < poll_ms {
+                    initial_delay = Duration::from_millis((poll_ms - age_ms) as u64);
+                }
             }
         }
     }
@@ -137,6 +145,7 @@ async fn main() -> ExitCode {
                 cfg = load_config_from(&cfg_path);
                 cfg_mtime = file_mtime(&cfg_path);
                 let ok = perform_poll(&client, &cfg, &out_path, &mut mem_cache).await;
+                last_poll_at = Some(tokio::time::Instant::now());
                 let wait = if ok {
                     Duration::from_secs(cfg.poll_minutes * 60)
                 } else {
@@ -158,8 +167,9 @@ async fn main() -> ExitCode {
                         if need_fetch {
                             next_poll_at = tokio::time::Instant::now();
                         } else {
-                            next_poll_at = tokio::time::Instant::now()
-                                + Duration::from_secs(cfg.poll_minutes * 60);
+                            let base = last_poll_at.unwrap_or_else(tokio::time::Instant::now);
+                            let target = base + Duration::from_secs(cfg.poll_minutes * 60);
+                            next_poll_at = target.max(tokio::time::Instant::now());
                         }
                     }
                 }
@@ -168,6 +178,7 @@ async fn main() -> ExitCode {
                 cfg = load_config_from(&cfg_path);
                 cfg_mtime = file_mtime(&cfg_path);
                 let ok = perform_poll(&client, &cfg, &out_path, &mut mem_cache).await;
+                last_poll_at = Some(tokio::time::Instant::now());
                 let wait = if ok {
                     Duration::from_secs(cfg.poll_minutes * 60)
                 } else {

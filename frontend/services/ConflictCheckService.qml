@@ -90,7 +90,7 @@ Singleton {
 
         root.busy = true;
         var cmd = [
-            "python3", "-m", "backend.cli", "conflicts", "check",
+            Deck.cliBin, "conflicts", "check",
             "--mods", args.mods,
             "--key", args.key,
             "--json"

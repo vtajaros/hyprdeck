@@ -35,9 +35,10 @@ if ! command -v quickshell >/dev/null 2>&1; then
     exit 1
 fi
 
-# Verify python3 is installed
-if ! command -v python3 >/dev/null 2>&1; then
-    echo "Error: python3 is not installed or not in PATH." >&2
+# Verify hyprdeck-cli is installed
+CLI_BIN="$(hyprdeck_env_get CLI_BIN "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts/hyprdeck-cli")"
+if [ ! -x "$CLI_BIN" ] && ! command -v "$CLI_BIN" >/dev/null 2>&1; then
+    echo "Error: hyprdeck-cli not found at $CLI_BIN. Run ./scripts/install-rust-helpers first." >&2
     exit 1
 fi
 

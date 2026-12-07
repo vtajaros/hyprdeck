@@ -1,6 +1,6 @@
 # HyprDeck
 
-**System Settings & Control Center for Hyprland** — built with Quickshell (QtQuick / QML), a zero-dependency Python standard-library backend, and compiled Rust Quickshell helpers (`hyprdeck-weather`, `hyprdeck-qs-helper`).
+**System Settings & Control Center for Hyprland** — built with Quickshell (QtQuick / QML) and a compiled Rust workspace backend (`hyprdeck-cli`, `hyprdeck-qs-helper`, `hyprdeck-weather`).
 
 HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck-settings`) for configuring Hyprland visuals, displays, input devices, audio, networking, Bluetooth, themes, power, default applications, keyboard shortcuts, and config backups, alongside **Keybind Studio** (`./scripts/hyprdeck-window`) and the **Popup HUD** (`./scripts/hyprdeck-popup`) for inspecting, recording, and safely editing `hyprland.lua` / `hyprland.conf` bindings.
 
@@ -58,11 +58,10 @@ Every config-mutating or privileged operation in HyprDeck is designed to fail cl
 
 ## Requirements
 
-- **Python** `3.14+` (standard library only — zero third-party Python dependencies)
-- **`lua5.4`** (for `hyprland.lua` syntax validation and config parsing)
+- **Rust toolchain (`cargo` / `rustc`)** (for building the workspace binaries: `hyprdeck-cli`, `hyprdeck-qs-helper`, `hyprdeck-weather`)
+- **`lua5.4`** (for `hyprland.lua` syntax validation and sandboxed bind recording)
 - **`quickshell`** (Qt 6 / QtQuick Wayland shell runtime)
 - **`hyprctl`** / Hyprland (live monitor/input state, `eval` preview, config reload, and `--oracle` verification)
-- **Rust toolchain (`cargo` / `rustc`)** *(optional, for building the bundled Quickshell helpers `hyprdeck-weather` and `hyprdeck-qs-helper`)*
 - Optional runtime tools used by individual Settings pages: `pactl` / `wpctl`, `bluetoothctl`, `nmcli`, `hypridle`, `ddcutil` / `brightnessctl`, `pkexec`, `upower`
 
 ---
@@ -75,7 +74,7 @@ Every config-mutating or privileged operation in HyprDeck is designed to fail cl
 ./scripts/install-rust-helpers
 ```
 
-Compiles `weather-daemon` (`hyprdeck-weather`) and `qs-helper` (`hyprdeck-qs-helper`) in release mode and installs them into `~/.config/quickshell/scripts/`.
+Compiles `hyprdeck-cli`, `qs-helper` (`hyprdeck-qs-helper`), and `weather-daemon` (`hyprdeck-weather`) in release mode and installs them into `~/.config/quickshell/scripts/`.
 
 ### Launch the GUI
 
@@ -96,23 +95,23 @@ Running any launcher while its window is already active toggles or focuses it cl
 
 ```bash
 # Inspect merged Hyprland settings state
-python3 -m backend.cli settings state
+hyprdeck-cli settings state --json
 
-# Inspect Display, Input, Audio, Bluetooth, Network, Power, or Themes JSON state
-python3 -m backend.cli settings display state --json
-python3 -m backend.cli settings power state --json
+# Inspect Display, Input, or Backups JSON state
+hyprdeck-cli settings display state --json
+hyprdeck-cli settings input state --json
 
 # List, diff, or dry-run restore config backups
-python3 -m backend.cli settings backups list --json
-python3 -m backend.cli backups diff --id <BACKUP_ID> --json
-python3 -m backend.cli settings backups restore --id <BACKUP_ID> --dry-run --json
+hyprdeck-cli settings backups list --json
+hyprdeck-cli settings backups diff --id <BACKUP_ID> --json
+hyprdeck-cli settings backups restore --id <BACKUP_ID> --dry-run --json
 
 # Scan keybindings and verify against live hyprctl
-python3 -m backend.cli scan --oracle
-python3 -m backend.cli conflicts
+hyprdeck-cli scan --oracle
+hyprdeck-cli conflicts --json
 
 # Migrate legacy ~/.config/hks and ~/.local/share/hks data (dry-run by default)
-python3 -m backend.cli migrate-data
+hyprdeck-cli migrate-data --json
 ```
 
 ### Key Environment Overrides
@@ -130,11 +129,12 @@ python3 -m backend.cli migrate-data
 ```text
 settings/       HyprDeck Settings QML app (pages, services, components, tests)
 frontend/       Keybind Studio, Popup HUD, shared Deck theme, and responsive UI primitives
-backend/        Stdlib-only Python CLI, config parsers, settings ops, backup/restore engine, tests
+crates/         Rust workspace crates (hyprdeck-core, hyprdeck-settings, hyprdeck-keybinds, hyprdeck-cli)
 weather-daemon/ Rust Open-Meteo background polling & caching daemon (hyprdeck-weather)
 qs-helper/      Rust unified CLI helper for Quickshell & Settings JSON/media/clipboard (hyprdeck-qs-helper)
 scripts/        Launchers (hyprdeck-settings, hyprdeck-window, hyprdeck-popup), Rust installer & guards
 shared/         JSON schemas (bindings.schema.json)
+tests/          Shared fixtures for Rust integration tests
 docs/           Runbook, roadmap, legacy compatibility inventory, and architecture notes
 ```
 

@@ -80,7 +80,7 @@ Item {
                 id: incWarnTxt
                 anchors.fill: parent
                 anchors.margins: 8
-                text: "Include block not installed in hyprland.lua. Applying display rules requires running: python3 -m backend.cli overrides install-include --apply --scan-sha256 <sha>"
+                text: "Include block not installed in hyprland.lua. Applying display rules requires running: hyprdeck-cli overrides install-include --apply --scan-sha256 <sha>"
                 font.family: Deck.fontFamily
                 font.pixelSize: Deck.fontSizeSmall
                 color: Deck.warning

@@ -18,7 +18,7 @@ Singleton {
         if (infoProc.running) return;
         root.loading = true;
         root.error = "";
-        infoProc.command = ["python3", "-m", "backend.cli", "settings", "system", "info", "--json"];
+        infoProc.command = [Deck.helperBin, "system-info"];
         infoProc.running = true;
     }
 

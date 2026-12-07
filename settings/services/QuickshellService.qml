@@ -8,12 +8,11 @@ Singleton {
     id: root
 
     readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
-    readonly property string qsDataDir: homeDir + "/.config/quickshell/data"
+    readonly property string qsDataDir: (Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")) + "/quickshell/data"
     readonly property string qsSettingsPath: qsDataDir + "/quickshell-settings.json"
     readonly property string profilesPath: qsDataDir + "/quickshell-profiles.json"
     readonly property string calSettingsPath: qsDataDir + "/calendar-settings.json"
     readonly property string cavaSettingsPath: qsDataDir + "/cava-settings.json"
-    readonly property string helperBin: homeDir + "/.config/quickshell/scripts/hyprdeck-qs-helper"
 
     readonly property var defaultConfig: ({
         preset: "default",
@@ -511,7 +510,7 @@ Singleton {
     Process {
         id: loadProc
         command: [
-            root.helperBin,
+            Deck.helperBin,
             "qs-settings",
             "load",
             root.qsSettingsPath,
@@ -546,7 +545,7 @@ Singleton {
         property string payload: "[]"
         property string pendingStatus: ""
         command: [
-            root.helperBin,
+            Deck.helperBin,
             "qs-settings",
             "write-profiles",
             root.profilesPath,
@@ -573,7 +572,7 @@ Singleton {
         property string payload: "{}"
         property string actionTag: "preview"
         command: [
-            root.helperBin,
+            Deck.helperBin,
             "qs-settings",
             "write",
             root.qsSettingsPath,

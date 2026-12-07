@@ -46,27 +46,27 @@ Singleton {
             root.loading = true;
             root.error = "";
         }
-        stateProc.command = ["python3", "-m", "backend.cli", "settings", "audio", "state", "--json"];
+        stateProc.command = [Deck.helperBin, "audio", "state"];
         stateProc.running = true;
     }
 
     function setVolume(kind, name, pct) {
         var k = (String(kind || "sink").toLowerCase() === "source") ? "source" : "sink";
-        var sub = (k === "source") ? "set-source-volume" : "set-sink-volume";
+        var sub = (k === "source") ? "source-volume" : "sink-volume";
         var n = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
-        root._runOp(["python3", "-m", "backend.cli", "settings", "audio", sub, String(name), String(n), "--json"]);
+        root._runOp([Deck.helperBin, "audio", sub, String(name), String(n)]);
     }
 
     function setMute(kind, name, mode) {
         var k = (String(kind || "sink").toLowerCase() === "source") ? "source" : "sink";
-        var sub = (k === "source") ? "set-source-mute" : "set-sink-mute";
-        root._runOp(["python3", "-m", "backend.cli", "settings", "audio", sub, String(name), String(mode), "--json"]);
+        var sub = (k === "source") ? "source-mute" : "sink-mute";
+        root._runOp([Deck.helperBin, "audio", sub, String(name), String(mode)]);
     }
 
     function setDefault(kind, name) {
         var k = (String(kind || "sink").toLowerCase() === "source") ? "source" : "sink";
-        var sub = (k === "source") ? "set-default-source" : "set-default-sink";
-        root._runOp(["python3", "-m", "backend.cli", "settings", "audio", sub, String(name), "--json"]);
+        var sub = (k === "source") ? "default-source" : "default-sink";
+        root._runOp([Deck.helperBin, "audio", sub, String(name)]);
     }
 
     function _runOp(cmd) {

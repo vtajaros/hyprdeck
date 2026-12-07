@@ -1,0 +1,16 @@
+pub mod codegen;
+pub mod conflicts;
+pub mod describe;
+pub mod disabled;
+pub mod discovery;
+pub mod dispatchers;
+pub mod editor;
+pub mod hyprlang_parser;
+pub mod lua_normalizer;
+pub mod lua_runner;
+pub mod models;
+pub mod modifiers;
+pub mod oracle;
+pub mod recorder;
+pub mod scan;
+pub mod sidecar_store;

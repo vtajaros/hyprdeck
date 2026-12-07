@@ -1,0 +1,16 @@
+[package]
+name = "hyprdeck-cli"
+version.workspace = true
+edition.workspace = true
+description = "Unified CLI backend binary for HyprDeck System Settings and Keybind Studio"
+
+[[bin]]
+name = "hyprdeck-cli"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+hyprdeck-core = { path = "../hyprdeck-core" }
+hyprdeck-keybinds = { path = "../hyprdeck-keybinds" }
+hyprdeck-settings = { path = "../hyprdeck-settings" }
+serde_json = "1"

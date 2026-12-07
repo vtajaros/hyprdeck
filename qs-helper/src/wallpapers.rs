@@ -1,7 +1,7 @@
 use crate::util::{atomic_write_bytes, expand_tilde, hex_lower, home_dir, wait_child_with_timeout};
 use md5::{Digest, Md5};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -176,7 +176,38 @@ fn process_wallpaper(entry: &str, full_path: &Path, thumb_dir: &Path) -> Wallpap
     }
 }
 
-pub fn cmd_wallpapers() -> i32 {
+pub fn set_wallpaper_dir(cfg_path: &Path, raw_dir: &str) -> Result<String, String> {
+    let expanded = expand_tilde(raw_dir);
+    let abs = fs::canonicalize(&expanded).unwrap_or_else(|_| {
+        if expanded.is_absolute() {
+            expanded.clone()
+        } else {
+            std::env::current_dir()
+                .map(|cwd| cwd.join(&expanded))
+                .unwrap_or_else(|_| expanded.clone())
+        }
+    });
+    if !abs.is_dir() {
+        return Err(format!("Directory not found: {}", abs.to_string_lossy()));
+    }
+    let dir_str = abs.to_string_lossy().to_string();
+    atomic_write_bytes(cfg_path, format!("{dir_str}\n").as_bytes()).map_err(|e| e.to_string())?;
+    Ok(dir_str)
+}
+
+pub fn cmd_wallpapers(args: &[String]) -> i32 {
+    if args.first().map(|s| s.as_str()) == Some("set-dir") {
+        if args.len() < 3 {
+            println!("{}", json!({"ok": false, "error": "Usage: wallpapers set-dir <cfg_path> <dir>"}));
+            return 0;
+        }
+        match set_wallpaper_dir(Path::new(&args[1]), &args[2]) {
+            Ok(dir) => println!("{}", json!({"ok": true, "dir": dir})),
+            Err(err) => println!("{}", json!({"ok": false, "error": err})),
+        }
+        return 0;
+    }
+
     let thumb_dir = home_dir().join(".cache/wallpaper-carousel-thumbs");
     let _ = fs::create_dir_all(&thumb_dir);
 
@@ -246,4 +277,26 @@ pub fn cmd_wallpapers() -> i32 {
         serde_json::to_string(&final_list).unwrap_or_else(|_| "[]".to_string())
     );
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sets_wallpaper_dir_and_rejects_missing_dir() {
+        let dir = std::env::temp_dir().join(format!("qs_helper_wall_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let target_dir = dir.join("walls");
+        fs::create_dir_all(&target_dir).unwrap();
+        let cfg = dir.join("cfg/wallpaper-dir");
+
+        let saved = set_wallpaper_dir(&cfg, &target_dir.to_string_lossy()).unwrap();
+        assert_eq!(PathBuf::from(&saved), fs::canonicalize(&target_dir).unwrap());
+        assert_eq!(fs::read_to_string(&cfg).unwrap().trim(), saved);
+
+        let err = set_wallpaper_dir(&cfg, &dir.join("missing").to_string_lossy()).unwrap_err();
+        assert!(err.contains("Directory not found"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

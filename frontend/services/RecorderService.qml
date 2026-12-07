@@ -97,7 +97,7 @@ Singleton {
             root.enterHandler(cb);
             return;
         }
-        _exec(["python3", "-m", "backend.cli", "recorder", "enter", "--json"], function(code, data, raw) {
+        _exec([Deck.cliBin, "recorder", "enter", "--json"], function(code, data, raw) {
             if (data && data.ok) {
                 root.active = true;
                 root.strategy = data.strategy || "passthrough";
@@ -124,7 +124,7 @@ Singleton {
             root._pendingLeaveCb = cb || null;
             return;
         }
-        _exec(["python3", "-m", "backend.cli", "recorder", "leave", "--json"], function(code, data, raw) {
+        _exec([Deck.cliBin, "recorder", "leave", "--json"], function(code, data, raw) {
             root.active = false;
             root.submap = "default";
             if (!data || !data.ok) {
@@ -136,7 +136,7 @@ Singleton {
     }
 
     function heal(cb) {
-        _exec(["python3", "-m", "backend.cli", "recorder", "heal", "--json"], function(code, data, raw) {
+        _exec([Deck.cliBin, "recorder", "heal", "--json"], function(code, data, raw) {
             if (data && data.ok) {
                 root.active = false;
                 root.submap = data.submap || "default";
@@ -150,7 +150,7 @@ Singleton {
             root.statusHandler(cb);
             return;
         }
-        _exec(["python3", "-m", "backend.cli", "recorder", "status", "--json"], function(code, data, raw) {
+        _exec([Deck.cliBin, "recorder", "status", "--json"], function(code, data, raw) {
             if (data && data.ok) {
                 root.submap = data.submap || "default";
                 root.active = (root.submap === "hks_record");

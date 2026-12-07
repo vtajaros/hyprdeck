@@ -96,7 +96,7 @@ Singleton {
             root.loading = true;
             root.error = "";
         }
-        stateProc.command = ["python3", "-m", "backend.cli", "settings", "network", "state", "--json"];
+        stateProc.command = [Deck.helperBin, "network", "state"];
         stateProc.running = true;
     }
 
@@ -111,13 +111,13 @@ Singleton {
                 return;
             }
         }
-        _runOp(["python3", "-m", "backend.cli", "settings", "network", "wifi", enabled ? "on" : "off", "--json"]);
+        _runOp([Deck.helperBin, "network", "wifi", enabled ? "on" : "off"]);
     }
 
     function rescan() {
         if (root.busy || root.scanning || opProc.running) return;
         root.scanning = true;
-        _runOp(["python3", "-m", "backend.cli", "settings", "network", "rescan", "--json"]);
+        _runOp([Deck.helperBin, "network", "rescan"]);
     }
 
     function maybeAutoRescanOnShow() {
@@ -141,7 +141,7 @@ Singleton {
     }
 
     function connectSaved(uuid) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "network", "connect", String(uuid), "--json"]);
+        _runOp([Deck.helperBin, "network", "connect", String(uuid)]);
     }
 
     function requestDisconnect(deviceObj) {
@@ -154,7 +154,7 @@ Singleton {
             root.confirmOpen = true;
             return;
         }
-        _runOp(["python3", "-m", "backend.cli", "settings", "network", "disconnect", String(deviceObj.name), "--json"]);
+        _runOp([Deck.helperBin, "network", "disconnect", String(deviceObj.name)]);
     }
 
     function requestForget(connObj) {
@@ -174,11 +174,11 @@ Singleton {
         root.pendingAction = null;
         if (!act) return;
         if (act.type === "wifi") {
-            _runOp(["python3", "-m", "backend.cli", "settings", "network", "wifi", act.value ? "on" : "off", "--json"]);
+            _runOp([Deck.helperBin, "network", "wifi", act.value ? "on" : "off"]);
         } else if (act.type === "disconnect") {
-            _runOp(["python3", "-m", "backend.cli", "settings", "network", "disconnect", String(act.device), "--confirm", "--json"]);
+            _runOp([Deck.helperBin, "network", "disconnect", String(act.device), "--confirm"]);
         } else if (act.type === "forget") {
-            _runOp(["python3", "-m", "backend.cli", "settings", "network", "forget", String(act.uuid), "--confirm", "--json"]);
+            _runOp([Deck.helperBin, "network", "forget", String(act.uuid), "--confirm"]);
         }
     }
 
@@ -190,7 +190,7 @@ Singleton {
     }
 
     function joinWifi(ssid, security, password) {
-        var cmd = ["python3", "-m", "backend.cli", "settings", "network", "join", "--json"];
+        var cmd = [Deck.helperBin, "network", "join"];
         if (security && String(security).length > 0) {
             cmd.push("--security", String(security));
         }
@@ -201,11 +201,11 @@ Singleton {
     }
 
     function setAutoconnect(uuid, enabled) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "network", "autoconnect", String(uuid), enabled ? "on" : "off", "--json"]);
+        _runOp([Deck.helperBin, "network", "autoconnect", String(uuid), enabled ? "on" : "off"]);
     }
 
     function setMetered(uuid, value) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "network", "metered", String(uuid), String(value), "--json"]);
+        _runOp([Deck.helperBin, "network", "metered", String(uuid), String(value)]);
     }
 
     function openProfileEditor(uuid) {
@@ -217,7 +217,7 @@ Singleton {
         root.profileError = "";
         root.activeProfile = null;
         profileLoadProc.running = false;
-        profileLoadProc.command = ["python3", "-m", "backend.cli", "settings", "network", "profile", u, "--json"];
+        profileLoadProc.command = [Deck.helperBin, "network", "profile", u];
         profileLoadProc.running = true;
     }
 
@@ -238,9 +238,8 @@ Singleton {
         root.profileSaving = true;
         root.profileError = "";
         root._profileSaveStdin = JSON.stringify(payload || ({})) + "\n";
-        var cmd = ["python3", "-m", "backend.cli", "settings", "network", "update-profile", u];
+        var cmd = [Deck.helperBin, "network", "update-profile", u];
         if (!applyNow) cmd.push("--no-apply");
-        cmd.push("--json");
         profileSaveProc.running = false;
         profileSaveProc.command = cmd;
         profileSaveProc.running = true;

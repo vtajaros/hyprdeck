@@ -17,7 +17,7 @@ Singleton {
     Process {
         id: proc
         workingDirectory: root.rootPath
-        command: ["python3", "-m", "backend.cli", "dispatchers", "--json"]
+        command: [Deck.cliBin, "dispatchers", "--json"]
         stdout: StdioCollector {
             id: outCollector
             waitForEnd: true

@@ -52,12 +52,12 @@ Singleton {
             root.loading = true;
             root.error = "";
         }
-        stateProc.command = ["python3", "-m", "backend.cli", "settings", "power", "state", "--json"];
+        stateProc.command = [Deck.helperBin, "power", "state"];
         stateProc.running = true;
     }
 
     function setEpp(value) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "power", "epp", String(value), "--json"]);
+        _runOp([Deck.helperBin, "power", "epp", String(value), "--root", root.rootPath]);
     }
 
     function requestTurbo(enabled) {
@@ -67,14 +67,14 @@ Singleton {
             root.confirmOpen = true;
             return;
         }
-        _runOp(["python3", "-m", "backend.cli", "settings", "power", "turbo", "on", "--json"]);
+        _runOp([Deck.helperBin, "power", "turbo", "on", "--root", root.rootPath]);
     }
 
     function confirmPending() {
         root.confirmOpen = false;
         root.confirmTitle = "";
         root.confirmMessage = "";
-        _runOp(["python3", "-m", "backend.cli", "settings", "power", "turbo", "off", "--json"]);
+        _runOp([Deck.helperBin, "power", "turbo", "off", "--root", root.rootPath]);
     }
 
     function cancelPending() {
@@ -85,7 +85,7 @@ Singleton {
 
     function setIdleTimeouts(dimSec, lockSec, dpmsSec) {
         _runOp([
-            "python3", "-m", "backend.cli", "settings", "power", "idle",
+            Deck.cliBin, "settings", "power", "idle",
             "--dim", String(Math.round(Number(dimSec))),
             "--lock", String(Math.round(Number(lockSec))),
             "--dpms", String(Math.round(Number(dpmsSec))),
@@ -94,7 +94,7 @@ Singleton {
     }
 
     function setLidAction(mode) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "power", "lid", String(mode), "--json"]);
+        _runOp([Deck.helperBin, "power", "lid", String(mode), "--root", root.rootPath]);
     }
 
     function _runOp(cmd) {

@@ -1,0 +1,216 @@
+{
+  "ok": true,
+  "dispatchers": [
+    {
+      "id": "exec_cmd",
+      "label": "Execute Command",
+      "category": "Application",
+      "lua_template": "hl.dsp.exec_cmd({cmd})",
+      "hyprlang_name": "exec",
+      "args_schema": [
+        {
+          "name": "cmd",
+          "label": "Command",
+          "type": "text",
+          "required": true,
+          "placeholder": "kitty",
+          "description": "Shell command or executable to launch."
+        }
+      ]
+    },
+    {
+      "id": "window.close",
+      "label": "Close Active Window",
+      "category": "Window",
+      "lua_template": "hl.dsp.window.close()",
+      "hyprlang_name": "killactive",
+      "args_schema": []
+    },
+    {
+      "id": "togglefloating",
+      "label": "Toggle Floating",
+      "category": "Window",
+      "lua_template": "hl.dsp.window.float({ action = \"toggle\" })",
+      "hyprlang_name": "togglefloating",
+      "args_schema": []
+    },
+    {
+      "id": "fullscreen",
+      "label": "Toggle Fullscreen",
+      "category": "Window",
+      "lua_template": "hl.dsp.window.fullscreen({ mode = \"{mode}\" })",
+      "hyprlang_name": "fullscreen",
+      "args_schema": [
+        {
+          "name": "mode",
+          "label": "Mode",
+          "type": "enum",
+          "options": [
+            "fullscreen",
+            "maximized"
+          ],
+          "default": "fullscreen",
+          "description": "Fullscreen mode (true fullscreen or maximized)."
+        }
+      ]
+    },
+    {
+      "id": "movefocus",
+      "label": "Move Focus Direction",
+      "category": "Navigation",
+      "lua_template": "hl.dsp.focus({ direction = \"{direction}\" })",
+      "hyprlang_name": "movefocus",
+      "args_schema": [
+        {
+          "name": "direction",
+          "label": "Direction",
+          "type": "direction",
+          "options": [
+            "left",
+            "right",
+            "up",
+            "down"
+          ],
+          "default": "left",
+          "description": "Direction to move window focus."
+        }
+      ]
+    },
+    {
+      "id": "movewindow",
+      "label": "Move Window Direction",
+      "category": "Window",
+      "lua_template": "hl.dsp.window.move({ direction = \"{direction}\" })",
+      "hyprlang_name": "movewindow",
+      "args_schema": [
+        {
+          "name": "direction",
+          "label": "Direction",
+          "type": "direction",
+          "options": [
+            "left",
+            "right",
+            "up",
+            "down"
+          ],
+          "default": "left",
+          "description": "Direction to shift active window in layout."
+        }
+      ]
+    },
+    {
+      "id": "workspace",
+      "label": "Switch Workspace",
+      "category": "Workspace",
+      "lua_template": "hl.dsp.focus({ workspace = \"{workspace}\" })",
+      "hyprlang_name": "workspace",
+      "args_schema": [
+        {
+          "name": "workspace",
+          "label": "Workspace",
+          "type": "workspace",
+          "required": true,
+          "placeholder": "1",
+          "description": "Target workspace number (1-10) or relative name (e+1, e-1)."
+        }
+      ]
+    },
+    {
+      "id": "movetoworkspace",
+      "label": "Move Window to Workspace",
+      "category": "Workspace",
+      "lua_template": "hl.dsp.window.move({ workspace = \"{workspace}\"{silent_opt} })",
+      "hyprlang_name": "movetoworkspace",
+      "args_schema": [
+        {
+          "name": "workspace",
+          "label": "Workspace",
+          "type": "workspace",
+          "required": true,
+          "placeholder": "1",
+          "description": "Target workspace name or number."
+        },
+        {
+          "name": "silent",
+          "label": "Silent",
+          "type": "bool",
+          "default": false,
+          "description": "Do not follow window to the destination workspace."
+        }
+      ]
+    },
+    {
+      "id": "resizeactive",
+      "label": "Resize Window",
+      "category": "Window",
+      "lua_template": "hl.dsp.window.resize({ x = {dx}, y = {dy}, relative = true })",
+      "hyprlang_name": "resizeactive",
+      "args_schema": [
+        {
+          "name": "dx",
+          "label": "Horizontal Delta",
+          "type": "int",
+          "default": 20,
+          "description": "Pixels to resize horizontally (positive to grow, negative to shrink)."
+        },
+        {
+          "name": "dy",
+          "label": "Vertical Delta",
+          "type": "int",
+          "default": 0,
+          "description": "Pixels to resize vertically."
+        }
+      ]
+    },
+    {
+      "id": "pin",
+      "label": "Pin Window",
+      "category": "Window",
+      "lua_template": "hl.dsp.window.pin()",
+      "hyprlang_name": "pin",
+      "args_schema": []
+    },
+    {
+      "id": "togglesplit",
+      "label": "Toggle Split Direction",
+      "category": "Window",
+      "lua_template": "hl.dsp.layout(\"togglesplit\")",
+      "hyprlang_name": "togglesplit",
+      "args_schema": []
+    },
+    {
+      "id": "submap",
+      "label": "Switch Submap",
+      "category": "System",
+      "lua_template": "hl.dsp.submap(\"{submap}\")",
+      "hyprlang_name": "submap",
+      "args_schema": [
+        {
+          "name": "submap",
+          "label": "Submap Name",
+          "type": "text",
+          "required": true,
+          "placeholder": "reset",
+          "description": "Name of submap to activate ('reset' to return to default)."
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "label": "Custom Expression",
+      "category": "Advanced",
+      "lua_template": "{expr}",
+      "hyprlang_name": "custom",
+      "args_schema": [
+        {
+          "name": "expr",
+          "label": "Expression",
+          "type": "text",
+          "required": true,
+          "placeholder": "hl.dsp.exec_cmd('...')",
+          "description": "Raw Lua expression or Hyprlang dispatcher and arguments."
+        }
+      ]
+    }
+  ]
+}

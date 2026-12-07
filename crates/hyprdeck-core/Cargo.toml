@@ -1,0 +1,16 @@
+[package]
+name = "hyprdeck-core"
+version.workspace = true
+edition.workspace = true
+description = "Core safety, atomic FS, locking, backups, Lua overrides, IPC, and revert-guard primitives for HyprDeck"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+libc = "0.2"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+similar = "2"
+tempfile = "3"

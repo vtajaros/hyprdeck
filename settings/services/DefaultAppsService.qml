@@ -23,7 +23,7 @@ Singleton {
         if (stateProc.running) return;
         root.loading = true;
         root.error = "";
-        stateProc.command = ["python3", "-m", "backend.cli", "settings", "apps", "state", "--json"];
+        stateProc.command = [Deck.helperBin, "apps", "state"];
         stateProc.running = true;
     }
 
@@ -34,10 +34,9 @@ Singleton {
         root.error = "";
         root.statusMessage = "";
         setProc.command = [
-            "python3", "-m", "backend.cli", "settings", "apps", "set",
+            Deck.helperBin, "apps", "set",
             "--mime", String(mimeType),
-            "--desktop", String(desktopId),
-            "--apply", "--json"
+            "--desktop", String(desktopId)
         ];
         setProc.running = true;
     }

@@ -102,6 +102,7 @@ QtObject {
         };
         add("Hostname", info.hostname);
         add("OS", info.os_name);
+        add("OS Age", info.os_age);
         add("Kernel", info.kernel);
         add("Hardware", info.vendor_model);
         add("CPU", info.cpu_model ? (info.cpu_model + (info.cpu_cores ? (" (" + info.cpu_cores + " threads)") : "")) : null);

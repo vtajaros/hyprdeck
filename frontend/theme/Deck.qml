@@ -27,6 +27,11 @@ Singleton {
     // Overridable colors.json path for isolated tests
     readonly property string colorsPath: env("THEME_COLORS_PATH")
         || (Quickshell.env("HOME") + "/.config/quickshell/theme/colors.json")
+    readonly property string _scriptsDir: (Quickshell.env("XDG_CONFIG_HOME")
+        || ((Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")) + "/.config"))
+        + "/quickshell/scripts"
+    readonly property string helperBin: env("HELPER_BIN") || (_scriptsDir + "/hyprdeck-qs-helper")
+    readonly property string cliBin: env("CLI_BIN") || (_scriptsDir + "/hyprdeck-cli")
 
     // Internal state for atomic-replace diffing & partial-write protection
     property string _lastAppliedRaw: ""
@@ -266,15 +271,11 @@ Singleton {
         id: uiSaveProc
         property string payload: "{}"
         command: [
-            "python3", "-c",
-            "import os, sys\n" +
-            "p, raw = sys.argv[1:3]\n" +
-            "os.makedirs(os.path.dirname(p), exist_ok=True)\n" +
-            "tmp = p + '.tmp'\n" +
-            "with open(tmp, 'w', encoding='utf-8') as f: f.write(raw)\n" +
-            "os.replace(tmp, p)\n",
-            root.uiSettingsPath,
-            uiSaveProc.payload
+            root.helperBin,
+            "atomic-write",
+            "--content",
+            uiSaveProc.payload,
+            root.uiSettingsPath
         ]
         onExited: function(code, status) {
             if (root._pendingUiSave) {

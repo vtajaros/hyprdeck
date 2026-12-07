@@ -45,7 +45,7 @@ Singleton {
     Process {
         id: scanProc
         workingDirectory: root.rootPath
-        command: ["python3", "-m", "backend.cli", "scan", "--compact"]
+        command: [Deck.cliBin, "scan", "--compact"]
         stdout: StdioCollector {
             id: outCollector
             waitForEnd: true

@@ -310,7 +310,7 @@ Singleton {
     function reload() {
         root.error = "";
         root.loading = true;
-        var cmd = ["python3", "-m", "backend.cli", "settings", "input", "state", "--json"];
+        var cmd = [Deck.cliBin, "settings", "input", "state", "--json"];
         _appendDebugArgs(cmd);
         stateProc.running = false;
         stateProc.command = cmd;
@@ -339,7 +339,7 @@ Singleton {
         root.statusMessage = "";
         root.busy = true;
         var cmd = [
-            "python3", "-m", "backend.cli", "settings", "input", "apply",
+            Deck.cliBin, "settings", "input", "apply",
             "--inline", JSON.stringify(payloadObj),
             "--apply",
             "--scan-sha256", root.overridesSha256,
@@ -359,7 +359,7 @@ Singleton {
         root.error = "";
         root.busy = true;
         confirmProc.running = false;
-        confirmProc.command = ["python3", "-m", "backend.cli", "settings", "input", "confirm", "--json"];
+        confirmProc.command = [Deck.cliBin, "settings", "input", "confirm", "--json"];
         confirmProc.running = true;
     }
 
@@ -368,7 +368,7 @@ Singleton {
         countdownTimer.stop();
         root.error = "";
         root.busy = true;
-        var cmd = ["python3", "-m", "backend.cli", "settings", "input", "revert", "--json"];
+        var cmd = [Deck.cliBin, "settings", "input", "revert", "--json"];
         if (root.debugMode && root.debugReloadMode === "none") {
             cmd.push("--no-live");
         }

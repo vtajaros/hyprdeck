@@ -34,151 +34,115 @@ Rectangle {
         anchors.margins: Deck.space12
         spacing: Deck.space8
 
-        // Row 1: Built-in Shell Presets (when showShellPresets) + Save/Update controls
+        // Two distinct areas: Built-in Shell Presets dropdown | Saved Profiles dropdown + actions
         Flow {
-            visible: root.showShellPresets
             width: parent.width
-            spacing: Deck.space8
+            spacing: Deck.space12
             readonly property bool allowSpread: true
 
-            Text {
-                height: 28
-                verticalAlignment: Text.AlignVCenter
-                text: "Presets:"
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                font.weight: Font.DemiBold
-                color: Deck.muted
-            }
+            // Area 1: Built-in Shell Presets
+            Row {
+                visible: root.showShellPresets
+                spacing: Deck.space8
 
-            Repeater {
-                model: [
-                    { id: "default",   label: "Default" },
-                    { id: "caelestia", label: "Caelestia" },
-                    { id: "omarchy",   label: "Omarchy" },
-                    { id: "ryoku",     label: "Ryoku" }
-                ]
-
-                ActionButton {
-                    required property var modelData
-                    text: modelData.label
-                    compact: true
-                    variant: (root.preset === modelData.id) ? "accent" : "neutral"
-                    onClicked: QuickshellService.applyPreset(modelData.id)
+                Text {
+                    height: 30
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Presets:"
+                    font.family: Deck.smallFontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    font.weight: Font.DemiBold
+                    color: Deck.muted
                 }
-            }
 
-            ActionButton {
-                visible: root.hasActiveProfile
-                text: "Update"
-                compact: true
-                variant: "accent"
-                enabled: !QuickshellService.busy && root.activeProfileName.length > 0
-                onClicked: QuickshellService.saveProfile(root.activeProfileName)
-            }
-
-            ActionButton {
-                text: root.saveProfileOpen ? "Close" : "+ Save Profile"
-                compact: true
-                variant: root.saveProfileOpen ? "neutral" : (root.hasActiveProfile ? "neutral" : "accent")
-                onClicked: {
-                    root.saveProfileOpen = !root.saveProfileOpen;
-                    if (root.saveProfileOpen) {
-                        root.profileNameDraft = root.hasActiveProfile ? "" : QuickshellService.profileNameForId(root.preset);
-                        profileNameInput.text = root.profileNameDraft;
-                        profileNameInput.forceActiveFocus();
+                DropdownSelect {
+                    width: 170
+                    dropdownWidth: 180
+                    model: [
+                        { value: "default",   label: "Default" },
+                        { value: "caelestia", label: "Caelestia" },
+                        { value: "omarchy",   label: "Omarchy" },
+                        { value: "ryoku",     label: "Ryoku" }
+                    ]
+                    currentValue: root.isCustomProfileActive ? "" : root.preset
+                    placeholder: "Select preset..."
+                    fallbackLabel: root.isCustomProfileActive ? "Custom Profile" : "Default"
+                    onActivated: function(value) {
+                        QuickshellService.applyPreset(value);
                     }
                 }
             }
-        }
 
-        // Row 2 (or sole row on Appearance): Saved Unified Profiles
-        Flow {
-            visible: !root.showShellPresets || (Array.isArray(QuickshellService.customProfiles) && QuickshellService.customProfiles.length > 0)
-            width: parent.width
-            spacing: 6
-            readonly property bool allowSpread: true
-
-            Text {
-                height: 28
-                verticalAlignment: Text.AlignVCenter
-                text: "Saved Profiles:"
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                font.weight: Font.DemiBold
-                color: Deck.muted
-            }
-
-            Text {
-                visible: !root.showShellPresets && (!Array.isArray(QuickshellService.customProfiles) || QuickshellService.customProfiles.length === 0)
-                height: 28
-                verticalAlignment: Text.AlignVCenter
-                text: "None yet"
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.alpha(Deck.muted, 0.7)
-            }
-
-            Repeater {
-                model: QuickshellService.customProfiles
+            // Subtle divider between Presets and Saved Profiles
+            Item {
+                visible: root.showShellPresets
+                width: 1
+                height: 30
 
                 Rectangle {
-                    id: profChip
-                    required property var modelData
-                    readonly property bool isActive: root.activeProfileId === modelData.id
-
-                    width: Math.min(cardCol.width, profRow.implicitWidth + 14)
-                    height: 28
-                    radius: Deck.radiusSmall
-                    color: isActive
-                        ? Deck.alpha(Deck.accent, 0.22)
-                        : (profMa.containsMouse ? Deck.alpha(Deck.muted, 0.16) : Deck.elevated)
-                    border.width: 1
-                    border.color: isActive ? Deck.accent : Deck.alpha(Deck.muted, 0.28)
-
-                    MouseArea {
-                        id: profMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: QuickshellService.applyProfile(profChip.modelData.id)
-                    }
-
-                    Text {
-                        id: profRow
-                        objectName: "elideOk"
-                        anchors.centerIn: parent
-                        width: Math.min(implicitWidth, Math.max(40, cardCol.width - 24))
-                        text: String(profChip.modelData.name || "Profile")
-                        font.family: Deck.smallFontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        font.weight: profChip.isActive ? Font.DemiBold : Font.Normal
-                        color: profChip.isActive ? Deck.accent : Deck.fg
-                        elide: Text.ElideRight
-                    }
+                    width: 1
+                    height: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Deck.alpha(Deck.muted, 0.22)
                 }
             }
 
-            ActionButton {
-                visible: !root.showShellPresets && root.hasActiveProfile
-                text: "Update"
-                compact: true
-                variant: "accent"
-                enabled: !QuickshellService.busy && root.activeProfileName.length > 0
-                onClicked: QuickshellService.saveProfile(root.activeProfileName)
-            }
+            // Area 2: Saved Unified Profiles
+            Flow {
+                spacing: Deck.space8
+                readonly property bool allowSpread: true
 
-            ActionButton {
-                visible: !root.showShellPresets
-                text: root.saveProfileOpen ? "Close" : "+ Save Profile"
-                compact: true
-                variant: root.saveProfileOpen ? "neutral" : (root.hasActiveProfile ? "neutral" : "accent")
-                onClicked: {
-                    root.saveProfileOpen = !root.saveProfileOpen;
-                    if (root.saveProfileOpen) {
-                        root.profileNameDraft = root.hasActiveProfile ? "" : QuickshellService.profileNameForId(root.preset);
-                        profileNameInput.text = root.profileNameDraft;
-                        profileNameInput.forceActiveFocus();
+                Text {
+                    height: 30
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Saved Profiles:"
+                    font.family: Deck.smallFontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    font.weight: Font.DemiBold
+                    color: Deck.muted
+                }
+
+                DropdownSelect {
+                    width: 190
+                    dropdownWidth: 210
+                    readonly property var profileItems: {
+                        var list = QuickshellService.customProfiles || [];
+                        var out = [];
+                        for (var i = 0; i < list.length; i++) {
+                            var p = list[i];
+                            if (!p) continue;
+                            out.push({ value: String(p.id || ""), label: String(p.name || "Profile") });
+                        }
+                        return out;
+                    }
+                    model: profileItems
+                    currentValue: root.activeProfileId
+                    placeholder: profileItems.length > 0 ? "Select profile..." : "None saved"
+                    onActivated: function(value) {
+                        QuickshellService.applyProfile(value);
+                    }
+                }
+
+                ActionButton {
+                    visible: root.hasActiveProfile
+                    text: "Update"
+                    compact: true
+                    variant: "accent"
+                    enabled: !QuickshellService.busy && root.activeProfileName.length > 0
+                    onClicked: QuickshellService.saveProfile(root.activeProfileName)
+                }
+
+                ActionButton {
+                    text: root.saveProfileOpen ? "Close" : "+ Save Profile"
+                    compact: true
+                    variant: root.saveProfileOpen ? "neutral" : (root.hasActiveProfile ? "neutral" : "accent")
+                    onClicked: {
+                        root.saveProfileOpen = !root.saveProfileOpen;
+                        if (root.saveProfileOpen) {
+                            root.profileNameDraft = root.hasActiveProfile ? "" : QuickshellService.profileNameForId(root.preset);
+                            profileNameInput.text = root.profileNameDraft;
+                            profileNameInput.forceActiveFocus();
+                        }
                     }
                 }
             }

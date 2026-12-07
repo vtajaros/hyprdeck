@@ -26,7 +26,7 @@ QtObject {
     property var activeDiff: null
 
     property var _listProc: Process {
-        command: ["python3", "-m", "backend.cli", "settings", "backups", "list", "--json"]
+        command: [Deck.helperBin, "backups", "list"]
         workingDirectory: root.rootPath
         stdout: StdioCollector {
             onStreamFinished: {
@@ -149,7 +149,7 @@ QtObject {
         root.selectedId = bid;
         root.diffLoading = true;
         root.error = "";
-        root._diffProc.command = ["python3", "-m", "backend.cli", "settings", "backups", "diff", "--id", bid, "--json"];
+        root._diffProc.command = [Deck.cliBin, "settings", "backups", "diff", "--id", bid, "--json"];
         root._diffProc.running = true;
     }
 
@@ -162,7 +162,7 @@ QtObject {
         root.lastWarnings = [];
         root.lastNote = "";
         root.lastRolledBack = false;
-        root._restoreProc.command = ["python3", "-m", "backend.cli", "settings", "backups", "restore", "--id", bid, "--apply", "--json"];
+        root._restoreProc.command = [Deck.cliBin, "settings", "backups", "restore", "--id", bid, "--apply", "--json"];
         root._restoreProc.running = true;
     }
 

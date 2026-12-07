@@ -89,7 +89,7 @@ Singleton {
     }
 
     function loadCategories(cb) {
-        _runCommand(["python3", "-m", "backend.cli", "categories", "--json"], function(success, data, err) {
+        _runCommand([Deck.cliBin, "categories", "--json"], function(success, data, err) {
             if (success && Array.isArray(data) && data.length > 0) {
                 root.categories = data;
             }
@@ -98,13 +98,13 @@ Singleton {
     }
 
     function getOverride(bindId, cb) {
-        _runCommand(["python3", "-m", "backend.cli", "sidecar", "get", "--id", bindId, "--json"], function(success, data, err) {
+        _runCommand([Deck.cliBin, "sidecar", "get", "--id", bindId, "--json"], function(success, data, err) {
             if (cb) cb(success, data, err);
         });
     }
 
     function setOverride(bindId, desc, cat, cb) {
-        var cmd = ["python3", "-m", "backend.cli", "sidecar", "set", "--id", bindId, "--json"];
+        var cmd = [Deck.cliBin, "sidecar", "set", "--id", bindId, "--json"];
         if (desc !== undefined && desc !== null) {
             cmd.push("--desc=" + desc);
         }
@@ -122,7 +122,7 @@ Singleton {
     }
 
     function clearOverride(bindId, cb) {
-        _runCommand(["python3", "-m", "backend.cli", "sidecar", "clear", "--id", bindId, "--json"], function(success, data, err) {
+        _runCommand([Deck.cliBin, "sidecar", "clear", "--id", bindId, "--json"], function(success, data, err) {
             if (success) {
                 KeybindData.reload();
                 root.loadOrphans();
@@ -133,7 +133,7 @@ Singleton {
     }
 
     function loadOrphans(cb) {
-        _runCommand(["python3", "-m", "backend.cli", "sidecar", "list", "--orphans", "--json"], function(success, data, err) {
+        _runCommand([Deck.cliBin, "sidecar", "list", "--orphans", "--json"], function(success, data, err) {
             if (success && data && Array.isArray(data.orphans)) {
                 root.orphans = data.orphans;
                 root.orphanCount = data.orphans.length;
@@ -143,7 +143,7 @@ Singleton {
     }
 
     function loadAllOverrides(cb) {
-        _runCommand(["python3", "-m", "backend.cli", "sidecar", "list", "--json"], function(success, data, err) {
+        _runCommand([Deck.cliBin, "sidecar", "list", "--json"], function(success, data, err) {
             if (success && data && Array.isArray(data.overrides)) {
                 root.overrideCount = data.overrides.length;
             }
@@ -152,7 +152,7 @@ Singleton {
     }
 
     function deleteOrphan(match, cb) {
-        var cmd = ["python3", "-m", "backend.cli", "sidecar", "clear", "--json"];
+        var cmd = [Deck.cliBin, "sidecar", "clear", "--json"];
         if (match && match.key) {
             cmd.push("--key=" + match.key);
             if (match.modifiers && match.modifiers.length > 0) {

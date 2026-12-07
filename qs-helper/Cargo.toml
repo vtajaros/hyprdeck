@@ -5,7 +5,7 @@ edition = "2021"
 description = "Unified high-speed Rust helper for Quickshell and HyprDeck"
 
 [dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+tokio = { version = "1", features = ["rt", "macros", "time", "signal"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -14,9 +14,4 @@ sha1 = "0.10"
 md-5 = "0.10"
 regex = "1"
 percent-encoding = "2"
-
-[profile.release]
-lto = true
-codegen-units = 1
-strip = true
-opt-level = "s"
+hyprdeck-core = { path = "../crates/hyprdeck-core" }

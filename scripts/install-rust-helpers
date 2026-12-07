@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Build and install HyprDeck's Rust Quickshell helpers (`hyprdeck-weather` and
-# `hyprdeck-qs-helper`) into ${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts/.
+# Build and install HyprDeck's Rust binaries (`hyprdeck-weather`,
+# `hyprdeck-qs-helper`, `hyprdeck-cli`) into
+# ${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts/.
 # =============================================================================
 set -euo pipefail
 
@@ -18,13 +19,13 @@ fi
 DEST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/scripts"
 mkdir -p "$DEST_DIR"
 
-for crate in weather-daemon qs-helper; do
-    echo "Building $crate..."
-    cargo build --release --manifest-path "$REPO_ROOT/$crate/Cargo.toml"
-done
+echo "Building HyprDeck Rust workspace (release)..."
+cargo build --release --manifest-path "$REPO_ROOT/Cargo.toml" \
+    -p hyprdeck-weather -p hyprdeck-qs-helper -p hyprdeck-cli
 
-install -m 0755 "$REPO_ROOT/weather-daemon/target/release/hyprdeck-weather" "$DEST_DIR/hyprdeck-weather"
-install -m 0755 "$REPO_ROOT/qs-helper/target/release/hyprdeck-qs-helper" "$DEST_DIR/hyprdeck-qs-helper"
+install -m 0755 "$REPO_ROOT/target/release/hyprdeck-weather" "$DEST_DIR/hyprdeck-weather"
+install -m 0755 "$REPO_ROOT/target/release/hyprdeck-qs-helper" "$DEST_DIR/hyprdeck-qs-helper"
+install -m 0755 "$REPO_ROOT/target/release/hyprdeck-cli" "$DEST_DIR/hyprdeck-cli"
 
-echo "Installed Rust helpers to $DEST_DIR:"
-ls -lh "$DEST_DIR/hyprdeck-weather" "$DEST_DIR/hyprdeck-qs-helper"
+echo "Installed Rust binaries to $DEST_DIR:"
+ls -lh "$DEST_DIR/hyprdeck-weather" "$DEST_DIR/hyprdeck-qs-helper" "$DEST_DIR/hyprdeck-cli"

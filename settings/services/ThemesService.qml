@@ -71,23 +71,23 @@ Singleton {
             root.loading = true;
             root.error = "";
         }
-        stateProc.command = ["python3", "-m", "backend.cli", "settings", "themes", "state", "--json"];
+        stateProc.command = [Deck.helperBin, "themes", "state"];
         stateProc.running = true;
     }
 
     function setGtkTheme(name) {
         root.hasSessionChanges = true;
-        _runOp(["python3", "-m", "backend.cli", "settings", "themes", "gtk", String(name), "--json"]);
+        _runOp([Deck.cliBin, "settings", "themes", "gtk", String(name), "--json"]);
     }
 
     function setIconTheme(name) {
         root.hasSessionChanges = true;
-        _runOp(["python3", "-m", "backend.cli", "settings", "themes", "icons", String(name), "--json"]);
+        _runOp([Deck.cliBin, "settings", "themes", "icons", String(name), "--json"]);
     }
 
     function setCursor(name, size) {
         root.hasSessionChanges = true;
-        var cmd = ["python3", "-m", "backend.cli", "settings", "themes", "cursor", String(name)];
+        var cmd = [Deck.cliBin, "settings", "themes", "cursor", String(name)];
         if (size !== undefined && size !== null) {
             cmd.push(String(Math.round(Number(size))));
         }
@@ -97,7 +97,7 @@ Singleton {
 
     function setQt(style, iconTheme, colorSchemePath) {
         root.hasSessionChanges = true;
-        var cmd = ["python3", "-m", "backend.cli", "settings", "themes", "qt"];
+        var cmd = [Deck.cliBin, "settings", "themes", "qt"];
         if (style) cmd.push("--style", String(style));
         if (iconTheme) cmd.push("--icons", String(iconTheme));
         if (colorSchemePath) cmd.push("--colors", String(colorSchemePath));
@@ -106,7 +106,7 @@ Singleton {
     }
 
     function openWallpaperPicker() {
-        _runOp(["python3", "-m", "backend.cli", "settings", "themes", "wallpaper", "open", "--json"]);
+        _runOp([Deck.helperBin, "themes", "wallpaper-open"]);
     }
 
     function _loadWallpaperDir() {
@@ -144,18 +144,9 @@ Singleton {
         id: wallDirSaveProc
         property string targetDir: ""
         command: [
-            "python3", "-c",
-            "import json, os, sys\n" +
-            "cfg_p, raw_d = sys.argv[1:3]\n" +
-            "d = os.path.abspath(os.path.expanduser(raw_d.strip()))\n" +
-            "if not os.path.isdir(d):\n" +
-            "    print(json.dumps({'ok': False, 'error': 'Directory not found: ' + d}))\n" +
-            "    sys.exit(0)\n" +
-            "os.makedirs(os.path.dirname(cfg_p), exist_ok=True)\n" +
-            "tmp = cfg_p + '.tmp'\n" +
-            "with open(tmp, 'w', encoding='utf-8') as f: f.write(d + '\\n')\n" +
-            "os.replace(tmp, cfg_p)\n" +
-            "print(json.dumps({'ok': True, 'dir': d}))\n",
+            Deck.helperBin,
+            "wallpapers",
+            "set-dir",
             root.wallpaperDirConfigPath,
             wallDirSaveProc.targetDir
         ]
@@ -171,8 +162,7 @@ Singleton {
                 }
                 root.wallpaperDir = String(res.dir || wallDirSaveProc.targetDir);
                 root.statusMessage = "Updated wallpaper source directory.";
-                var script = (Quickshell.env("HOME") || "/home/delata") + "/.config/quickshell/wallpaper-carousel/get-wallpapers.py";
-                Quickshell.execDetached(["python3", script]);
+                Quickshell.execDetached([Deck.helperBin, "wallpapers"]);
             } catch (e) {
                 root.error = (wallDirErr.text || "").trim() || ("Failed to update wallpaper directory: " + e.message);
             }
@@ -185,16 +175,16 @@ Singleton {
         var queue = [];
         var curGtk = root.gtk.gsettings_theme || root.gtk.gtk3_theme || "";
         if (snap.gtk && snap.gtk !== curGtk) {
-            queue.push(["python3", "-m", "backend.cli", "settings", "themes", "gtk", String(snap.gtk), "--json"]);
+            queue.push([Deck.cliBin, "settings", "themes", "gtk", String(snap.gtk), "--json"]);
         }
         var curIcons = root.icons.gsettings_theme || root.icons.gtk3_theme || "";
         if (snap.icons && snap.icons !== curIcons) {
-            queue.push(["python3", "-m", "backend.cli", "settings", "themes", "icons", String(snap.icons), "--json"]);
+            queue.push([Deck.cliBin, "settings", "themes", "icons", String(snap.icons), "--json"]);
         }
         var curCursor = root.cursor.gsettings_theme || root.cursor.gtk4_theme || "Pop";
         var curCursorSize = Number(root.cursor.size || 24);
         if (snap.cursor && (snap.cursor !== curCursor || Number(snap.cursorSize || 24) !== curCursorSize)) {
-            var cCmd = ["python3", "-m", "backend.cli", "settings", "themes", "cursor", String(snap.cursor)];
+            var cCmd = [Deck.cliBin, "settings", "themes", "cursor", String(snap.cursor)];
             if (snap.cursorSize !== undefined && snap.cursorSize !== null) {
                 cCmd.push(String(Math.round(Number(snap.cursorSize))));
             }
@@ -207,11 +197,11 @@ Singleton {
         if ((snap.qtStyle && snap.qtStyle !== curQtStyle)
                 || (snap.qtIcons && snap.qtIcons !== curQtIcons)
                 || (snap.qtColors && snap.qtColors !== curQtColors)) {
-            var qCmd = ["python3", "-m", "backend.cli", "settings", "themes", "qt"];
+            var qCmd = [Deck.cliBin, "settings", "themes", "qt"];
             if (snap.qtStyle) qCmd.push("--style", String(snap.qtStyle));
             if (snap.qtIcons) qCmd.push("--icons", String(snap.qtIcons));
             if (snap.qtColors) qCmd.push("--colors", String(snap.qtColors));
-            if (qCmd.length > 5) {
+            if (qCmd.length > 4) {
                 qCmd.push("--json");
                 queue.push(qCmd);
             }

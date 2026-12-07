@@ -17,6 +17,10 @@ Item {
     property bool showDetails: false
     property bool savedExpanded: false
     readonly property bool wifiToggleEnabled: NetworkService.available && NetworkService.hasWifiDevice && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
+    readonly property var visibleDevices: (NetworkService.devices || []).filter(function(d) {
+        var t = String((d && d.type) || "").toLowerCase();
+        return t !== "bt" && t !== "bluetooth";
+    })
     readonly property var savedConnections: netLogic.savedConnectionsExcludingActiveDevices(NetworkService.connections, NetworkService.devices, root.showDetails)
 
     function openJoinPrompt(ssid, security) {
@@ -117,17 +121,17 @@ Item {
             width: viewport.innerWidth
             cardPadding: viewport.cardPadding
             spacing: Deck.space8
-            title: "Devices (" + NetworkService.devices.length + ")"
+            title: "Devices (" + root.visibleDevices.length + ")"
 
             Flow {
                 id: devFlow
                 width: parent.width
                 spacing: Deck.space8
-                readonly property bool twoCol: width >= 740 && NetworkService.devices.length >= 2
+                readonly property bool twoCol: width >= 740 && root.visibleDevices.length >= 2
                 readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
 
                 Repeater {
-                    model: NetworkService.devices
+                    model: root.visibleDevices
                     delegate: DeviceCard {
                         id: devCard
                         required property var modelData

@@ -149,7 +149,7 @@ Singleton {
             root.statusMessage = "Brightness updated (debug dry-run: " + clamped + "%).";
             return;
         }
-        var cmd = ["python3", "-m", "backend.cli", "settings", "display", "brightness", "--set", String(clamped)];
+        var cmd = [Deck.helperBin, "display-brightness", "--set", String(clamped)];
         if (root.brightness && root.brightness.device) {
             cmd.push("--device", String(root.brightness.device));
         }
@@ -323,7 +323,7 @@ Singleton {
     function reload() {
         root.error = "";
         root.loading = true;
-        var cmd = ["python3", "-m", "backend.cli", "settings", "display", "state", "--json"];
+        var cmd = [Deck.cliBin, "settings", "display", "state", "--json"];
         _appendDebugArgs(cmd);
         stateProc.running = false;
         stateProc.command = cmd;
@@ -354,7 +354,7 @@ Singleton {
         root.busy = true;
         var payload = JSON.stringify(items);
         var cmd = [
-            "python3", "-m", "backend.cli", "settings", "display", "apply",
+            Deck.cliBin, "settings", "display", "apply",
             "--inline", payload,
             "--apply",
             "--scan-sha256", root.overridesSha256,
@@ -374,7 +374,7 @@ Singleton {
         root.error = "";
         root.busy = true;
         confirmProc.running = false;
-        confirmProc.command = ["python3", "-m", "backend.cli", "settings", "display", "confirm", "--json"];
+        confirmProc.command = [Deck.cliBin, "settings", "display", "confirm", "--json"];
         confirmProc.running = true;
     }
 
@@ -383,7 +383,7 @@ Singleton {
         countdownTimer.stop();
         root.error = "";
         root.busy = true;
-        var cmd = ["python3", "-m", "backend.cli", "settings", "display", "revert", "--json"];
+        var cmd = [Deck.cliBin, "settings", "display", "revert", "--json"];
         if (root.debugMode && root.debugReloadMode === "none") {
             cmd.push("--no-live");
         }

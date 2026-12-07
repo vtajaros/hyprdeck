@@ -66,7 +66,7 @@ Singleton {
             root.loading = true;
             root.error = "";
         }
-        stateProc.command = ["python3", "-m", "backend.cli", "settings", "bluetooth", "state", "--json"];
+        stateProc.command = [Deck.helperBin, "bluetooth", "state"];
         stateProc.running = true;
     }
 
@@ -81,15 +81,15 @@ Singleton {
                 return;
             }
         }
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "power", enabled ? "on" : "off", "--json"]);
+        _runOp([Deck.helperBin, "bluetooth", "power", enabled ? "on" : "off"]);
     }
 
     function setPairable(enabled) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "pairable", enabled ? "on" : "off", "--json"]);
+        _runOp([Deck.helperBin, "bluetooth", "pairable", enabled ? "on" : "off"]);
     }
 
     function connect(mac) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "connect", String(mac), "--json"]);
+        _runOp([Deck.helperBin, "bluetooth", "connect", String(mac)]);
     }
 
     function requestDisconnect(device) {
@@ -102,11 +102,11 @@ Singleton {
             root.confirmOpen = true;
             return;
         }
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "disconnect", String(device.address), "--json"]);
+        _runOp([Deck.helperBin, "bluetooth", "disconnect", String(device.address)]);
     }
 
     function setTrusted(mac, trusted) {
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", trusted ? "trust" : "untrust", String(mac), "--json"]);
+        _runOp([Deck.helperBin, "bluetooth", trusted ? "trust" : "untrust", String(mac)]);
     }
 
     function requestRemove(device) {
@@ -126,11 +126,11 @@ Singleton {
         root.pendingAction = null;
         if (!act) return;
         if (act.type === "power") {
-            _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "power", act.value ? "on" : "off", "--json"]);
+            _runOp([Deck.helperBin, "bluetooth", "power", act.value ? "on" : "off"]);
         } else if (act.type === "disconnect") {
-            _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "disconnect", String(act.mac), "--json"]);
+            _runOp([Deck.helperBin, "bluetooth", "disconnect", String(act.mac)]);
         } else if (act.type === "remove") {
-            _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "remove", String(act.mac), "--json"]);
+            _runOp([Deck.helperBin, "bluetooth", "remove", String(act.mac)]);
         }
     }
 
@@ -152,25 +152,11 @@ Singleton {
         var adapterPath = String(root.controller.path || "/org/bluez/hci0");
         scanProc.running = false;
         scanProc.command = [
-            "python3", "-c",
-            "import signal, sys, time\n" +
-            "from gi.repository import Gio, GLib\n" +
-            "path = sys.argv[1]\n" +
-            "bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)\n" +
-            "bus.call_sync('org.bluez', path, 'org.bluez.Adapter1', 'StartDiscovery', None, None, Gio.DBusCallFlags.NONE, 5000, None)\n" +
-            "loop = GLib.MainLoop()\n" +
-            "def stop(*_):\n" +
-            "    try:\n" +
-            "        bus.call_sync('org.bluez', path, 'org.bluez.Adapter1', 'StopDiscovery', None, None, Gio.DBusCallFlags.NONE, 3000, None)\n" +
-            "    except Exception:\n" +
-            "        pass\n" +
-            "    loop.quit()\n" +
-            "    return False\n" +
-            "signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(stop))\n" +
-            "signal.signal(signal.SIGINT, lambda *_: GLib.idle_add(stop))\n" +
-            "GLib.timeout_add_seconds(20, stop)\n" +
-            "loop.run()\n",
-            adapterPath
+            Deck.helperBin,
+            "bluetooth",
+            "scan",
+            adapterPath,
+            "20"
         ];
         root.scanning = true;
         scanProc.running = true;
@@ -192,7 +178,7 @@ Singleton {
     function pair(mac) {
         root.needsManualPairing = false;
         root.manualPairMac = String(mac);
-        _runOp(["python3", "-m", "backend.cli", "settings", "bluetooth", "pair", String(mac), "--json"]);
+        _runOp([Deck.helperBin, "bluetooth", "pair", String(mac)]);
     }
 
     function launchBlueman() {

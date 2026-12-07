@@ -12,9 +12,17 @@ source "$REPO_ROOT/scripts/lib-hyprdeck-env.sh"
 echo "=== HyprDeck: Verification Check ==="
 echo
 
-# 1. Backend Unit Tests
-echo "[1/7] Running backend test suite..."
-python3 -m unittest discover -s backend/tests -t . -v
+# 1. Rust Workspace Unit & Integration Tests
+echo "[1/7] Running Rust workspace test suite..."
+if [ -d "$HOME/.cargo/bin" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+if command -v cargo >/dev/null 2>&1; then
+    cargo test --workspace --manifest-path "$REPO_ROOT/Cargo.toml"
+else
+    echo "cargo not found; cannot run Rust backend tests." >&2
+    exit 1
+fi
 echo
 
 # 2. Frontend QML Unit Tests

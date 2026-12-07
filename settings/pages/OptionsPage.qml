@@ -10,11 +10,10 @@ Item {
     property string section: "appearance" // "appearance" | "desktop"
     property string pageTitle: ""
     property string searchQuery: ""
-    property string activeSubTab: "geometry" // "geometry" | "effects" | "fonts"
+    property string activeSubTab: "effects" // "effects" | "fonts"
     readonly property bool fontPickerOpen: fontPickerModal.open
 
     readonly property var appearanceSubTabs: [
-        { id: "geometry", label: "Window & Geometry" },
         { id: "effects",  label: "Effects & Animations" },
         { id: "fonts",    label: "Fonts" }
     ]
@@ -40,7 +39,7 @@ Item {
     readonly property bool useTwoColumns: viewport.twoColumns && !root.isSearching
     readonly property bool useGroupedView: !root.isSearching && (root.section === "appearance" || root.section === "desktop")
     readonly property bool showFontsTab: !root.isSearching && root.section === "appearance" && root.activeSubTab === "fonts"
-    readonly property bool showLeftGroup: root.useGroupedView && (root.section === "desktop" || root.activeSubTab === "geometry")
+    readonly property bool showLeftGroup: root.useGroupedView && (root.section === "desktop" || root.activeSubTab === "effects")
     readonly property bool showRightGroup: root.useGroupedView && (root.section === "desktop" || root.activeSubTab === "effects")
     readonly property var enumOptions: {
         var opts = root.filteredOptions || [];
@@ -139,15 +138,6 @@ Item {
                     : "Tiling layouts, dwindle/master behavior, misc flags, and cursor.")
 
             ActionButton {
-                visible: root.searchQuery.trim().length === 0 && root.section === "appearance" && QuickshellService.hasActiveProfile
-                text: "Delete Profile"
-                variant: "danger"
-                compact: true
-                enabled: !QuickshellService.busy
-                onClicked: QuickshellService.requestDeleteActiveProfile()
-            }
-
-            ActionButton {
                 id: resetSectionBtn
                 visible: root.searchQuery.trim().length === 0
                 text: root.showFontsTab ? "Reset Fonts" : "Reset to Defaults"
@@ -180,7 +170,7 @@ Item {
                 id: incWarnTxt
                 anchors.fill: parent
                 anchors.margins: 8
-                text: "Include block not installed in hyprland.lua. Live preview works, but Save/Reset require running: python3 -m backend.cli overrides install-include --apply --scan-sha256 <sha>"
+                text: "Include block not installed in hyprland.lua. Live preview works, but Save/Reset require running: hyprdeck-cli overrides install-include --apply --scan-sha256 <sha>"
                 font.family: Deck.fontFamily
                 font.pixelSize: Deck.fontSizeSmall
                 color: Deck.warning
@@ -208,12 +198,6 @@ Item {
                 color: Deck.critical
                 wrapMode: Text.WordWrap
             }
-        }
-
-        ProfilePresetsBar {
-            visible: !root.isSearching && root.section === "appearance"
-            width: viewport.innerWidth
-            showShellPresets: false
         }
 
         SubTabBar {
@@ -351,12 +335,12 @@ Item {
             }
         }
 
-        // Appearance (tabbed) & Desktop Behavior (two grouped SectionCards side-by-side) below Live Preview
+        // Appearance & Desktop Behavior (two grouped SectionCards side-by-side when wide, stacked when narrow)
         Flow {
             id: groupedColumns
             visible: root.useGroupedView && root.filteredOptions.length > 0 && !root.showFontsTab
             width: viewport.innerWidth
-            spacing: (root.useTwoColumns && root.section === "desktop") ? viewport.columnSpacing : viewport.sectionSpacing
+            spacing: root.useTwoColumns ? viewport.columnSpacing : viewport.sectionSpacing
             readonly property bool allowSpread: true
 
             SectionCard {
@@ -366,8 +350,8 @@ Item {
                 subtitle: root.section === "appearance"
                     ? "Gaps, borders, corner rounding, and window opacity."
                     : "Tiling algorithm, split behavior, and window rules."
-                width: (root.useTwoColumns && root.section === "desktop") ? viewport.twoColumnCardWidth : viewport.innerWidth
-                height: (root.useTwoColumns && root.section === "desktop") ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
+                width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
+                height: root.useTwoColumns ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
                 cardPadding: viewport.cardPadding
                 spacing: 2
 
@@ -401,8 +385,8 @@ Item {
                 subtitle: root.section === "appearance"
                     ? "Background blur, drop shadows, and motion."
                     : "Focus, animations, display wake, and cursor hiding."
-                width: (root.useTwoColumns && root.section === "desktop") ? viewport.twoColumnCardWidth : viewport.innerWidth
-                height: (root.useTwoColumns && root.section === "desktop") ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
+                width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
+                height: root.useTwoColumns ? Math.max(leftGroupCard.implicitHeight, rightGroupCard.implicitHeight) : implicitHeight
                 cardPadding: viewport.cardPadding
                 spacing: 2
 

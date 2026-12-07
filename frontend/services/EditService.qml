@@ -166,7 +166,7 @@ Singleton {
         if (root.busy || !key) return;
 
         var cmd = [
-            "python3", "-m", "backend.cli", "edit", "add",
+            Deck.cliBin, "edit", "add",
             "--mods=" + (mods || ""),
             "--key=" + key,
             "--dry-run",
@@ -192,7 +192,7 @@ Singleton {
         }
 
         var applyCmd = [
-            "python3", "-m", "backend.cli", "edit", "add",
+            Deck.cliBin, "edit", "add",
             "--mods=" + (mods || ""),
             "--key=" + key,
             "--apply",
@@ -253,7 +253,7 @@ Singleton {
         if (root.busy || !bind || !bind.id) return;
 
         var cmd = [
-            "python3", "-m", "backend.cli", "edit", "replace",
+            Deck.cliBin, "edit", "replace",
             "--id", bind.id,
             "--mods=" + (newMods || ""),
             "--key=" + newKey,
@@ -278,7 +278,7 @@ Singleton {
         }
 
         var applyCmd = [
-            "python3", "-m", "backend.cli", "edit", "replace",
+            Deck.cliBin, "edit", "replace",
             "--id", bind.id,
             "--mods=" + (newMods || ""),
             "--key=" + newKey,
@@ -333,7 +333,7 @@ Singleton {
             isDestructive: false,
             title: "Disable Keybinding"
         };
-        _runPreview(["python3", "-m", "backend.cli", "edit", "--json", "--comment-out", bind.id]);
+        _runPreview([Deck.cliBin, "edit", "--json", "--comment-out", bind.id]);
     }
 
     function requestUncomment(disabledBind) {
@@ -347,7 +347,7 @@ Singleton {
             isDestructive: false,
             title: "Enable Keybinding"
         };
-        _runPreview(["python3", "-m", "backend.cli", "edit", "--json", "--uncomment", disabledBind.id]);
+        _runPreview([Deck.cliBin, "edit", "--json", "--uncomment", disabledBind.id]);
     }
 
     function requestDelete(bind) {
@@ -369,7 +369,7 @@ Singleton {
             isDestructive: true,
             title: "Delete Keybinding"
         };
-        _runPreview(["python3", "-m", "backend.cli", "edit", "--json", "--delete", bind.id]);
+        _runPreview([Deck.cliBin, "edit", "--json", "--delete", bind.id]);
     }
 
     function requestRestore(backupId) {
@@ -383,7 +383,7 @@ Singleton {
             isDestructive: true,
             title: "Restore Backup"
         };
-        _runPreview(["python3", "-m", "backend.cli", "restore", backupId, "--dry-run", "--json"]);
+        _runPreview([Deck.cliBin, "restore", backupId, "--dry-run", "--json"]);
     }
 
     function requestRestoreLatest() {
@@ -398,7 +398,7 @@ Singleton {
             isDestructive: true,
             title: "Undo: Restore Latest Backup"
         };
-        _runPreview(["python3", "-m", "backend.cli", "restore", "--latest", "--dry-run", "--json"]);
+        _runPreview([Deck.cliBin, "restore", "--latest", "--dry-run", "--json"]);
     }
 
     function cancelDialog() {
@@ -414,15 +414,15 @@ Singleton {
         if (op.action === "replace" || op.action === "add") {
             cmd = op.applyCmd;
         } else if (op.action === "comment-out") {
-            cmd = ["python3", "-m", "backend.cli", "edit", "--json", "--apply", "--reload", "--comment-out", op.bindId];
+            cmd = [Deck.cliBin, "edit", "--json", "--apply", "--reload", "--comment-out", op.bindId];
         } else if (op.action === "uncomment") {
-            cmd = ["python3", "-m", "backend.cli", "edit", "--json", "--apply", "--reload", "--uncomment", op.bindId];
+            cmd = [Deck.cliBin, "edit", "--json", "--apply", "--reload", "--uncomment", op.bindId];
         } else if (op.action === "delete") {
-            cmd = ["python3", "-m", "backend.cli", "edit", "--json", "--apply", "--reload", "--delete", op.bindId];
+            cmd = [Deck.cliBin, "edit", "--json", "--apply", "--reload", "--delete", op.bindId];
         } else if (op.action === "restore") {
-            cmd = ["python3", "-m", "backend.cli", "restore", op.backupId, "--apply", "--reload", "--json"];
+            cmd = [Deck.cliBin, "restore", op.backupId, "--apply", "--reload", "--json"];
         } else if (op.action === "restore-latest") {
-            cmd = ["python3", "-m", "backend.cli", "restore", "--latest", "--apply", "--reload", "--json"];
+            cmd = [Deck.cliBin, "restore", "--latest", "--apply", "--reload", "--json"];
         }
 
         root.dialogOpen = false;
@@ -475,7 +475,7 @@ Singleton {
     function loadBackups() {
         if (root.busy) return;
         root.loadingBackups = true;
-        _exec(["python3", "-m", "backend.cli", "backups", "--json"], function(exitCode, data, raw) {
+        _exec([Deck.cliBin, "backups", "--json"], function(exitCode, data, raw) {
             root.loadingBackups = false;
             if (data && data.backups) {
                 root.backups = data.backups;
