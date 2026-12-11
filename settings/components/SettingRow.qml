@@ -40,7 +40,8 @@ ControlRow {
             return 180 + resetSlotW;
         }
         if (root.optType === "enum") {
-            return enumNaturalWidth + resetSlotW;
+            var baseW = (root.option && root.option.allow_custom) ? Math.max(enumNaturalWidth, 200) : enumNaturalWidth;
+            return baseW + resetSlotW;
         }
         if (root.optType === "placement") {
             return 152 + resetSlotW;
@@ -169,55 +170,117 @@ ControlRow {
         }
     }
 
-    // ENUM: Pill selector (wraps cleanly when narrow)
-    Flow {
-        id: enumFlow
+    // ENUM: Pill selector (wraps cleanly when narrow) + optional custom text input
+    Column {
+        id: enumColumn
         visible: root.optType === "enum"
+        readonly property bool allowCustom: !!(root.option && root.option.allow_custom)
+        readonly property real targetWidth: Math.max(root.enumNaturalWidth, allowCustom ? 200 : 0)
         width: root.stacked
-            ? Math.min(root.enumNaturalWidth, root.contentInnerWidth)
-            : root.enumNaturalWidth
-        spacing: 4
+            ? Math.min(targetWidth, root.contentInnerWidth)
+            : targetWidth
+        spacing: 6
 
-        Repeater {
-            model: root.option && root.option.enum_values ? root.option.enum_values : []
-            delegate: Rectangle {
-                required property string modelData
-                readonly property bool selected: String(root.currentValue) === modelData
+        Flow {
+            id: enumFlow
+            width: parent.width
+            spacing: 4
 
-                TextMetrics {
-                    id: enumMetrics
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    text: logic.enumOptionLabel(modelData)
+            Repeater {
+                model: root.option && root.option.enum_values ? root.option.enum_values : []
+                delegate: Rectangle {
+                    required property string modelData
+                    readonly property bool selected: String(root.currentValue) === modelData
+
+                    TextMetrics {
+                        id: enumMetrics
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        text: logic.enumOptionLabel(modelData)
+                    }
+
+                    implicitWidth: Math.ceil(enumMetrics.advanceWidth) + 16
+                    width: Math.min(implicitWidth, Math.max(48, root.contentInnerWidth))
+                    height: 28
+                    radius: Deck.radiusSmall
+                    color: selected ? Deck.alpha(Deck.accent, 0.22) : Deck.elevated
+                    border.width: 1
+                    border.color: selected ? Deck.accent : Deck.alpha(Deck.muted, 0.25)
+
+                    Text {
+                        id: enumTxt
+                        objectName: "elideOk"
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignHCenter
+                        text: logic.enumOptionLabel(modelData)
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: selected ? Deck.accent : Deck.fg
+                        elide: Text.ElideRight
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.valueEdited(root.option.id, modelData)
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            visible: enumColumn.allowCustom
+            width: Math.min(parent.width, 240)
+            height: 28
+            radius: Deck.radiusSmall
+            color: Deck.bg
+            border.width: 1
+            border.color: customEnumInput.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
+
+            Text {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                verticalAlignment: Text.AlignVCenter
+                text: (root.option && root.option.custom_placeholder) ? String(root.option.custom_placeholder) : "Custom..."
+                font.family: Deck.monoFontFamily
+                font.pixelSize: Deck.monoFontSize
+                color: Deck.alpha(Deck.muted, 0.6)
+                elide: Text.ElideRight
+                visible: customEnumInput.text.length === 0
+            }
+
+            TextInput {
+                id: customEnumInput
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                clip: true
+                selectByMouse: true
+                verticalAlignment: TextInput.AlignVCenter
+                font.family: Deck.monoFontFamily
+                font.pixelSize: Deck.monoFontSize
+                color: Deck.fg
+                text: String(root.currentValue !== null && root.currentValue !== undefined ? root.currentValue : "")
+                onEditingFinished: {
+                    var trimmed = text.trim();
+                    var cur = String(root.currentValue !== null && root.currentValue !== undefined ? root.currentValue : "");
+                    if (trimmed !== cur) {
+                        root.valueEdited(root.option.id, trimmed);
+                    }
                 }
 
-                implicitWidth: Math.ceil(enumMetrics.advanceWidth) + 16
-                width: Math.min(implicitWidth, Math.max(48, root.contentInnerWidth))
-                height: 28
-                radius: Deck.radiusSmall
-                color: selected ? Deck.alpha(Deck.accent, 0.22) : Deck.elevated
-                border.width: 1
-                border.color: selected ? Deck.accent : Deck.alpha(Deck.muted, 0.25)
-
-                Text {
-                    id: enumTxt
-                    objectName: "elideOk"
-                    anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
-                    verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    text: logic.enumOptionLabel(modelData)
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: selected ? Deck.accent : Deck.fg
-                    elide: Text.ElideRight
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.valueEdited(root.option.id, modelData)
+                Connections {
+                    target: root
+                    function onCurrentValueChanged() {
+                        if (!customEnumInput.activeFocus) {
+                            var s = String(root.currentValue !== null && root.currentValue !== undefined ? root.currentValue : "");
+                            if (customEnumInput.text !== s) customEnumInput.text = s;
+                        }
+                    }
                 }
             }
         }

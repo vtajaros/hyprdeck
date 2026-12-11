@@ -16,6 +16,8 @@ Singleton {
     property var targetEditBind: null
     property bool editDialogOpen: false
     property string dialogMode: "edit"
+    property var prefillAddMods: []
+    property string prefillAddKey: ""
     property string lastEditedBindId: ""
     property string lastAddedShortcut: ""
     signal bindAdded(string shortcut, string key, var mods, string submap)
@@ -139,10 +141,12 @@ Singleton {
         });
     }
 
-    function requestAdd() {
+    function requestAdd(mods, key) {
         if (root.busy) return;
         root.dialogMode = "add";
         root.targetEditBind = null;
+        root.prefillAddMods = Array.isArray(mods) ? mods.slice() : [];
+        root.prefillAddKey = key ? String(key) : "";
         root.editDialogOpen = true;
     }
 
@@ -156,6 +160,8 @@ Singleton {
     function closeEditDialog() {
         root.editDialogOpen = false;
         root.targetEditBind = null;
+        root.prefillAddMods = [];
+        root.prefillAddKey = "";
         ConflictCheckService.reset();
         if (RecorderService.active) {
             RecorderService.leave();

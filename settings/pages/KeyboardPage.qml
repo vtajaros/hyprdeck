@@ -12,6 +12,8 @@ Item {
     id: root
 
     property string activeTab: "all" // "all" | "conflicts" | "disabled" | "backups" | "settings"
+    property string groupMode: "category" // "category" | "placement"
+    property bool suggestionsExpanded: true
     property string searchText: ""
     property string selectedCategory: "All"
     property string selectedSubmap: "All"
@@ -34,7 +36,14 @@ Item {
         || root.selectedCategory !== "All"
         || root.selectedSubmap !== "All"
 
-    readonly property var groupedBinds: kbLogic.groupShortcuts(root.filteredBinds)
+    readonly property var groupedBinds: root.groupMode === "placement"
+        ? kbLogic.groupShortcutsByPlacement(root.filteredBinds)
+        : kbLogic.groupShortcuts(root.filteredBinds)
+
+    readonly property var unmappedSuggestions: kbLogic.suggestUnmappedCombos(
+        StudioServices.KeybindData.binds,
+        root.selectedSubmap
+    )
 
     readonly property bool allGroupsExpanded: {
         if (!groupedBinds || groupedBinds.length === 0) return false;
@@ -234,10 +243,62 @@ Item {
                     }
                 }
 
-                // Submap selector + count row
+                // Group mode + Submap selector + count row
                 Flow {
                     width: parent.width
                     spacing: 8
+
+                    Text {
+                        text: "Group:"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+
+                    Repeater {
+                        model: [
+                            { id: "category", label: "By Category" },
+                            { id: "placement", label: "By Placement" }
+                        ]
+                        delegate: Rectangle {
+                            id: groupModeChip
+                            required property var modelData
+                            height: 20
+                            width: grpModeTxt.implicitWidth + 12
+                            radius: 4
+                            color: root.groupMode === groupModeChip.modelData.id ? Deck.accent : Deck.elevated
+                            border.width: 1
+                            border.color: Deck.alpha(Deck.muted, 0.25)
+
+                            Text {
+                                id: grpModeTxt
+                                anchors.centerIn: parent
+                                text: groupModeChip.modelData.label
+                                font.family: Deck.fontFamily
+                                font.pixelSize: 10
+                                font.weight: root.groupMode === groupModeChip.modelData.id ? Font.DemiBold : Font.Normal
+                                color: root.groupMode === groupModeChip.modelData.id ? Deck.bg : Deck.fg
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.groupMode !== groupModeChip.modelData.id) {
+                                        root.resetGroupUiState();
+                                        root.groupMode = groupModeChip.modelData.id;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "|"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.alpha(Deck.muted, 0.45)
+                    }
 
                     Text {
                         text: (StudioServices.KeybindData.submaps && StudioServices.KeybindData.submaps.length > 0)
@@ -397,6 +458,101 @@ Item {
                                         root.expandedBindId = (root.expandedBindId === bid) ? "" : bid;
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Suggested Unmapped Combinations (shown in Placement mode)
+            SectionCard {
+                id: suggestionsCard
+                visible: root.groupMode === "placement"
+                    && !StudioServices.KeybindData.error
+                    && (!StudioServices.KeybindData.loading || (StudioServices.KeybindData.binds && StudioServices.KeybindData.binds.length > 0))
+                width: parent.width
+                cardPadding: Deck.space12
+                spacing: Deck.space12
+                clickableHeader: true
+                title: "Unmapped Left-Hand Combinations"
+                subtitle: "Click any available shortcut to bind it"
+                onHeaderClicked: root.suggestionsExpanded = !root.suggestionsExpanded
+
+                headerAction: IconButton {
+                    iconText: root.suggestionsExpanded ? "󰅃" : "󰅀"
+                    iconPixelSize: 18
+                    implicitWidth: 32
+                    implicitHeight: 28
+                    tooltipText: root.suggestionsExpanded ? "Collapse suggestions" : "Expand suggestions"
+                    onClicked: root.suggestionsExpanded = !root.suggestionsExpanded
+                }
+
+                Column {
+                    visible: root.suggestionsExpanded
+                    width: parent.width
+                    spacing: Deck.space12
+
+                    Repeater {
+                        model: root.unmappedSuggestions || []
+                        delegate: Column {
+                            id: tierColumn
+                            required property var modelData
+                            width: parent.width
+                            spacing: 6
+
+                            Text {
+                                text: tierColumn.modelData.title + " (" + tierColumn.modelData.items.length + " free)"
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.DemiBold
+                                color: Deck.muted
+                            }
+
+                            Flow {
+                                width: parent.width
+                                spacing: 6
+                                visible: tierColumn.modelData.items.length > 0
+
+                                Repeater {
+                                    model: tierColumn.modelData.items
+                                    delegate: Rectangle {
+                                        id: suggestionChip
+                                        required property var modelData
+                                        height: 24
+                                        width: chipTxt.implicitWidth + 16
+                                        radius: Deck.radiusSmall
+                                        color: chipMouse.containsMouse ? Deck.alpha(Deck.accent, 0.22) : Deck.elevated
+                                        border.width: 1
+                                        border.color: chipMouse.containsMouse ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
+
+                                        Text {
+                                            id: chipTxt
+                                            anchors.centerIn: parent
+                                            text: "+ " + suggestionChip.modelData.label
+                                            font.family: Deck.fontFamily
+                                            font.pixelSize: 11
+                                            font.weight: Font.Medium
+                                            color: chipMouse.containsMouse ? Deck.accent : Deck.fg
+                                        }
+
+                                        MouseArea {
+                                            id: chipMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: StudioServices.EditService.requestAdd(suggestionChip.modelData.mods, suggestionChip.modelData.key)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: tierColumn.modelData.items.length === 0
+                                text: "All common left-hand keys in this tier are mapped."
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.italic: true
+                                color: Deck.muted
                             }
                         }
                     }

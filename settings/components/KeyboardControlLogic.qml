@@ -168,4 +168,159 @@ QtObject {
         });
         return groups;
     }
+
+    function _normalizeModSet(modifiers) {
+        var mods = modifiers || [];
+        var has = {};
+        for (var i = 0; i < mods.length; i++) {
+            var m = String(mods[i] || "").toUpperCase();
+            if (m) has[m] = true;
+        }
+        return has;
+    }
+
+    function _isLeftHandKey(keyStr) {
+        var k = String(keyStr || "").toLowerCase();
+        var leftKeys = {
+            "grave": true, "asciitilde": true,
+            "1": true, "2": true, "3": true, "4": true, "5": true,
+            "q": true, "w": true, "e": true, "r": true, "t": true,
+            "a": true, "s": true, "d": true, "f": true, "g": true,
+            "z": true, "x": true, "c": true, "v": true, "b": true,
+            "escape": true, "tab": true, "caps_lock": true, "space": true,
+            "f1": true, "f2": true, "f3": true, "f4": true, "f5": true
+        };
+        return !!leftKeys[k];
+    }
+
+    function _isHardwareOrMouseBind(bind) {
+        if (!bind) return false;
+        if (String(bind.key_kind || "").toLowerCase() === "mouse") return true;
+        var k = String(bind.key || "").toLowerCase();
+        return k.indexOf("xf86") === 0 || k.indexOf("mouse:") === 0 || k.indexOf("mouse_") === 0;
+    }
+
+    function classifyPlacement(bind) {
+        if (_isHardwareOrMouseBind(bind)) {
+            return { id: "place:media_mouse", title: "Mouse & Hardware Keys", order: 90 };
+        }
+        var mods = _normalizeModSet(bind ? bind.modifiers : []);
+        var hasSuper = !!mods["SUPER"];
+        var hasShift = !!mods["SHIFT"];
+        var hasCtrl = !!mods["CTRL"] || !!mods["CONTROL"];
+        var hasAlt = !!mods["ALT"];
+        var isLeft = _isLeftHandKey(bind ? bind.key : "");
+
+        if (hasSuper) {
+            if (isLeft) {
+                if (!hasShift && !hasCtrl && !hasAlt) {
+                    return { id: "place:lh_super", title: "Left Hand — SUPER", order: 10 };
+                }
+                if (hasShift && !hasCtrl && !hasAlt) {
+                    return { id: "place:lh_super_shift", title: "Left Hand — SUPER + SHIFT", order: 20 };
+                }
+                return { id: "place:lh_super_other", title: "Left Hand — SUPER + CTRL / ALT", order: 30 };
+            } else {
+                if (!hasShift && !hasCtrl && !hasAlt) {
+                    return { id: "place:rh_super", title: "Right Hand / Nav — SUPER", order: 40 };
+                }
+                if (hasShift && !hasCtrl && !hasAlt) {
+                    return { id: "place:rh_super_shift", title: "Right Hand / Nav — SUPER + SHIFT", order: 50 };
+                }
+                return { id: "place:rh_super_other", title: "Right Hand / Nav — SUPER + CTRL / ALT", order: 60 };
+            }
+        }
+        if (hasAlt) {
+            return { id: "place:alt", title: "ALT Combinations", order: 70 };
+        }
+        return { id: "place:other_mods", title: "Other / Unmodified Keys", order: 80 };
+    }
+
+    function groupShortcutsByPlacement(binds) {
+        var list = binds || [];
+        var buckets = {};
+        for (var i = 0; i < list.length; i++) {
+            var b = list[i];
+            var spec = classifyPlacement(b);
+            if (!buckets[spec.id]) {
+                buckets[spec.id] = { id: spec.id, title: spec.title, order: spec.order, binds: [] };
+            }
+            buckets[spec.id].binds.push(b);
+        }
+        var groups = [];
+        for (var key in buckets) {
+            if (buckets.hasOwnProperty(key)) {
+                groups.push(buckets[key]);
+            }
+        }
+        groups.sort(function(a, b) {
+            if (a.order !== b.order) {
+                return a.order - b.order;
+            }
+            return a.title.localeCompare(b.title);
+        });
+        return groups;
+    }
+
+    function _comboSignature(modifiers, keyStr) {
+        var normMods = [];
+        var mods = modifiers || [];
+        for (var i = 0; i < mods.length; i++) {
+            var m = String(mods[i] || "").toUpperCase();
+            if (m === "CONTROL") m = "CTRL";
+            if (m) normMods.push(m);
+        }
+        normMods.sort();
+        return normMods.join("+") + "::" + String(keyStr || "").toLowerCase();
+    }
+
+    function suggestUnmappedCombos(allBinds, submapFilter) {
+        var list = allBinds || [];
+        var targetSubmap = (submapFilter && submapFilter !== "All") ? submapFilter : "";
+        var used = {};
+        for (var i = 0; i < list.length; i++) {
+            var b = list[i];
+            if (!b) continue;
+            var bSub = String(b.submap || "");
+            if (bSub !== targetSubmap) continue;
+            used[_comboSignature(b.modifiers, b.key)] = true;
+        }
+
+        var leftHandKeys = [
+            "R", "T", "G", "Tab",
+            "Q", "W", "E", "A", "S", "D", "F",
+            "Z", "X", "C", "V", "B",
+            "grave", "Space", "Escape",
+            "F1", "F2", "F3", "F4", "F5",
+            "1", "2", "3", "4", "5"
+        ];
+
+        var tiers = [
+            { id: "lh_super", title: "Left Hand — SUPER", mods: ["SUPER"], keys: leftHandKeys },
+            { id: "lh_super_shift", title: "Left Hand — SUPER + SHIFT", mods: ["SUPER", "SHIFT"], keys: leftHandKeys },
+            { id: "lh_super_ctrl", title: "Left Hand — SUPER + CTRL", mods: ["SUPER", "CTRL"], keys: ["Q", "W", "E", "R", "T", "A", "S", "D", "F", "G", "Z", "X", "C", "V", "B"] }
+        ];
+
+        var results = [];
+        for (var t = 0; t < tiers.length; t++) {
+            var tier = tiers[t];
+            var items = [];
+            for (var k = 0; k < tier.keys.length; k++) {
+                var keyName = tier.keys[k];
+                if (!used[_comboSignature(tier.mods, keyName)]) {
+                    items.push({
+                        mods: tier.mods,
+                        key: keyName,
+                        label: tier.mods.join(" + ") + " + " + (keyName === "grave" ? "~" : keyName)
+                    });
+                }
+            }
+            results.push({
+                id: tier.id,
+                title: tier.title,
+                items: items
+            });
+        }
+        return results;
+    }
 }

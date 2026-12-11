@@ -56,13 +56,18 @@ Item {
         opt("workspaceStyle", "Indicator Style", "Render workspaces as numbers, dots, pills, or Roman numerals.", "enum", { enum_values: ["numbers", "dots", "pills", "roman"] }),
         opt("workspaceCount", "Workspace Count", "Number of persistent workspaces shown in the bar.", "int", { min: 3, max: 10, step: 1 }),
         opt("workspaceShowEmpty", "Show Empty", "Keep unoccupied workspaces visible in the bar.", "bool"),
-        opt("workspaceRadius", "Capsule Radius", "Corner rounding of workspace capsules and pills.", "int", { min: 0, max: 16, step: 1 })
+        opt("workspaceRadius", "Capsule Radius", "Corner rounding of workspace capsules and pills.", "int", { min: 0, max: 16, step: 1 }),
+        opt("workspaceWidth", "Box Width", "Width of number and Roman numeral workspace boxes in pixels.", "int", { min: 16, max: 48, step: 1 })
     ]
 
     readonly property var clockRightOpts: [
         opt("showClock", "Show Clock", "Display the center clock pill (click opens Calendar).", "bool"),
         opt("clockTimeFormat", "Time Format", "Switch between 24-hour and 12-hour AM/PM clock display.", "enum", { enum_values: ["24h", "12h"] }),
-        opt("clockDateFormat", "Date Format", "Date prefix shown before the clock time.", "enum", { enum_values: ["ddd, MMM dd", "MMM dd", "ddd dd", "none"] }),
+        opt("clockDateFormat", "Date Format", "Date prefix shown before the clock time. Pick a preset or enter a custom Qt format (e.g. MM/dd dddd).", "enum", {
+            enum_values: ["ddd, MMM dd", "MMM dd", "ddd dd", "none"],
+            allow_custom: true,
+            custom_placeholder: "Custom Qt format (e.g. MM/dd dddd)"
+        }),
         opt("showWeekNumbers", "Week Numbers", "Show ISO week numbers in the Calendar popup.", "bool"),
         opt("calendarPopup12h", "Drawer 12h Clock", "Use 12-hour AM/PM clock format inside the Calendar & Weather drawer header.", "bool")
     ]
@@ -88,6 +93,7 @@ Item {
         opt("cardChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
         opt("cardReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
         opt("cardInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
+        opt("cardSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
         opt("cardBars", "Bars", "Number of spectrum bars in the player card.", "int", { min: 16, max: 96, step: 4 }),
         opt("cardOpacity", "Opacity", "Fill opacity of the player visualizer.", "float", { min: 0.05, max: 0.60, step: 0.01 }),
         opt("cardSensitivity", "Gain (%)", "Amplitude multiplier for the player visualizer.", "int", { min: 50, max: 200, step: 5 })
@@ -101,6 +107,7 @@ Item {
         opt("barChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
         opt("barReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
         opt("barInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
+        opt("barSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
         opt("barBars", "Bars", "Number of spectrum bars across the bar.", "int", { min: 16, max: 160, step: 4 }),
         opt("cavaBarOpacity", "Opacity", "Fill opacity of the bar visualizer.", "float", { min: 0.05, max: 0.45, step: 0.01 })
     ]
@@ -112,6 +119,7 @@ Item {
         opt("barLeftChannel", "Channel", "Audio channel for the left flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
         opt("barLeftReverse", "Flip Frequency", "Reverse frequency direction on the left flank.", "bool"),
         opt("barLeftInvert", "Invert Vertical", "Invert the left flank vertically.", "bool"),
+        opt("barLeftSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
         opt("barLeftBars", "Bars", "Number of bars on the left flank.", "int", { min: 8, max: 96, step: 4 }),
         opt("barLeftOpacity", "Opacity", "Fill opacity of the left flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
     ]
@@ -123,6 +131,7 @@ Item {
         opt("barRightChannel", "Channel", "Audio channel for the right flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
         opt("barRightReverse", "Flip Frequency", "Reverse frequency direction on the right flank.", "bool"),
         opt("barRightInvert", "Invert Vertical", "Invert the right flank vertically.", "bool"),
+        opt("barRightSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
         opt("barRightBars", "Bars", "Number of bars on the right flank.", "int", { min: 8, max: 96, step: 4 }),
         opt("barRightOpacity", "Opacity", "Fill opacity of the right flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
     ]

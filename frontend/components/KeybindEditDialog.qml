@@ -171,9 +171,17 @@ Item {
     function initAddMode() {
         root.currentMods = [];
         root.currentKey = "";
-        root.newMods = [];
-        root.newKey = "";
+        root.newMods = EditService.prefillAddMods ? EditService.prefillAddMods.slice() : [];
+        root.newKey = EditService.prefillAddKey || "";
         root.submap = "";
+        if (root.newKey) {
+            ConflictCheckService.check(
+                root.newMods.join(" + "),
+                root.newKey,
+                root.submap,
+                ""
+            );
+        }
         root.flagLocked = false;
         root.flagRepeating = false;
         root.preserveDispatcher = false;

@@ -762,6 +762,46 @@ TestCase {
         compare(byId["system"].binds.length, 1);
     }
 
+    function test_keyboard_placement_grouping_and_suggestions() {
+        var binds = [
+            { modifiers: ["SUPER"], key: "Q", key_kind: "keysym", submap: "" },
+            { modifiers: ["SUPER"], key: "V", key_kind: "keysym", submap: "" },
+            { modifiers: ["SUPER", "SHIFT"], key: "S", key_kind: "keysym", submap: "" },
+            { modifiers: ["SUPER"], key: "M", key_kind: "keysym", submap: "" },
+            { modifiers: ["SUPER", "SHIFT"], key: "P", key_kind: "keysym", submap: "" },
+            { modifiers: ["ALT"], key: "Tab", key_kind: "keysym", submap: "" },
+            { modifiers: [], key: "XF86AudioMute", key_kind: "keysym", submap: "" }
+        ];
+
+        var groups = kbLogic.groupShortcutsByPlacement(binds);
+        var byId = {};
+        for (var i = 0; i < groups.length; i++) {
+            byId[groups[i].id] = groups[i];
+        }
+
+        compare(byId["place:lh_super"].binds.length, 2);
+        compare(byId["place:lh_super_shift"].binds.length, 1);
+        compare(byId["place:rh_super"].binds.length, 1);
+        compare(byId["place:rh_super_shift"].binds.length, 1);
+        compare(byId["place:alt"].binds.length, 1);
+        compare(byId["place:media_mouse"].binds.length, 1);
+
+        var suggestions = kbLogic.suggestUnmappedCombos(binds, "All");
+        compare(suggestions.length, 3);
+        compare(suggestions[0].id, "lh_super");
+        compare(suggestions[1].id, "lh_super_shift");
+
+        var superKeys = suggestions[0].items.map(function(x) { return x.key; });
+        compare(superKeys.indexOf("Q"), -1);
+        compare(superKeys.indexOf("V"), -1);
+        verify(superKeys.indexOf("G") !== -1);
+        verify(superKeys.indexOf("R") !== -1);
+
+        var superShiftKeys = suggestions[1].items.map(function(x) { return x.key; });
+        compare(superShiftKeys.indexOf("S"), -1);
+        verify(superShiftKeys.indexOf("T") !== -1);
+    }
+
     function test_display_clean_scale_stops_and_contrast() {
         var dims = dispLogic.parseModeDimensions("2560x1440@144.00Hz", 1920, 1200);
         compare(dims.width, 2560);
