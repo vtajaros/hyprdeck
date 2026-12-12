@@ -12,8 +12,6 @@ Item {
     }
 
     property bool expandConflicts: false
-    property bool editingWallpaperDir: false
-    property string wallpaperDirDraft: ""
     property string activeSubTab: "wallpaper" // "wallpaper" | "desktop" | "qt" | "consistency"
 
     readonly property var subTabs: [
@@ -31,7 +29,7 @@ Item {
         for (var i = 0; i < raw.length; i++) {
             var name = String(raw[i] || "");
             out.push({
-                label: name === "Papirus-Dynamic" ? "Papirus-Dynamic ★" : name,
+                label: name.endsWith("-Dynamic") ? name + " ★" : name,
                 value: name
             });
         }
@@ -268,26 +266,15 @@ Item {
             title: "Wallpaper Source"
             subtitle: "Directory scanned by the wallpaper picker."
 
-            headerAction: IconButton {
-                iconText: root.editingWallpaperDir ? "󰅖" : ""
-                circular: true
-                tooltipText: root.editingWallpaperDir ? "Cancel" : "Edit wallpaper directory"
-                implicitWidth: 30
-                implicitHeight: 30
-                iconPixelSize: 14
-                enabled: !ThemesService.busy
-                onClicked: {
-                    root.editingWallpaperDir = !root.editingWallpaperDir;
-                    if (root.editingWallpaperDir) {
-                        root.wallpaperDirDraft = ThemesService.wallpaperDir;
-                        wallDirInput.text = root.wallpaperDirDraft;
-                        wallDirInput.forceActiveFocus();
-                    }
-                }
+            headerAction: ActionButton {
+                text: ThemesService.pickingFolder ? "Choosing…" : "Select Folder"
+                variant: "accent"
+                compact: true
+                enabled: !ThemesService.busy && !ThemesService.pickingFolder
+                onClicked: ThemesService.pickWallpaperFolder()
             }
 
             Rectangle {
-                visible: !root.editingWallpaperDir
                 width: parent.width
                 height: wallPathCol.implicitHeight + Deck.space12 * 2
                 radius: Deck.radiusSmall
@@ -326,59 +313,33 @@ Item {
                 }
             }
 
-            Flow {
-                visible: root.editingWallpaperDir
+            Rectangle {
                 width: parent.width
-                spacing: Deck.space8
-                readonly property bool allowSpread: true
+                height: Math.round(width * 9 / 16 > 260 ? 260 : width * 9 / 16)
+                radius: Deck.radiusSmall
+                color: Deck.bg
+                border.width: 1
+                border.color: Deck.alpha(Deck.muted, 0.22)
+                clip: true
 
-                Rectangle {
-                    width: parent.width < 420 ? parent.width : Math.max(160, parent.width - 160)
-                    height: 30
-                    radius: Deck.radiusSmall
-                    color: Deck.bg
-                    border.width: 1
-                    border.color: wallDirInput.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.35)
-
-                    TextInput {
-                        id: wallDirInput
-                        anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        verticalAlignment: TextInput.AlignVCenter
-                        font.family: Deck.monoFontFamily
-                        font.pixelSize: Deck.monoFontSize
-                        color: Deck.fg
-                        clip: true
-                        selectByMouse: true
-                        onTextChanged: root.wallpaperDirDraft = text
-                        Keys.onReturnPressed: {
-                            ThemesService.setWallpaperDir(wallDirInput.text);
-                            root.editingWallpaperDir = false;
-                        }
-                        Keys.onEnterPressed: {
-                            ThemesService.setWallpaperDir(wallDirInput.text);
-                            root.editingWallpaperDir = false;
-                        }
-                        Keys.onEscapePressed: root.editingWallpaperDir = false
-                    }
+                Image {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    visible: status === Image.Ready
+                    source: ThemesService.wallpaper.path ? "file://" + encodeURI(String(ThemesService.wallpaper.path)) : ""
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                    sourceSize.width: 960
                 }
 
-                ActionButton {
-                    text: "Save"
-                    variant: "accent"
-                    compact: true
-                    enabled: root.wallpaperDirDraft.trim().length > 0 && !ThemesService.busy
-                    onClicked: {
-                        ThemesService.setWallpaperDir(wallDirInput.text);
-                        root.editingWallpaperDir = false;
-                    }
-                }
-
-                ActionButton {
-                    text: "Cancel"
-                    compact: true
-                    onClicked: root.editingWallpaperDir = false
+                Text {
+                    anchors.centerIn: parent
+                    visible: !ThemesService.wallpaper.path || !ThemesService.wallpaper.exists
+                    text: "No current wallpaper"
+                    font.family: Deck.smallFontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: Deck.muted
                 }
             }
         }
@@ -514,6 +475,157 @@ Item {
                         themesLogic.clampCursorSize(Number(ThemesService.cursor.size || 24) + 4)
                     )
                 }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
+            }
+
+            Text {
+                text: "Dynamic icon themes (follow wallpaper accent)"
+                font.family: Deck.smallFontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
+            }
+
+            Repeater {
+                model: ThemesService.dynamicCandidates
+                delegate: Item {
+                    required property var modelData
+                    width: parent.width
+                    height: 32
+                    Text {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.name
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: modelData.eligible ? Deck.fg : Deck.muted
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 220
+                        anchors.right: dynBtn.left
+                        anchors.rightMargin: Deck.space8
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.enabled ? "Dynamic: " + modelData.name + "-Dynamic" : modelData.reason
+                        elide: Text.ElideRight
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+                    ActionButton {
+                        id: dynBtn
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: modelData.eligible
+                        compact: true
+                        variant: modelData.enabled ? "default" : "accent"
+                        text: modelData.enabled ? "Remove" : "Make dynamic"
+                        enabled: !ThemesService.busy
+                        onClicked: ThemesService.setDynamicIcons(modelData.name, !modelData.enabled)
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
+            }
+
+            Text {
+                text: "Icon preview"
+                font.family: Deck.smallFontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
+            }
+
+            Flow {
+                width: parent.width
+                spacing: Deck.space12
+                Repeater {
+                    model: ThemesService.iconPreview
+                    delegate: Image {
+                        required property var modelData
+                        width: 40
+                        height: 40
+                        source: "file://" + encodeURI(String(modelData.path))
+                        sourceSize.width: 80
+                        sourceSize.height: 80
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        asynchronous: true
+                    }
+                }
+            }
+
+            Text {
+                visible: ThemesService.iconPreview.length === 0
+                text: "No preview available for this icon theme."
+                font.family: Deck.smallFontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
+            }
+
+            Text {
+                text: "Cursor preview"
+                font.family: Deck.smallFontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
+            }
+
+            Flow {
+                width: parent.width
+                spacing: Deck.space8
+                Repeater {
+                    model: ThemesService.cursorPreview
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: 76
+                        height: 76
+                        radius: Deck.radiusSmall
+                        color: Deck.bg
+                        border.width: 1
+                        border.color: Deck.alpha(Deck.muted, 0.22)
+
+                        Image {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 10
+                            width: Math.min(implicitWidth, 40)
+                            height: Math.min(implicitHeight, 40)
+                            source: "file://" + encodeURI(String(modelData.path))
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                            cache: false
+                        }
+                        Text {
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 6
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: modelData.name
+                            font.family: Deck.smallFontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            color: Deck.muted
+                        }
+                    }
+                }
+            }
+
+            Text {
+                visible: ThemesService.cursorPreview.length === 0
+                text: "No preview available for this cursor theme."
+                font.family: Deck.smallFontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
             }
         }
 

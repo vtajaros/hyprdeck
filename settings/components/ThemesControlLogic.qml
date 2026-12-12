@@ -12,7 +12,7 @@ QtObject {
     }
 
     function iconBadgeText(name) {
-        return String(name || "") === "Papirus-Dynamic"
+        return String(name || "").endsWith("-Dynamic")
             ? "Follows wallpaper (recommended)"
             : "Resets on next wallpaper change";
     }

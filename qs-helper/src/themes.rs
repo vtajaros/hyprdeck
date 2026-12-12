@@ -409,7 +409,7 @@ fn compute_theme_conflicts(
         .or(icons_section.gtk3_theme.as_deref())
         .or(icons_section.gtk4_theme.as_deref())
         .unwrap_or("");
-    if !active_icon.is_empty() && active_icon != "Papirus-Dynamic" {
+    if !active_icon.is_empty() && !active_icon.ends_with("-Dynamic") {
         conflicts.push(ThemeConflict {
             id: "icon_theme_non_dynamic".to_string(),
             severity: "warning".to_string(),
@@ -522,7 +522,7 @@ pub fn cmd_themes_state() -> i32 {
         installed: installed_gtk,
     };
     let icons_section = IconsSection {
-        is_dynamic: gs_icon.as_deref() == Some("Papirus-Dynamic"),
+        is_dynamic: gs_icon.as_deref().is_some_and(|t| t.ends_with("-Dynamic")),
         gsettings_theme: gs_icon,
         gtk3_theme: gtk3_icon,
         gtk4_theme: gtk4_icon,

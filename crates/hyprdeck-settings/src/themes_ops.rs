@@ -436,7 +436,7 @@ pub fn set_icon_theme(name: &str, env: &EnvMap, backup_dir: Option<&Path>) -> Va
             "error": format!("Icon readback mismatch: expected {clean:?}, got {after_gs:?}.")
         });
     }
-    let warning = if clean == "Papirus-Dynamic" {
+    let warning = if clean.ends_with("-Dynamic") {
         Value::Null
     } else {
         json!("matugen-icons-sync will revert icon theme to 'Papirus-Dynamic' on the next wallpaper change.")

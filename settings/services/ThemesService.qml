@@ -128,7 +128,115 @@ Singleton {
         wallDirSaveProc.running = true;
     }
 
-    Component.onCompleted: _loadWallpaperDir()
+    property bool pickingFolder: false
+
+    // Dynamic (wallpaper-accent) icon themes: single-accent themes only
+    property var dynamicCandidates: []
+    readonly property string _dynScript: String(Qt.resolvedUrl("../scripts/icons_dynamic.py")).replace("file://", "")
+
+    function refreshDynamicCandidates() {
+        dynListProc.running = false;
+        dynListProc.running = true;
+    }
+
+    function setDynamicIcons(name, on) {
+        if (dynOpProc.running) return;
+        root.busy = true;
+        dynOpProc.command = ["python3", root._dynScript, on ? "add" : "remove", String(name)];
+        dynOpProc.running = true;
+    }
+
+    Process {
+        id: dynListProc
+        command: ["python3", root._dynScript, "list", "--json"]
+        stdout: StdioCollector { id: dynListOut; waitForEnd: true }
+        onExited: {
+            try { root.dynamicCandidates = JSON.parse((dynListOut.text || "").trim() || "[]"); }
+            catch (e) { root.dynamicCandidates = []; }
+        }
+    }
+
+    Process {
+        id: dynOpProc
+        stderr: StdioCollector { id: dynOpErr; waitForEnd: true }
+        onExited: (code, status) => {
+            root.busy = false;
+            if (code !== 0) root.error = (dynOpErr.text || "").trim() || "Could not update dynamic icon theme.";
+            else root.statusMessage = "Dynamic icon themes updated.";
+            root.refreshDynamicCandidates();
+            root.reload(true);
+        }
+    }
+
+    // Theme previews (sample icons / cursor renders)
+    property var iconPreview: []
+    property var cursorPreview: []
+    readonly property string _previewScript: String(Qt.resolvedUrl("../scripts/theme_preview.py")).replace("file://", "")
+    readonly property string _iconThemeName: String(icons.gsettings_theme || icons.gtk3_theme || "")
+    readonly property string _cursorThemeName: String(cursor.gsettings_theme || "")
+    readonly property int _cursorSizePx: Math.round(Number(cursor.size || 24))
+    on_IconThemeNameChanged: refreshIconPreview()
+    on_CursorThemeNameChanged: refreshCursorPreview()
+    on_CursorSizePxChanged: refreshCursorPreview()
+
+    function refreshIconPreview() {
+        if (_iconThemeName.length === 0) { iconPreview = []; return; }
+        iconPreviewProc.theme = _iconThemeName;
+        iconPreviewProc.running = false;
+        iconPreviewProc.running = true;
+    }
+
+    function refreshCursorPreview() {
+        if (_cursorThemeName.length === 0) { cursorPreview = []; return; }
+        cursorPreviewProc.theme = _cursorThemeName;
+        cursorPreviewProc.size = _cursorSizePx;
+        cursorPreviewProc.running = false;
+        cursorPreviewProc.running = true;
+    }
+
+    Process {
+        id: iconPreviewProc
+        property string theme: ""
+        command: ["python3", root._previewScript, "icons", iconPreviewProc.theme]
+        stdout: StdioCollector { id: iconPreviewOut; waitForEnd: true }
+        onExited: {
+            try { root.iconPreview = JSON.parse((iconPreviewOut.text || "").trim() || "[]"); }
+            catch (e) { root.iconPreview = []; }
+        }
+    }
+
+    Process {
+        id: cursorPreviewProc
+        property string theme: ""
+        property int size: 24
+        command: ["python3", root._previewScript, "cursor", cursorPreviewProc.theme, String(cursorPreviewProc.size)]
+        stdout: StdioCollector { id: cursorPreviewOut; waitForEnd: true }
+        onExited: {
+            try { root.cursorPreview = JSON.parse((cursorPreviewOut.text || "").trim() || "[]"); }
+            catch (e) { root.cursorPreview = []; }
+        }
+    }
+
+    function pickWallpaperFolder() {
+        if (folderPickProc.running) return;
+        root.pickingFolder = true;
+        folderPickProc.running = true;
+    }
+
+    Process {
+        id: folderPickProc
+        command: ["zenity", "--file-selection", "--directory",
+                  "--title=Select wallpaper folder",
+                  "--filename=" + root.wallpaperDir + "/"]
+        stdout: StdioCollector { id: folderPickOut; waitForEnd: true }
+        onExited: (code, status) => {
+            root.pickingFolder = false;
+            var picked = (folderPickOut.text || "").trim();
+            if (code === 0 && picked.length > 0) root.setWallpaperDir(picked);
+        }
+    }
+
+    Component.onCompleted: { _loadWallpaperDir(); refreshDynamicCandidates(); }
 
     FileView {
         id: wallDirFile
