@@ -390,13 +390,52 @@ Item {
                 title: "Icon Theme"
                 description: themesLogic.iconBadgeText(ThemesService.icons.gsettings_theme)
 
-                DropdownSelect {
+                Column {
                     width: iconRow.stacked ? iconRow.contentInnerWidth : 260
-                    model: root._iconDropdownModel()
-                    currentValue: String(ThemesService.icons.gsettings_theme || "")
-                    enabled: !ThemesService.busy
-                    onActivated: function(val) {
-                        ThemesService.setIconTheme(val);
+                    spacing: Deck.space8
+
+                    DropdownSelect {
+                        width: parent.width
+                        model: root._iconDropdownModel()
+                        currentValue: String(ThemesService.icons.gsettings_theme || "")
+                        enabled: !ThemesService.busy
+                        onActivated: function(val) {
+                            ThemesService.setIconTheme(val);
+                        }
+                    }
+
+                    Text {
+                        text: "Icon preview"
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+
+                    Flow {
+                        width: parent.width
+                        spacing: Deck.space12
+                        Repeater {
+                            model: ThemesService.iconPreview
+                            delegate: Image {
+                                required property var modelData
+                                width: 40
+                                height: 40
+                                source: "file://" + encodeURI(String(modelData.path))
+                                sourceSize.width: 80
+                                sourceSize.height: 80
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                asynchronous: true
+                            }
+                        }
+                    }
+
+                    Text {
+                        visible: ThemesService.iconPreview.length === 0
+                        text: "No preview available for this icon theme."
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
                     }
                 }
             }
@@ -417,13 +456,72 @@ Item {
                 title: "Cursor Theme"
                 description: "Applies live"
 
-                DropdownSelect {
+                Column {
                     width: cursorRow.stacked ? cursorRow.contentInnerWidth : 260
-                    model: ThemesService.cursor.installed || []
-                    currentValue: String(ThemesService.cursor.gsettings_theme || "")
-                    enabled: !ThemesService.busy
-                    onActivated: function(val) {
-                        ThemesService.setCursor(val, Number(ThemesService.cursor.size || 24));
+                    spacing: Deck.space8
+
+                    DropdownSelect {
+                        width: parent.width
+                        model: ThemesService.cursor.installed || []
+                        currentValue: String(ThemesService.cursor.gsettings_theme || "")
+                        enabled: !ThemesService.busy
+                        onActivated: function(val) {
+                            ThemesService.setCursor(val, Number(ThemesService.cursor.size || 24));
+                        }
+                    }
+
+                    Text {
+                        text: "Cursor preview"
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+
+                    Flow {
+                        width: parent.width
+                        spacing: Deck.space8
+                        Repeater {
+                            model: ThemesService.cursorPreview
+                            delegate: Item {
+                                id: cursorPreviewItem
+                                required property var modelData
+                                width: 76
+                                height: 52
+
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 2
+
+                                    Image {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: Math.min(implicitWidth, 32)
+                                        height: Math.min(implicitHeight, 32)
+                                        source: "file://" + encodeURI(String(cursorPreviewItem.modelData.path))
+                                        fillMode: Image.PreserveAspectFit
+                                        smooth: true
+                                        cache: false
+                                    }
+
+                                    Text {
+                                        width: 76
+                                        text: cursorPreviewItem.modelData.name
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                        font.family: Deck.smallFontFamily
+                                        font.pixelSize: Deck.fontSizeSmall
+                                        color: Deck.muted
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        visible: ThemesService.cursorPreview.length === 0
+                        text: "No preview available for this cursor theme."
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
                     }
                 }
             }
@@ -477,156 +575,6 @@ Item {
                 }
             }
 
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: Deck.alpha(Deck.muted, 0.14)
-            }
-
-            Text {
-                text: "Dynamic icon themes (follow wallpaper accent)"
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-            }
-
-            Repeater {
-                model: ThemesService.dynamicCandidates
-                delegate: Item {
-                    required property var modelData
-                    width: parent.width
-                    height: 32
-                    Text {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.name
-                        font.family: Deck.smallFontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: modelData.eligible ? Deck.fg : Deck.muted
-                    }
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 220
-                        anchors.right: dynBtn.left
-                        anchors.rightMargin: Deck.space8
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.enabled ? "Dynamic: " + modelData.name + "-Dynamic" : modelData.reason
-                        elide: Text.ElideRight
-                        font.family: Deck.smallFontFamily
-                        font.pixelSize: Deck.fontSizeSmall
-                        color: Deck.muted
-                    }
-                    ActionButton {
-                        id: dynBtn
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: modelData.eligible
-                        compact: true
-                        variant: modelData.enabled ? "default" : "accent"
-                        text: modelData.enabled ? "Remove" : "Make dynamic"
-                        enabled: !ThemesService.busy
-                        onClicked: ThemesService.setDynamicIcons(modelData.name, !modelData.enabled)
-                    }
-                }
-            }
-
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: Deck.alpha(Deck.muted, 0.14)
-            }
-
-            Text {
-                text: "Icon preview"
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-            }
-
-            Flow {
-                width: parent.width
-                spacing: Deck.space12
-                Repeater {
-                    model: ThemesService.iconPreview
-                    delegate: Image {
-                        required property var modelData
-                        width: 40
-                        height: 40
-                        source: "file://" + encodeURI(String(modelData.path))
-                        sourceSize.width: 80
-                        sourceSize.height: 80
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                        asynchronous: true
-                    }
-                }
-            }
-
-            Text {
-                visible: ThemesService.iconPreview.length === 0
-                text: "No preview available for this icon theme."
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-            }
-
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: Deck.alpha(Deck.muted, 0.14)
-            }
-
-            Text {
-                text: "Cursor preview"
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-            }
-
-            Flow {
-                width: parent.width
-                spacing: Deck.space8
-                Repeater {
-                    model: ThemesService.cursorPreview
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: 76
-                        height: 76
-                        radius: Deck.radiusSmall
-                        color: Deck.bg
-                        border.width: 1
-                        border.color: Deck.alpha(Deck.muted, 0.22)
-
-                        Image {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 10
-                            width: Math.min(implicitWidth, 40)
-                            height: Math.min(implicitHeight, 40)
-                            source: "file://" + encodeURI(String(modelData.path))
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
-                            cache: false
-                        }
-                        Text {
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 6
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: modelData.name
-                            font.family: Deck.smallFontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            color: Deck.muted
-                        }
-                    }
-                }
-            }
-
-            Text {
-                visible: ThemesService.cursorPreview.length === 0
-                text: "No preview available for this cursor theme."
-                font.family: Deck.smallFontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.muted
-            }
         }
 
         // Qt6ct
