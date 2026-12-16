@@ -107,6 +107,7 @@ const QS_WRITE_KEYS: &[&str] = &[
     "preset",
     "barPosition",
     "barStyle",
+    "showArchLogo",
     "barHeight",
     "barEdgeMargin",
     "barSideMargin",
@@ -453,8 +454,11 @@ mod tests {
         assert_eq!(loaded["config"]["clockDateFormat"], "none");
         assert_eq!(loaded["config"]["weatherLatitude"], "14.4297");
 
-        let payload = r#"{"preset":"custom","barHeight":40,"clockDateFormat":"none","weatherLatitude":"14.5","weatherLongitude":"121.0","weatherPollMinutes":20,"cardEnabled":false,"barEnabled":true,"barZone":"split"}"#;
+        let payload = r#"{"preset":"custom","showArchLogo":false,"barHeight":40,"clockDateFormat":"none","weatherLatitude":"14.5","weatherLongitude":"121.0","weatherPollMinutes":20,"cardEnabled":false,"barEnabled":true,"barZone":"split"}"#;
         write_settings_bundle(&qs_p, &cal_p, &cava_p, payload).unwrap();
+
+        let qs_saved = read_json_object(&qs_p);
+        assert_eq!(qs_saved.get("showArchLogo").and_then(Value::as_bool), Some(false));
 
         let cal_saved = read_json_object(&cal_p);
         assert_eq!(cal_saved.get("region").unwrap(), "ph_en");

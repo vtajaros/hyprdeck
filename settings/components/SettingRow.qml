@@ -64,6 +64,8 @@ ControlRow {
     groupControls: false
     controlsNaturalWidthOverride: root.computedControlsWidth
 
+    opacity: root.enabled ? 1 : 0.45
+
     SettingControlLogic {
         id: logic
         optionType: root.optType

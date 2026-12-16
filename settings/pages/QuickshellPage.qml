@@ -32,6 +32,7 @@ Item {
     readonly property var barLeftOpts: [
         opt("barPosition", "Bar Position", "Dock the Quickshell bar at the top, bottom, left, or right edge of the screen.", "placement", { placement_mode: "edges" }),
         opt("barStyle", "Bar Shape", "Floating rounded bar, Edge-Flush (Caelestia), or Segmented Islands (Ryoku).", "enum", { enum_values: ["floating", "flush", "islands"] }),
+        opt("showArchLogo", "Arch Logo", "Show the Arch Linux logo at the left edge of the bar.", "bool"),
         opt("barConcaveCorners", "Concave Frame", "Add Caelestia-style concave screen-frame corners at the ends of an Edge-Flush bar.", "bool"),
         opt("screenFrame", "Screen Frame", "Wrap all 4 screen edges in a Caelestia-style concave frame that encloses desktop windows.", "bool"),
         opt("popupFuse", "Fuse Popups", "Grow popup cards seamlessly out of the bar with Caelestia fillets (disabled automatically in Islands mode).", "bool"),

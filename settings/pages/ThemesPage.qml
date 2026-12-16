@@ -314,6 +314,7 @@ Item {
             }
 
             Rectangle {
+                id: wallPreviewBox
                 width: parent.width
                 height: Math.round(width * 9 / 16 > 260 ? 260 : width * 9 / 16)
                 radius: Deck.radiusSmall
@@ -322,15 +323,74 @@ Item {
                 border.color: Deck.alpha(Deck.muted, 0.22)
                 clip: true
 
+                function _encodePath(p) {
+                    if (!p) return "";
+                    return "file://" + String(p).split("/").map(function(seg) {
+                        return encodeURIComponent(seg);
+                    }).join("/");
+                }
+
+                function _cropRect(img) {
+                    var iw = Math.max(img.implicitWidth, 1);
+                    var ih = Math.max(img.implicitHeight, 1);
+                    var bw = Math.max(wallPreviewBox.width - 2, 1);
+                    var bh = Math.max(wallPreviewBox.height - 2, 1);
+                    var s = Math.max(bw / iw, bh / ih);
+                    var w = bw / (iw * s);
+                    var h = bh / (ih * s);
+                    return Qt.vector4d((1.0 - w) * 0.5, (1.0 - h) * 0.5, w, h);
+                }
+
                 Image {
                     anchors.fill: parent
                     anchors.margins: 1
-                    visible: status === Image.Ready
-                    source: ThemesService.wallpaper.path ? "file://" + encodeURI(String(ThemesService.wallpaper.path)) : ""
-                    fillMode: Image.PreserveAspectFit
+                    visible: status === Image.Ready && ThemesService.wallFxPreviewPhase === "idle"
+                    source: ThemesService.wallpaper.path ? wallPreviewBox._encodePath(ThemesService.wallpaper.path) : ""
+                    fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: false
                     sourceSize.width: 960
+                }
+
+                Image {
+                    id: previewOldImg
+                    visible: false
+                    asynchronous: true
+                    cache: true
+                    source: ThemesService.wallFxPreviewPhase !== "idle" ? wallPreviewBox._encodePath(ThemesService.wallFxPreviewOldPath) : ""
+                    sourceSize.width: 960
+                }
+
+                Image {
+                    id: previewNewImg
+                    visible: false
+                    asynchronous: true
+                    cache: true
+                    source: ThemesService.wallFxPreviewPhase !== "idle" ? wallPreviewBox._encodePath(ThemesService.wallFxPreviewNewPath) : ""
+                    sourceSize.width: 960
+                }
+
+                ShaderEffect {
+                    id: previewFxShader
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    visible: ThemesService.wallFxPreviewPhase !== "idle"
+                        && previewOldImg.status === Image.Ready
+                        && previewNewImg.status === Image.Ready
+
+                    property var oldTex: previewOldImg
+                    property var newTex: previewNewImg
+                    property real t: ThemesService.wallFxPreviewT
+                    property real kind: ThemesService.wallFxPreviewKindIndex
+                    property real dir: ThemesService.wallFxPreviewDirIndex
+                    property real sw: Math.max(width, 1)
+                    property real sh: Math.max(height, 1)
+                    property real _pad0: 0.0
+                    property real _pad1: 0.0
+                    property vector4d cropOld: wallPreviewBox._cropRect(previewOldImg)
+                    property vector4d cropNew: wallPreviewBox._cropRect(previewNewImg)
+
+                    fragmentShader: ThemesService.wallFxShaderUrl
                 }
 
                 Text {
@@ -340,6 +400,52 @@ Item {
                     font.family: Deck.smallFontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     color: Deck.muted
+                }
+            }
+        }
+
+        // Wallpaper Transitions (per-animation toggles + 1-click live preview)
+        SectionCard {
+            visible: root.activeSubTab === "wallpaper"
+            width: viewport.innerWidth
+            cardPadding: Deck.space16
+            spacing: Deck.space4
+            title: "Wallpaper Transitions"
+            subtitle: "Enable or disable GPU transition animations played when switching wallpapers."
+
+            headerAction: ToggleSwitch {
+                label: ThemesService.wallFxEnabled ? "Enabled" : "Off"
+                checked: ThemesService.wallFxEnabled
+                onToggled: ThemesService.setWallFxEnabled(!ThemesService.wallFxEnabled)
+            }
+
+            Repeater {
+                model: ThemesService.wallFxTransitions
+                delegate: ControlRow {
+                    id: fxRow
+                    required property var modelData
+                    required property int index
+                    showCardChrome: false
+                    showDivider: index > 0
+                    groupControls: false
+                    cardPadding: Deck.space8
+                    title: String(fxRow.modelData.label || "")
+                    description: String(fxRow.modelData.description || "")
+                    opacity: ThemesService.wallFxEnabled ? 1.0 : 0.45
+
+                    ActionButton {
+                        text: ThemesService.wallFxPreviewing === fxRow.modelData.id ? "Playing…" : "Preview"
+                        compact: true
+                        variant: ThemesService.wallFxPreviewing === fxRow.modelData.id ? "accent" : "neutral"
+                        enabled: ThemesService.wallFxEnabled && ThemesService.wallFxPreviewing.length === 0
+                        onClicked: ThemesService.previewWallFxTransition(fxRow.modelData.id)
+                    }
+
+                    ToggleSwitch {
+                        checked: ThemesService.isWallFxTransitionEnabled(fxRow.modelData.id)
+                        enabled: ThemesService.wallFxEnabled
+                        onToggled: ThemesService.toggleWallFxTransition(fxRow.modelData.id)
+                    }
                 }
             }
         }

@@ -96,6 +96,18 @@ Item {
         }
         return out;
     }
+    function _optionControlsEnabled(option) {
+        var optionId = option && option.id ? String(option.id) : "";
+        var dependencyId = "";
+        if (optionId.indexOf("decoration.blur.") === 0 && optionId !== "decoration.blur.enabled") {
+            dependencyId = "decoration.blur.enabled";
+        } else if (optionId.indexOf("decoration.shadow.") === 0 && optionId !== "decoration.shadow.enabled") {
+            dependencyId = "decoration.shadow.enabled";
+        }
+        if (dependencyId.length === 0) return true;
+        var dependency = SettingsService.findOption(dependencyId);
+        return !dependency || !!SettingsService.effectiveValue(dependency);
+    }
     readonly property var groupedLeftOptions: root.section === "appearance"
         ? _appearanceSideOptions(root.filteredOptions, true)
         : _orderedDesktopOptions(root.filteredOptions, true)
@@ -307,6 +319,7 @@ Item {
                         currentValue: SettingsService.effectiveValue(optRowPair.modelData.left)
                         modified: SettingsService.isOptionModified(optRowPair.modelData.left)
                         hasOverride: SettingsService.hasOverride(optRowPair.modelData.left)
+                        enabled: root._optionControlsEnabled(optRowPair.modelData.left)
                         onValueEdited: function(optionId, newValue) {
                             SettingsService.setDraft(optionId, newValue);
                         }
@@ -324,6 +337,7 @@ Item {
                         currentValue: optRowPair.hasRight ? SettingsService.effectiveValue(optRowPair.modelData.right) : null
                         modified: optRowPair.hasRight ? SettingsService.isOptionModified(optRowPair.modelData.right) : false
                         hasOverride: optRowPair.hasRight ? SettingsService.hasOverride(optRowPair.modelData.right) : false
+                        enabled: !optRowPair.hasRight || root._optionControlsEnabled(optRowPair.modelData.right)
                         onValueEdited: function(optionId, newValue) {
                             SettingsService.setDraft(optionId, newValue);
                         }
@@ -368,6 +382,7 @@ Item {
                         currentValue: SettingsService.effectiveValue(modelData)
                         modified: SettingsService.isOptionModified(modelData)
                         hasOverride: SettingsService.hasOverride(modelData)
+                        enabled: root._optionControlsEnabled(modelData)
                         onValueEdited: function(optionId, newValue) {
                             SettingsService.setDraft(optionId, newValue);
                         }
@@ -403,6 +418,7 @@ Item {
                         currentValue: SettingsService.effectiveValue(modelData)
                         modified: SettingsService.isOptionModified(modelData)
                         hasOverride: SettingsService.hasOverride(modelData)
+                        enabled: root._optionControlsEnabled(modelData)
                         onValueEdited: function(optionId, newValue) {
                             SettingsService.setDraft(optionId, newValue);
                         }

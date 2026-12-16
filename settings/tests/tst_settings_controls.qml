@@ -50,6 +50,12 @@ TestCase {
         value: "0xee0b0e10"
     }
 
+    SettingRow {
+        id: fadedSettingRow
+        option: ({ id: "decoration.blur.size", label: "Blur Size", type: "int", capable: true })
+        enabled: false
+    }
+
     DisplayControlLogic {
         id: dispLogic
     }
@@ -353,6 +359,14 @@ TestCase {
         compare(enumLogic.enumOptionLabel(null), "Default");
         compare(enumLogic.enumOptionLabel("flat"), "flat");
         compare(enumLogic.enumOptionLabel("adaptive"), "adaptive");
+    }
+
+    function test_disabled_setting_row_is_faded() {
+        compare(fadedSettingRow.enabled, false);
+        compare(fadedSettingRow.opacity, 0.45);
+        fadedSettingRow.enabled = true;
+        compare(fadedSettingRow.opacity, 1);
+        fadedSettingRow.enabled = false;
     }
 
     function test_input_xkb_search_and_common_filter() {

@@ -8,8 +8,43 @@ Singleton {
     id: root
 
     readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
-    readonly property string wallpaperDirConfigPath: (Quickshell.env("HOME") || "/home/delata") + "/.config/hyprdeck/wallpaper-dir"
+    readonly property string homeDir: Quickshell.env("HOME") || "/home/delata"
+    readonly property string wallpaperDirConfigPath: homeDir + "/.config/hyprdeck/wallpaper-dir"
+    readonly property string wallFxConfigPath: homeDir + "/.config/quickshell/data/wallpaper-fx-settings.json"
+    readonly property string wallFxShaderUrl: "file://" + homeDir + "/.config/quickshell/shaders/wallpaper-fx.v17.frag.qsb"
+    readonly property string wallpaperListPath: homeDir + "/.config/quickshell/wallpaper-carousel/wallpapers.json"
     readonly property bool debugMode: Deck.env("SETTINGS_DEBUG") === "1"
+
+    readonly property var wallFxTransitions: [
+        { id: "glitch",       label: "Glitch Cut",     description: "Horizontal digital scanline slices with RGB split.",          dirCount: 4, scale: 1.0 },
+        { id: "whip",         label: "Whip Zoom",      description: "Kinetic radial motion-blur punch and snappy resolve.",        dirCount: 1, scale: 1.0 },
+        { id: "slices",       label: "Kinetic Slices", description: "Alternating ribbons rocketing off-screen.",                   dirCount: 2, scale: 1.0 },
+        { id: "spin",         label: "Whip Spin",      description: "High-energy rotational blur snap and unwind.",                dirCount: 2, scale: 1.0 },
+        { id: "disintegrate", label: "Disintegrate",   description: "Cyber particle wind blowing old wallpaper into sparks.",      dirCount: 2, scale: 1.15 },
+        { id: "hexgrid",      label: "Hex Grid",       description: "Sci-fi hexagonal shield wave with cyan rim pulse.",           dirCount: 4, scale: 1.55 },
+        { id: "shatter",      label: "Bullet Shatter", description: "10-shot SMG bullet impacts and falling glass shards.",        dirCount: 4, scale: 1.85 },
+        { id: "yamato",       label: "Yamato Portal",  description: "Cross-slash tearing open a dark dimensional void.",           dirCount: 4, scale: 2.3875 }
+    ]
+
+    property bool wallFxEnabled: true
+    property string wallFxMode: "random"
+    property int wallFxDurationMs: 800
+    property var wallFxEnabledList: ["glitch", "whip", "slices", "spin", "disintegrate", "hexgrid", "shatter", "yamato"]
+    property string wallFxPreviewing: ""
+    property bool _savingWallFx: false
+
+    // In-app 2-way GPU preview state (never touches the real desktop wallpaper)
+    property var _wallpaperList: []
+    property string wallFxPreviewPhase: "idle"      // "idle" | "forward" | "hold" | "backward"
+    property int wallFxPreviewKindIndex: 0
+    property int wallFxPreviewDirIndex: 0
+    property real wallFxPreviewT: 0.0
+    property real _wallFxPreviewElapsedMs: 0.0
+    property real _wallFxPreviewDurationMs: 800.0
+    property string wallFxPreviewOldPath: ""
+    property string wallFxPreviewNewPath: ""
+    property string _wallFxPreviewOrigPath: ""
+    property string _wallFxPreviewNextPath: ""
 
     property bool available: false
     property string wallpaperDir: "/mnt/BEWD/wallpaper bg/goated"
@@ -368,6 +403,204 @@ Singleton {
             if (exitCode !== 0 && root.error.length === 0) {
                 root.available = false;
                 root.error = "Themes probe exited with code " + exitCode;
+            }
+        }
+    }
+
+    function isWallFxTransitionEnabled(kindId) {
+        return (root.wallFxEnabledList || []).indexOf(String(kindId || "")) !== -1;
+    }
+
+    function _allWallFxIds() {
+        var out = [];
+        for (var i = 0; i < root.wallFxTransitions.length; i++) {
+            out.push(root.wallFxTransitions[i].id);
+        }
+        return out;
+    }
+
+    function _loadWallFxConfig() {
+        var raw = (typeof wallFxFile.text === "function")
+            ? wallFxFile.text()
+            : String(wallFxFile.text || "");
+        if (!raw || !raw.trim()) return;
+        try {
+            var d = JSON.parse(raw);
+            if (!d || typeof d !== "object") return;
+            if (typeof d.enabled === "boolean") root.wallFxEnabled = d.enabled;
+            if (typeof d.transitionMode === "string" && d.transitionMode.length > 0) root.wallFxMode = d.transitionMode;
+            if (typeof d.durationMs === "number") root.wallFxDurationMs = Math.round(d.durationMs);
+            if (Array.isArray(d.enabledTransitions)) {
+                var valid = root._allWallFxIds();
+                var cleaned = [];
+                for (var i = 0; i < d.enabledTransitions.length; i++) {
+                    var k = String(d.enabledTransitions[i] || "");
+                    if (valid.indexOf(k) !== -1 && cleaned.indexOf(k) === -1) cleaned.push(k);
+                }
+                root.wallFxEnabledList = cleaned;
+            }
+        } catch (e) {
+            // Keep defaults if file is malformed
+        }
+    }
+
+    function _saveWallFxConfig() {
+        root._savingWallFx = true;
+        var payload = {
+            enabled: root.wallFxEnabled,
+            transitionMode: root.wallFxMode || "random",
+            durationMs: root.wallFxDurationMs || 800,
+            enabledTransitions: root.wallFxEnabledList || []
+        };
+        wallFxFile.setText(JSON.stringify(payload, null, 2) + "\n");
+        wallFxSaveCooldown.restart();
+    }
+
+    function setWallFxEnabled(en) {
+        root.wallFxEnabled = !!en;
+        root._saveWallFxConfig();
+    }
+
+    function toggleWallFxTransition(kindId) {
+        var id = String(kindId || "");
+        var cur = (root.wallFxEnabledList || []).slice();
+        var idx = cur.indexOf(id);
+        if (idx !== -1) {
+            cur.splice(idx, 1);
+        } else {
+            cur.push(id);
+        }
+        root.wallFxEnabledList = cur;
+        root._saveWallFxConfig();
+    }
+
+    function _loadWallpaperList() {
+        var raw = (typeof wallpaperListFile.text === "function")
+            ? wallpaperListFile.text()
+            : String(wallpaperListFile.text || "");
+        if (!raw || !raw.trim()) return;
+        try {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) root._wallpaperList = parsed;
+        } catch (e) {}
+    }
+
+    function _pickNextWallpaper(curPath) {
+        var list = root._wallpaperList || [];
+        if (list.length === 0) return "";
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && String(list[i].path || "") === curPath) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx >= 0 && list.length > 1) {
+            return String(list[(idx + 1) % list.length].path || "");
+        }
+        for (var j = 0; j < list.length; j++) {
+            var p = list[j] ? String(list[j].path || "") : "";
+            if (p && p !== curPath) return p;
+        }
+        return "";
+    }
+
+    function stopWallFxPreview() {
+        wallFxHoldTimer.stop();
+        root.wallFxPreviewPhase = "idle";
+        root.wallFxPreviewing = "";
+        root.wallFxPreviewT = 0.0;
+        root._wallFxPreviewElapsedMs = 0.0;
+    }
+
+    function previewWallFxTransition(kindId) {
+        var id = String(kindId || "");
+        var cur = root.wallpaper && root.wallpaper.path ? String(root.wallpaper.path) : "";
+        var next = root._pickNextWallpaper(cur);
+        if (!id || !cur || !next) return;
+
+        var kIdx = -1;
+        var item = null;
+        for (var i = 0; i < root.wallFxTransitions.length; i++) {
+            if (root.wallFxTransitions[i].id === id) {
+                kIdx = i;
+                item = root.wallFxTransitions[i];
+                break;
+            }
+        }
+        if (kIdx < 0 || !item) return;
+
+        wallFxHoldTimer.stop();
+        root.wallFxPreviewing = id;
+        root.wallFxPreviewKindIndex = kIdx;
+        root.wallFxPreviewDirIndex = Math.floor(Math.random() * (item.dirCount || 1));
+        root._wallFxPreviewDurationMs = Math.round(Math.max(150, root.wallFxDurationMs || 800) * (item.scale || 1.0));
+        root._wallFxPreviewOrigPath = cur;
+        root._wallFxPreviewNextPath = next;
+        root.wallFxPreviewOldPath = cur;
+        root.wallFxPreviewNewPath = next;
+        root._wallFxPreviewElapsedMs = 0.0;
+        root.wallFxPreviewT = 0.0;
+        root.wallFxPreviewPhase = "forward";
+    }
+
+    Timer {
+        id: wallFxSaveCooldown
+        interval: 250
+        repeat: false
+        onTriggered: root._savingWallFx = false
+    }
+
+    Timer {
+        id: wallFxHoldTimer
+        interval: 2000
+        repeat: false
+        onTriggered: {
+            if (root.wallFxPreviewPhase !== "hold") return;
+            root.wallFxPreviewOldPath = root._wallFxPreviewNextPath;
+            root.wallFxPreviewNewPath = root._wallFxPreviewOrigPath;
+            root._wallFxPreviewElapsedMs = 0.0;
+            root.wallFxPreviewT = 0.0;
+            root.wallFxPreviewPhase = "backward";
+        }
+    }
+
+    FrameAnimation {
+        running: root.wallFxPreviewPhase === "forward" || root.wallFxPreviewPhase === "backward"
+        onTriggered: {
+            var dtMs = Math.min(Math.max(frameTime * 1000.0, 1.0), 40.0);
+            root._wallFxPreviewElapsedMs += dtMs;
+            root.wallFxPreviewT = Math.min(1.0, root._wallFxPreviewElapsedMs / Math.max(150.0, root._wallFxPreviewDurationMs));
+            if (root.wallFxPreviewT >= 1.0) {
+                if (root.wallFxPreviewPhase === "forward") {
+                    root.wallFxPreviewPhase = "hold";
+                    wallFxHoldTimer.restart();
+                } else {
+                    root.stopWallFxPreview();
+                }
+            }
+        }
+    }
+
+    FileView {
+        id: wallpaperListFile
+        path: root.wallpaperListPath
+        blockLoading: true
+        watchChanges: true
+        onLoaded: root._loadWallpaperList()
+        onFileChanged: wallpaperListFile.reload()
+    }
+
+    FileView {
+        id: wallFxFile
+        path: root.wallFxConfigPath
+        blockLoading: true
+        watchChanges: true
+        atomicWrites: true
+        onLoaded: root._loadWallFxConfig()
+        onFileChanged: {
+            if (!root._savingWallFx) {
+                wallFxFile.reload();
             }
         }
     }

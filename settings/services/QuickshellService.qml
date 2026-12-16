@@ -18,6 +18,7 @@ Singleton {
         preset: "default",
         barPosition: "top",
         barStyle: "floating",
+        showArchLogo: true,
         barHeight: 38,
         barEdgeMargin: 8,
         barSideMargin: 14,
