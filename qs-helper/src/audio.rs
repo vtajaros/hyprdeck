@@ -6,37 +6,37 @@ use std::thread;
 use std::time::Duration;
 
 #[derive(Serialize, Clone)]
-struct AudioDevice {
-    name: String,
-    description: String,
-    kind: String,
-    is_default: bool,
-    mute: bool,
-    volume_percent: i64,
-    balance_diff: i64,
-    running_state: String,
+pub(crate) struct AudioDevice {
+    pub(crate) name: String,
+    pub(crate) description: String,
+    pub(crate) kind: String,
+    pub(crate) is_default: bool,
+    pub(crate) mute: bool,
+    pub(crate) volume_percent: i64,
+    pub(crate) balance_diff: i64,
+    pub(crate) running_state: String,
 }
 
 #[derive(Serialize, Clone)]
-struct AudioStream {
-    index: i64,
-    name: String,
-    app: String,
-    sink: String,
-    volume: i64,
-    mute: bool,
-    balance_diff: i64,
+pub(crate) struct AudioStream {
+    pub(crate) index: i64,
+    pub(crate) name: String,
+    pub(crate) app: String,
+    pub(crate) sink: String,
+    pub(crate) volume: i64,
+    pub(crate) mute: bool,
+    pub(crate) balance_diff: i64,
 }
 
 #[derive(Serialize)]
-struct AudioState {
-    available: bool,
-    default_sink: String,
-    default_source: String,
-    outputs: Vec<AudioDevice>,
-    inputs: Vec<AudioDevice>,
-    streams: Vec<AudioStream>,
-    error: Option<String>,
+pub(crate) struct AudioState {
+    pub(crate) available: bool,
+    pub(crate) default_sink: String,
+    pub(crate) default_source: String,
+    pub(crate) outputs: Vec<AudioDevice>,
+    pub(crate) inputs: Vec<AudioDevice>,
+    pub(crate) streams: Vec<AudioStream>,
+    pub(crate) error: Option<String>,
 }
 
 fn run_pactl(args: &[&str]) -> (bool, String, String) {
@@ -280,7 +280,7 @@ fn probe_audio_internal(include_streams: bool) -> AudioState {
     }
 }
 
-fn probe_audio_state() -> AudioState {
+pub(crate) fn probe_audio_state() -> AudioState {
     probe_audio_internal(true)
 }
 
@@ -302,6 +302,90 @@ fn validate_node_name(name: &str) -> Result<String, String> {
 fn find_dev<'a>(state: &'a AudioState, is_sink: bool, name: &str) -> Option<&'a AudioDevice> {
     let list = if is_sink { &state.outputs } else { &state.inputs };
     list.iter().find(|d| d.name == name)
+}
+
+fn find_stream<'a>(state: &'a AudioState, index: i64) -> Option<&'a AudioStream> {
+    state.streams.iter().find(|s| s.index == index)
+}
+
+fn parse_stream_index(raw: &str) -> Result<i64, String> {
+    raw.trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|&n| n >= 0)
+        .ok_or_else(|| format!("Invalid stream index: {raw}"))
+}
+
+fn op_stream_volume(index_raw: &str, pct_raw: &str) -> i32 {
+    let index = match parse_stream_index(index_raw) {
+        Ok(i) => i,
+        Err(e) => return emit_json(json!({"ok": false, "before": null, "after": null, "error": e}), false),
+    };
+    let target_pct = match pct_raw.parse::<f64>() {
+        Ok(f) if f.is_finite() => (f.round() as i64).clamp(0, 100),
+        _ => return emit_json(json!({"ok": false, "before": null, "after": null, "error": format!("Invalid volume: {pct_raw}")}), false),
+    };
+
+    let before_state = probe_audio_state();
+    if !before_state.available {
+        return emit_json(json!({"ok": false, "before": null, "after": null, "error": before_state.error.unwrap_or_else(|| "Audio daemon unavailable.".into())}), false);
+    }
+    let Some(before_stream) = find_stream(&before_state, index).cloned() else {
+        return emit_json(json!({"ok": false, "before": null, "after": null, "error": format!("Unknown stream index: {index}")}), false);
+    };
+
+    let idx_arg = index.to_string();
+    let pct_arg = format!("{target_pct}%");
+    let (ok, _, stderr) = run_pactl(&["set-sink-input-volume", &idx_arg, &pct_arg]);
+    if !ok {
+        return emit_json(json!({"ok": false, "before": before_stream, "after": null, "error": stderr.trim()}), false);
+    }
+
+    let after_state = probe_audio_state();
+    let Some(after_stream) = find_stream(&after_state, index).cloned() else {
+        return emit_json(json!({"ok": false, "before": before_stream, "after": null, "error": "Stream vanished during readback."}), false);
+    };
+    if (after_stream.volume - target_pct).abs() > 1 {
+        return emit_json(json!({"ok": false, "before": before_stream, "after": after_stream, "error": format!("Stream volume readback mismatch: expected {target_pct}%, got {}%.", after_stream.volume)}), false);
+    }
+    emit_json(json!({"ok": true, "before": before_stream, "after": after_stream, "error": null}), true)
+}
+
+fn op_stream_mute(index_raw: &str, mode_raw: &str) -> i32 {
+    let index = match parse_stream_index(index_raw) {
+        Ok(i) => i,
+        Err(e) => return emit_json(json!({"ok": false, "before": null, "after": null, "error": e}), false),
+    };
+    let mute_arg = match mode_raw.trim().to_lowercase().as_str() {
+        "1" | "true" | "mute" | "on" => "1",
+        "0" | "false" | "unmute" | "off" => "0",
+        "toggle" => "toggle",
+        other => return emit_json(json!({"ok": false, "before": null, "after": null, "error": format!("Invalid mute mode: {other}")}), false),
+    };
+
+    let before_state = probe_audio_state();
+    if !before_state.available {
+        return emit_json(json!({"ok": false, "before": null, "after": null, "error": before_state.error.unwrap_or_else(|| "Audio daemon unavailable.".into())}), false);
+    }
+    let Some(before_stream) = find_stream(&before_state, index).cloned() else {
+        return emit_json(json!({"ok": false, "before": null, "after": null, "error": format!("Unknown stream index: {index}")}), false);
+    };
+    let expected_mute = if mute_arg == "toggle" { !before_stream.mute } else { mute_arg == "1" };
+
+    let idx_arg = index.to_string();
+    let (ok, _, stderr) = run_pactl(&["set-sink-input-mute", &idx_arg, mute_arg]);
+    if !ok {
+        return emit_json(json!({"ok": false, "before": before_stream, "after": null, "error": stderr.trim()}), false);
+    }
+
+    let after_state = probe_audio_state();
+    let Some(after_stream) = find_stream(&after_state, index).cloned() else {
+        return emit_json(json!({"ok": false, "before": before_stream, "after": null, "error": "Stream vanished during readback."}), false);
+    };
+    if after_stream.mute != expected_mute {
+        return emit_json(json!({"ok": false, "before": before_stream, "after": after_stream, "error": "Stream mute readback mismatch."}), false);
+    }
+    emit_json(json!({"ok": true, "before": before_stream, "after": after_stream, "error": null}), true)
 }
 
 fn emit_json(v: Value, ok: bool) -> i32 {
@@ -432,14 +516,17 @@ pub fn cmd_audio(args: &[String]) -> i32 {
                 }
             }
         }
+        "meter" => crate::audio_meter::cmd_audio_meter(&args[1..]),
         "sink-volume" if args.len() >= 3 => op_volume(true, &args[1], &args[2]),
         "source-volume" if args.len() >= 3 => op_volume(false, &args[1], &args[2]),
         "sink-mute" if args.len() >= 3 => op_mute(true, &args[1], &args[2]),
         "source-mute" if args.len() >= 3 => op_mute(false, &args[1], &args[2]),
+        "stream-volume" if args.len() >= 3 => op_stream_volume(&args[1], &args[2]),
+        "stream-mute" if args.len() >= 3 => op_stream_mute(&args[1], &args[2]),
         "default-sink" if args.len() >= 2 => op_default(true, &args[1]),
         "default-source" if args.len() >= 2 => op_default(false, &args[1]),
         _ => {
-            eprintln!("Usage: hyprdeck-qs-helper audio <state|sink-volume|source-volume|sink-mute|source-mute|default-sink|default-source> ...");
+            eprintln!("Usage: hyprdeck-qs-helper audio <state|meter|sink-volume|source-volume|sink-mute|source-mute|stream-volume|stream-mute|default-sink|default-source> ...");
             2
         }
     }
@@ -480,5 +567,9 @@ mod tests {
         assert!(validate_node_name("42").is_err());
         assert!(validate_node_name("  ").is_err());
         assert_eq!(validate_node_name(" alsa_output.test ").unwrap(), "alsa_output.test");
+
+        assert_eq!(parse_stream_index("42").unwrap(), 42);
+        assert!(parse_stream_index("-1").is_err());
+        assert!(parse_stream_index("abc").is_err());
     }
 }

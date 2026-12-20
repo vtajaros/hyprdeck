@@ -16,17 +16,24 @@ Singleton {
     property var outputs: []
     property var inputs: []
     property var streams: []
+    property var sinkLevels: ({})
+    property var sourceLevels: ({})
+    property var streamLevels: ({})
+    property string testingSource: ""
     property bool loading: false
     property bool busy: false
     property string error: ""
     property string statusMessage: ""
     property bool pollingEnabled: false
+    property bool pausePolling: false
+    property var _pendingLiveCmd: null
+    property bool _reloadAfterLive: false
 
     Timer {
         id: pollTimer
         interval: 1000
         repeat: true
-        running: root.pollingEnabled && !root.busy && !stateProc.running
+        running: root.pollingEnabled && !root.busy && !stateProc.running && !liveVolProc.running && !root.pausePolling
         onTriggered: root.reload(true)
     }
 
@@ -57,16 +64,103 @@ Singleton {
         root._runOp([Deck.helperBin, "audio", sub, String(name), String(n)]);
     }
 
+    function setVolumeLive(kind, name, pct, reloadAfter) {
+        var node = String(name || "").trim();
+        if (node.length === 0) return;
+        var k = (String(kind || "sink").toLowerCase() === "source") ? "source" : "sink";
+        var sub = (k === "source") ? "set-source-volume" : "set-sink-volume";
+        var n = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        root._enqueueLiveVol(["pactl", sub, node, String(n) + "%"], !!reloadAfter);
+    }
+
     function setMute(kind, name, mode) {
         var k = (String(kind || "sink").toLowerCase() === "source") ? "source" : "sink";
         var sub = (k === "source") ? "source-mute" : "sink-mute";
         root._runOp([Deck.helperBin, "audio", sub, String(name), String(mode)]);
     }
 
+    function setStreamVolume(index, pct) {
+        var idx = Math.round(Number(index));
+        if (!isFinite(idx) || idx < 0) return;
+        var n = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        root._runOp([Deck.helperBin, "audio", "stream-volume", String(idx), String(n)]);
+    }
+
+    function setStreamVolumeLive(index, pct, reloadAfter) {
+        var idx = Math.round(Number(index));
+        if (!isFinite(idx) || idx < 0) return;
+        var n = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        root._enqueueLiveVol(["pactl", "set-sink-input-volume", String(idx), String(n) + "%"], !!reloadAfter);
+    }
+
+    function setStreamMute(index, mode) {
+        var idx = Math.round(Number(index));
+        if (!isFinite(idx) || idx < 0) return;
+        root._runOp([Deck.helperBin, "audio", "stream-mute", String(idx), String(mode)]);
+    }
+
+    function toggleTestSource(name) {
+        var n = String(name || "").trim();
+        if (n.length === 0 || root.testingSource === n) {
+            root.testingSource = "";
+            root.sourceLevels = ({});
+        } else {
+            root.testingSource = n;
+        }
+        root._restartMeter();
+    }
+
+    function _restartMeter() {
+        if (!root.pollingEnabled || !root.available) {
+            meterProc.running = false;
+            return;
+        }
+        meterProc.running = false;
+        Qt.callLater(function() {
+            if (root.pollingEnabled && root.available) {
+                meterProc.running = true;
+            }
+        });
+    }
+
+    onPollingEnabledChanged: {
+        if (!pollingEnabled) {
+            root.testingSource = "";
+        }
+    }
+
     function setDefault(kind, name) {
         var k = (String(kind || "sink").toLowerCase() === "source") ? "source" : "sink";
         var sub = (k === "source") ? "default-source" : "default-sink";
         root._runOp([Deck.helperBin, "audio", sub, String(name)]);
+    }
+
+    function _enqueueLiveVol(cmd, reloadAfter) {
+        if (reloadAfter) {
+            root._reloadAfterLive = true;
+        }
+        if (liveVolProc.running) {
+            root._pendingLiveCmd = cmd;
+            return;
+        }
+        root._pendingLiveCmd = null;
+        liveVolProc.command = cmd;
+        liveVolProc.running = true;
+    }
+
+    function _drainLiveVol() {
+        if (liveVolProc.running) return;
+        if (root._pendingLiveCmd) {
+            var next = root._pendingLiveCmd;
+            root._pendingLiveCmd = null;
+            liveVolProc.command = next;
+            liveVolProc.running = true;
+            return;
+        }
+        if (root._reloadAfterLive && !root.pausePolling) {
+            root._reloadAfterLive = false;
+            root.reload(true);
+        }
     }
 
     function _runOp(cmd) {
@@ -92,7 +186,9 @@ Singleton {
                 }
                 try {
                     var data = JSON.parse(txt);
-                    root._applyState(data);
+                    if (!root.pausePolling) {
+                        root._applyState(data);
+                    }
                 } catch (e) {
                     root.available = false;
                     root.error = "Failed to parse audio state JSON: " + e.message;
@@ -153,6 +249,41 @@ Singleton {
             root.busy = false;
             if (exitCode !== 0 && root.error.length === 0) {
                 root.error = "Audio command exited with code " + exitCode;
+            }
+        }
+    }
+
+    Process {
+        id: liveVolProc
+        workingDirectory: root.rootPath
+        onExited: function() {
+            Qt.callLater(root._drainLiveVol);
+        }
+    }
+
+    Process {
+        id: meterProc
+        workingDirectory: root.rootPath
+        command: root.testingSource.length > 0
+            ? [Deck.helperBin, "audio", "meter", "--test-source", root.testingSource]
+            : [Deck.helperBin, "audio", "meter"]
+        running: root.pollingEnabled && root.available
+        stdout: SplitParser {
+            onRead: function(line) {
+                if (!line || line.trim().length === 0) return;
+                try {
+                    var msg = JSON.parse(line);
+                    if (msg.sinks) root.sinkLevels = msg.sinks;
+                    if (msg.sources) root.sourceLevels = msg.sources;
+                    if (msg.streams) root.streamLevels = msg.streams;
+                } catch (e) {}
+            }
+        }
+        onRunningChanged: {
+            if (!running) {
+                root.sinkLevels = ({});
+                root.sourceLevels = ({});
+                root.streamLevels = ({});
             }
         }
     }

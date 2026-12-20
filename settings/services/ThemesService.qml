@@ -16,20 +16,18 @@ Singleton {
     readonly property bool debugMode: Deck.env("SETTINGS_DEBUG") === "1"
 
     readonly property var wallFxTransitions: [
-        { id: "glitch",       label: "Glitch Cut",     description: "Horizontal digital scanline slices with RGB split.",          dirCount: 4, scale: 1.0 },
-        { id: "whip",         label: "Whip Zoom",      description: "Kinetic radial motion-blur punch and snappy resolve.",        dirCount: 1, scale: 1.0 },
-        { id: "slices",       label: "Kinetic Slices", description: "Alternating ribbons rocketing off-screen.",                   dirCount: 2, scale: 1.0 },
-        { id: "spin",         label: "Whip Spin",      description: "High-energy rotational blur snap and unwind.",                dirCount: 2, scale: 1.0 },
-        { id: "disintegrate", label: "Disintegrate",   description: "Cyber particle wind blowing old wallpaper into sparks.",      dirCount: 2, scale: 1.15 },
-        { id: "hexgrid",      label: "Hex Grid",       description: "Sci-fi hexagonal shield wave with cyan rim pulse.",           dirCount: 4, scale: 1.55 },
-        { id: "shatter",      label: "Bullet Shatter", description: "10-shot SMG bullet impacts and falling glass shards.",        dirCount: 4, scale: 1.85 },
-        { id: "yamato",       label: "Yamato Portal",  description: "Cross-slash tearing open a dark dimensional void.",           dirCount: 4, scale: 2.3875 }
+        { id: "glitch",       kindIndex: 0, label: "Glitch Cut",     description: "Horizontal digital scanline slices with RGB split.",          dirCount: 4, scale: 1.0 },
+        { id: "whip",         kindIndex: 1, label: "Whip Zoom",      description: "Kinetic radial motion-blur punch and snappy resolve.",        dirCount: 1, scale: 1.0 },
+        { id: "disintegrate", kindIndex: 4, label: "Disintegrate",   description: "Cyber particle wind blowing old wallpaper into sparks.",      dirCount: 2, scale: 1.15 },
+        { id: "hexgrid",      kindIndex: 5, label: "Hex Grid",       description: "Sci-fi hexagonal shield wave with cyan rim pulse.",           dirCount: 4, scale: 1.55 },
+        { id: "shatter",      kindIndex: 6, label: "Bullet Shatter", description: "10-shot SMG bullet impacts and falling glass shards.",        dirCount: 4, scale: 1.85 },
+        { id: "yamato",       kindIndex: 7, label: "Yamato Portal",  description: "Cross-slash tearing open a dark dimensional void.",           dirCount: 4, scale: 2.3875 }
     ]
 
     property bool wallFxEnabled: true
     property string wallFxMode: "random"
     property int wallFxDurationMs: 800
-    property var wallFxEnabledList: ["glitch", "whip", "slices", "spin", "disintegrate", "hexgrid", "shatter", "yamato"]
+    property var wallFxEnabledList: ["glitch", "whip", "disintegrate", "hexgrid", "shatter", "yamato"]
     property string wallFxPreviewing: ""
     property bool _savingWallFx: false
 
@@ -532,7 +530,7 @@ Singleton {
 
         wallFxHoldTimer.stop();
         root.wallFxPreviewing = id;
-        root.wallFxPreviewKindIndex = kIdx;
+        root.wallFxPreviewKindIndex = (item.kindIndex !== undefined) ? item.kindIndex : kIdx;
         root.wallFxPreviewDirIndex = Math.floor(Math.random() * (item.dirCount || 1));
         root._wallFxPreviewDurationMs = Math.round(Math.max(150, root.wallFxDurationMs || 800) * (item.scale || 1.0));
         root._wallFxPreviewOrigPath = cur;
@@ -553,12 +551,10 @@ Singleton {
 
     Timer {
         id: wallFxHoldTimer
-        interval: 2000
+        interval: 1000
         repeat: false
         onTriggered: {
             if (root.wallFxPreviewPhase !== "hold") return;
-            root.wallFxPreviewOldPath = root._wallFxPreviewNextPath;
-            root.wallFxPreviewNewPath = root._wallFxPreviewOrigPath;
             root._wallFxPreviewElapsedMs = 0.0;
             root.wallFxPreviewT = 0.0;
             root.wallFxPreviewPhase = "backward";

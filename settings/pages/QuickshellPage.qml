@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import "../theme"
 import "../shared_components"
 import "../components"
@@ -45,11 +46,10 @@ Item {
         opt("barHeight", "Bar Height", "Height of the bar in pixels.", "int", { min: 28, max: 52, step: 1 }),
         opt("barEdgeMargin", "Edge Margin", "Gap between the bar and top/bottom screen edge (ignored in Flush mode).", "int", { min: 0, max: 24, step: 1 }),
         opt("barSideMargin", "Side Margin", "Left and right screen margin for the bar (ignored in Flush mode).", "int", { min: 0, max: 48, step: 2 }),
-        opt("barRadius", "Bar Corners", "Corner rounding of the bar/islands, or concave screen-frame corner radius in Flush mode.", "int", { min: 0, max: 24, step: 1 }),
+        opt("barRadius", "Shell Corners", "Unified corner rounding for the bar, screen frame, and all fused drawers & popups.", "int", { min: 0, max: 24, step: 1 }),
         opt("screenFrameThickness", "Frame Thickness", "Thickness of the enclosing screen-frame rails in pixels.", "int", { min: 4, max: 18, step: 1 }),
         opt("barBorderWidth", "Border Width", "Border thickness around the bar and fused popups.", "int", { min: 0, max: 4, step: 1 }),
-        opt("barShadowRange", "Shadow Range", "Blur radius of the bar and popup drop shadow in pixels.", "int", { min: 4, max: 36, step: 2 }),
-        opt("popupRadius", "Popup Corners", "Outer corner rounding for popup cards and clipboard drawer.", "int", { min: 0, max: 20, step: 1 })
+        opt("barShadowRange", "Shadow Range", "Blur radius of the bar and popup drop shadow in pixels.", "int", { min: 4, max: 36, step: 2 })
     ]
 
     readonly property var wsLeftOpts: [
@@ -84,7 +84,9 @@ Item {
     readonly property var mediaLeftOpts: [
         opt("showMediaPill", "Show Media Pill", "Display the active media player pill in the top bar.", "bool"),
         opt("mediaMarqueeWidth", "Marquee Width", "Maximum text width of the scrolling media pill in the bar.", "int", { min: 120, max: 360, step: 10 }),
-        opt("mediaArtRadius", "Cover Corners", "Corner rounding for album art / video thumbnails in the music popup (0 = sharp rectangle).", "int", { min: 0, max: 16, step: 1 })
+        opt("mediaArtRadius", "Cover Corners", "Corner rounding for album art / video thumbnails in the music popup (0 = sharp rectangle).", "int", { min: 0, max: 16, step: 1 }),
+        opt("mediaControlStyle", "Controls Layout", "Playback control layout in the music drawer: horizontal capsule bar or circular iPod click wheel.", "enum", { enum_values: ["capsule", "wheel"] }),
+        opt("mediaShaderEffects", "Hardware Shaders", "Enable realistic recessed glass screen and brushed anodized metallic control shaders in the music drawer.", "bool")
     ]
 
     readonly property var visPlayerOpts: [
@@ -380,6 +382,15 @@ Item {
                             color: Deck.muted
                         }
                     }
+                }
+
+                Text {
+                    width: parent.width
+                    text: "Location: " + ((Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell/yt-previews")
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: Deck.muted
+                    elide: Text.ElideMiddle
                 }
             }
 

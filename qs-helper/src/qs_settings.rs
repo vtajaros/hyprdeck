@@ -131,6 +131,8 @@ const QS_WRITE_KEYS: &[&str] = &[
     "showMediaPill",
     "mediaMarqueeWidth",
     "mediaArtRadius",
+    "mediaControlStyle",
+    "mediaShaderEffects",
     "showTray",
     "trayStyle",
     "trayIconSize",

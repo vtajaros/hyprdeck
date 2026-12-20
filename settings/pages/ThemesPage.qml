@@ -378,8 +378,8 @@ Item {
                         && previewOldImg.status === Image.Ready
                         && previewNewImg.status === Image.Ready
 
-                    property var oldTex: previewOldImg
-                    property var newTex: previewNewImg
+                    property var oldTex: ThemesService.wallFxPreviewPhase === "backward" ? previewNewImg : previewOldImg
+                    property var newTex: ThemesService.wallFxPreviewPhase === "backward" ? previewOldImg : previewNewImg
                     property real t: ThemesService.wallFxPreviewT
                     property real kind: ThemesService.wallFxPreviewKindIndex
                     property real dir: ThemesService.wallFxPreviewDirIndex
@@ -387,8 +387,8 @@ Item {
                     property real sh: Math.max(height, 1)
                     property real _pad0: 0.0
                     property real _pad1: 0.0
-                    property vector4d cropOld: wallPreviewBox._cropRect(previewOldImg)
-                    property vector4d cropNew: wallPreviewBox._cropRect(previewNewImg)
+                    property vector4d cropOld: wallPreviewBox._cropRect(oldTex)
+                    property vector4d cropNew: wallPreviewBox._cropRect(newTex)
 
                     fragmentShader: ThemesService.wallFxShaderUrl
                 }

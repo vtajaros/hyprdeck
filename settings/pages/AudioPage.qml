@@ -17,6 +17,236 @@ Item {
     readonly property var outputParts: audioLogic.partitionDevices(AudioService.outputs)
     readonly property var inputParts: audioLogic.partitionDevices(AudioService.inputs)
 
+    function volumeIcon(pct, isMuted, isInput) {
+        if (isInput) return isMuted ? "󰍭" : "󰍬";
+        if (isMuted || pct <= 0) return "󰝟";
+        if (pct < 34) return "󰕿";
+        if (pct < 67) return "󰖀";
+        return "󰕾";
+    }
+
+    function appIconFor(appName) {
+        var s = String(appName || "").toLowerCase();
+        if (s.indexOf("firefox") !== -1 || s.indexOf("zen") !== -1) return "󰈹";
+        if (s.indexOf("chrome") !== -1 || s.indexOf("chromium") !== -1 || s.indexOf("brave") !== -1) return "󰊯";
+        if (s.indexOf("spotify") !== -1) return "󰓇";
+        if (s.indexOf("discord") !== -1 || s.indexOf("vesktop") !== -1) return "󰙯";
+        if (s.indexOf("vlc") !== -1) return "󰕼";
+        if (s.indexOf("mpv") !== -1) return "󰐹";
+        if (s.indexOf("steam") !== -1) return "󰓓";
+        return "󰎆";
+    }
+
+    component MixerSliderRow: Item {
+        id: sliderRoot
+        property int value: 0
+        property int displayMax: 150
+        property real level: 0.0
+        property bool showMeter: true
+        property bool muted: false
+        property bool isInput: false
+        property bool interactive: true
+        signal liveChanged(int pct)
+        signal committed(int pct)
+        signal muteToggled()
+
+        property bool dragging: false
+        property int dragPct: 0
+        property int pendingPct: -1
+        readonly property int effectivePct: dragging
+            ? dragPct
+            : (pendingPct >= 0 ? pendingPct : audioLogic.clampVolume(value, 100))
+        readonly property int shownPct: dragging
+            ? dragPct
+            : (pendingPct >= 0 ? pendingPct : audioLogic.clampVolume(value, displayMax))
+        readonly property real ratio: Math.max(0, Math.min(1, effectivePct / 100.0))
+        readonly property real effectiveLevel: muted ? 0.0 : Math.max(0, Math.min(1, Number(level) || 0))
+
+        onValueChanged: {
+            if (!dragging && pendingPct >= 0) {
+                pendingPct = -1;
+                pendingResetTimer.stop();
+            }
+        }
+
+        Timer {
+            id: pendingResetTimer
+            interval: 400
+            repeat: false
+            onTriggered: sliderRoot.pendingPct = -1
+        }
+
+        height: 28
+
+        // Inline Mute Icon Button (left of slider)
+        Rectangle {
+            id: muteBtn
+            x: 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: 28
+            height: 28
+            radius: Deck.radiusSmall
+            color: sliderRoot.muted
+                ? Deck.alpha(Deck.critical, muteMouse.containsMouse ? 0.26 : 0.16)
+                : (muteMouse.containsMouse ? Deck.alpha(Deck.accent, 0.16) : Deck.alpha(Deck.elevated, 0.7))
+            border.width: 1
+            border.color: sliderRoot.muted
+                ? Deck.alpha(Deck.critical, 0.45)
+                : (muteMouse.containsMouse ? Deck.alpha(Deck.accent, 0.4) : Deck.alpha(Deck.muted, 0.18))
+
+            Behavior on color { ColorAnimation { duration: 100 } }
+
+            Text {
+                anchors.centerIn: parent
+                text: root.volumeIcon(sliderRoot.effectivePct, sliderRoot.muted, sliderRoot.isInput)
+                font.family: Deck.iconFontFamily
+                font.pixelSize: 14
+                color: sliderRoot.muted ? Deck.critical : Deck.accent
+            }
+
+            MouseArea {
+                id: muteMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: sliderRoot.interactive
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: sliderRoot.muteToggled()
+            }
+        }
+
+        // Draggable Track + Knob
+        Item {
+            id: trackWrap
+            x: muteBtn.width + Deck.space12
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(80, parent.width - muteBtn.width - pctLabel.width - (Deck.space12 * 2))
+            height: 28
+
+            readonly property int knobSize: 14
+            readonly property real travelSpan: Math.max(1, width - knobSize)
+            readonly property real knobCenterX: (knobSize / 2) + travelSpan * sliderRoot.ratio
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: (sliderMouse.containsMouse || sliderRoot.dragging) ? 7 : 6
+                radius: height / 2
+                color: Deck.elevated
+
+                Behavior on height { NumberAnimation { duration: 90 } }
+
+                Rectangle {
+                    id: volFill
+                    width: Math.max(0, Math.min(parent.width, Math.round(trackWrap.knobCenterX)))
+                    height: parent.height
+                    radius: parent.radius
+                    color: sliderRoot.muted ? Deck.muted : Deck.accent
+
+                    // Live post-fader sound level meter (darker/muted overlay moving inside the accent volume fill)
+                    Rectangle {
+                        visible: sliderRoot.showMeter && !sliderRoot.muted && sliderRoot.effectiveLevel > 0.005
+                        width: Math.max(0, Math.min(parent.width, Math.round(parent.width * sliderRoot.effectiveLevel)))
+                        height: parent.height
+                        radius: parent.radius
+                        color: Deck.alpha(Deck.bg, 0.48)
+
+                        Behavior on width {
+                            SmoothedAnimation { duration: 180 }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: trackWrap.knobSize
+                height: trackWrap.knobSize
+                radius: width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                x: Math.round(trackWrap.knobCenterX - width / 2)
+                color: (sliderMouse.containsMouse || sliderRoot.dragging) ? Deck.fg : Deck.accent
+                border.width: 2
+                border.color: Deck.bg
+                scale: sliderRoot.dragging ? 1.15 : (sliderMouse.containsMouse ? 1.08 : 1.0)
+
+                Behavior on scale { NumberAnimation { duration: 80 } }
+            }
+
+            MouseArea {
+                id: sliderMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: sliderRoot.interactive || sliderRoot.dragging
+                preventStealing: true
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+
+                function pctFromX(mx) {
+                    var r = (mx - trackWrap.knobSize / 2) / trackWrap.travelSpan;
+                    return audioLogic.clampVolume(r * 100, 100);
+                }
+
+                onPressed: function(mouse) {
+                    sliderRoot.dragging = true;
+                    sliderRoot.pendingPct = -1;
+                    pendingResetTimer.stop();
+                    AudioService.pausePolling = true;
+                    var nextPct = pctFromX(mouse.x);
+                    sliderRoot.dragPct = nextPct;
+                    sliderRoot.liveChanged(nextPct);
+                }
+                onPositionChanged: function(mouse) {
+                    if (pressed && sliderRoot.dragging) {
+                        var nextPct = pctFromX(mouse.x);
+                        if (nextPct !== sliderRoot.dragPct) {
+                            sliderRoot.dragPct = nextPct;
+                            sliderRoot.liveChanged(nextPct);
+                        }
+                    }
+                }
+                onReleased: function(mouse) {
+                    if (sliderRoot.dragging) {
+                        var finalPct = pctFromX(mouse.x);
+                        sliderRoot.dragPct = finalPct;
+                        sliderRoot.pendingPct = finalPct;
+                        pendingResetTimer.restart();
+                        sliderRoot.dragging = false;
+                        AudioService.pausePolling = false;
+                        sliderRoot.committed(finalPct);
+                    }
+                }
+                onCanceled: {
+                    sliderRoot.dragging = false;
+                    sliderRoot.pendingPct = -1;
+                    pendingResetTimer.stop();
+                    AudioService.pausePolling = false;
+                    AudioService.reload(true);
+                }
+                onWheel: function(wheel) {
+                    if (wheel.angleDelta.y === 0) return;
+                    var step = (wheel.angleDelta.y > 0 ? 1 : -1) * 2;
+                    var nextPct = audioLogic.clampVolume(sliderRoot.effectivePct + step, 100);
+                    sliderRoot.pendingPct = nextPct;
+                    pendingResetTimer.restart();
+                    sliderRoot.committed(nextPct);
+                }
+            }
+        }
+
+        // Percentage Readout (right of slider)
+        Text {
+            id: pctLabel
+            x: parent.width - width
+            width: 42
+            horizontalAlignment: Text.AlignRight
+            anchors.verticalCenter: parent.verticalCenter
+            text: sliderRoot.shownPct + "%"
+            font.family: Deck.monoFontFamily || Deck.fontFamily
+            font.pixelSize: Deck.fontSizeSmall
+            font.weight: sliderRoot.dragging ? Font.DemiBold : Font.Normal
+            color: sliderRoot.dragging ? Deck.accent : (sliderRoot.muted ? Deck.muted : Deck.fg)
+        }
+    }
+
     PageViewport {
         id: viewport
         anchors.fill: parent
@@ -106,14 +336,16 @@ Item {
                     width: parent.width
                     cardPadding: Deck.space12
                     nested: true
+                    groupActions: false
+                    inlineBadges: true
                     highlighted: !!outCard.modelData.is_default
                     title: String(outCard.modelData.description || outCard.modelData.name || "Output")
                     badges: [
                         {
                             text: audioLogic.kindLabel(outCard.modelData.kind),
                             textColor: Deck.accent,
-                            bgColor: Deck.alpha(Deck.accent, 0.15),
-                            borderColor: Deck.alpha(Deck.accent, 0.35)
+                            bgColor: Deck.alpha(Deck.accent, 0.14),
+                            borderColor: Deck.alpha(Deck.accent, 0.30)
                         },
                         {
                             text: String(outCard.modelData.running_state || ""),
@@ -130,74 +362,23 @@ Item {
                             compact: true
                             enabled: !outCard.modelData.is_default && !AudioService.busy
                             onClicked: AudioService.setDefault("sink", outCard.modelData.name)
-                        },
-                        ActionButton {
-                            text: audioLogic.muteLabel(!!outCard.modelData.mute)
-                            variant: outCard.modelData.mute ? "danger" : "neutral"
-                            compact: true
-                            enabled: !AudioService.busy
-                            onClicked: AudioService.setMute("sink", outCard.modelData.name, "toggle")
                         }
                     ]
 
                     extraContent: [
-                        Item {
+                        MixerSliderRow {
                             width: parent.width
-                            height: 22
-
-                            Rectangle {
-                                id: outTrack
-                                x: 0
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(80, parent.width - 56 - Deck.space8)
-                                height: 6
-                                radius: 3
-                                color: Deck.elevated
-
-                                readonly property int pct: audioLogic.clampVolume(outCard.modelData.volume_percent, 100)
-                                readonly property real ratio: Math.max(0, Math.min(1, pct / 100.0))
-
-                                Rectangle {
-                                    width: parent.width * parent.ratio
-                                    height: parent.height
-                                    radius: 3
-                                    color: outCard.modelData.mute ? Deck.muted : Deck.accent
-                                }
-
-                                Rectangle {
-                                    width: 14
-                                    height: 14
-                                    radius: 7
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: Math.max(0, Math.min(parent.width - width, parent.width * parent.ratio - width / 2))
-                                    color: Deck.fg
-                                    border.width: 1
-                                    border.color: outCard.modelData.mute ? Deck.muted : Deck.accent
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -6
-                                    enabled: !AudioService.busy
-                                    cursorShape: Qt.PointingHandCursor
-                                    onPressed: function(mouse) {
-                                        var r = Math.max(0, Math.min(1, mouse.x / outTrack.width));
-                                        var val = audioLogic.clampVolume(r * 100, 100);
-                                        AudioService.setVolume("sink", outCard.modelData.name, val);
-                                    }
-                                }
+                            value: Number(outCard.modelData.volume_percent || 0)
+                            level: Number((AudioService.sinkLevels && AudioService.sinkLevels[outCard.modelData.name]) || 0)
+                            muted: !!outCard.modelData.mute
+                            interactive: !AudioService.busy
+                            onLiveChanged: function(pct) {
+                                AudioService.setVolumeLive("sink", outCard.modelData.name, pct, false);
                             }
-
-                            Text {
-                                x: parent.width - width
-                                width: 48
-                                horizontalAlignment: Text.AlignRight
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: audioLogic.clampVolume(outCard.modelData.volume_percent, 150) + "%"
-                                font.family: Deck.fontFamily
-                                font.pixelSize: Deck.fontSizeSmall
-                                color: Deck.fg
+                            onCommitted: function(pct) {
+                                AudioService.setVolumeLive("sink", outCard.modelData.name, pct, true);
                             }
+                            onMuteToggled: AudioService.setMute("sink", outCard.modelData.name, "toggle")
                         },
                         Text {
                             visible: Number(outCard.modelData.balance_diff || 0) > 0
@@ -237,14 +418,16 @@ Item {
                     width: parent.width
                     cardPadding: Deck.space12
                     nested: true
+                    groupActions: false
+                    inlineBadges: true
                     highlighted: !!inCard.modelData.is_default
                     title: String(inCard.modelData.description || inCard.modelData.name || "Input")
                     badges: [
                         {
                             text: audioLogic.kindLabel(inCard.modelData.kind),
                             textColor: Deck.accent,
-                            bgColor: Deck.alpha(Deck.accent, 0.15),
-                            borderColor: Deck.alpha(Deck.accent, 0.35)
+                            bgColor: Deck.alpha(Deck.accent, 0.14),
+                            borderColor: Deck.alpha(Deck.accent, 0.30)
                         },
                         {
                             text: String(inCard.modelData.running_state || ""),
@@ -261,73 +444,43 @@ Item {
                             compact: true
                             enabled: !inCard.modelData.is_default && !AudioService.busy
                             onClicked: AudioService.setDefault("source", inCard.modelData.name)
-                        },
-                        ActionButton {
-                            text: audioLogic.muteLabel(!!inCard.modelData.mute)
-                            variant: inCard.modelData.mute ? "danger" : "neutral"
-                            compact: true
-                            enabled: !AudioService.busy
-                            onClicked: AudioService.setMute("source", inCard.modelData.name, "toggle")
                         }
                     ]
 
                     extraContent: [
-                        Item {
+                        MixerSliderRow {
                             width: parent.width
-                            height: 22
-
-                            Rectangle {
-                                id: inTrack
-                                x: 0
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(80, parent.width - 56 - Deck.space8)
-                                height: 6
-                                radius: 3
-                                color: Deck.elevated
-
-                                readonly property int pct: audioLogic.clampVolume(inCard.modelData.volume_percent, 100)
-                                readonly property real ratio: Math.max(0, Math.min(1, pct / 100.0))
-
-                                Rectangle {
-                                    width: parent.width * parent.ratio
-                                    height: parent.height
-                                    radius: 3
-                                    color: inCard.modelData.mute ? Deck.muted : Deck.accent
-                                }
-
-                                Rectangle {
-                                    width: 14
-                                    height: 14
-                                    radius: 7
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: Math.max(0, Math.min(parent.width - width, parent.width * parent.ratio - width / 2))
-                                    color: Deck.fg
-                                    border.width: 1
-                                    border.color: inCard.modelData.mute ? Deck.muted : Deck.accent
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    anchors.margins: -6
-                                    enabled: !AudioService.busy
-                                    cursorShape: Qt.PointingHandCursor
-                                    onPressed: function(mouse) {
-                                        var r = Math.max(0, Math.min(1, mouse.x / inTrack.width));
-                                        var val = audioLogic.clampVolume(r * 100, 100);
-                                        AudioService.setVolume("source", inCard.modelData.name, val);
-                                    }
-                                }
+                            value: Number(inCard.modelData.volume_percent || 0)
+                            showMeter: AudioService.testingSource === inCard.modelData.name
+                            level: showMeter ? Number((AudioService.sourceLevels && AudioService.sourceLevels[inCard.modelData.name]) || 0) : 0
+                            muted: !!inCard.modelData.mute
+                            isInput: true
+                            interactive: !AudioService.busy
+                            onLiveChanged: function(pct) {
+                                AudioService.setVolumeLive("source", inCard.modelData.name, pct, false);
                             }
-
+                            onCommitted: function(pct) {
+                                AudioService.setVolumeLive("source", inCard.modelData.name, pct, true);
+                            }
+                            onMuteToggled: AudioService.setMute("source", inCard.modelData.name, "toggle")
+                        },
+                        Row {
+                            spacing: Deck.space8
+                            ActionButton {
+                                readonly property bool isTesting: AudioService.testingSource === inCard.modelData.name
+                                text: isTesting ? "Stop Test" : "Test Mic"
+                                variant: isTesting ? "accent" : "neutral"
+                                compact: true
+                                enabled: !inCard.modelData.mute
+                                onClicked: AudioService.toggleTestSource(inCard.modelData.name)
+                            }
                             Text {
-                                x: parent.width - width
-                                width: 48
-                                horizontalAlignment: Text.AlignRight
+                                visible: AudioService.testingSource === inCard.modelData.name
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: audioLogic.clampVolume(inCard.modelData.volume_percent, 150) + "%"
+                                text: "Speak into your microphone to test input level..."
                                 font.family: Deck.fontFamily
                                 font.pixelSize: Deck.fontSizeSmall
-                                color: Deck.fg
+                                color: Deck.muted
                             }
                         }
                     ]
@@ -335,18 +488,18 @@ Item {
             }
         }
 
-        // Playback Streams (Read-Only)
+        // App Volume Mixer (Per-Application Playback Streams)
         SectionCard {
             visible: AudioService.outputs.length > 0 || AudioService.inputs.length > 0 || AudioService.streams.length > 0
             width: viewport.innerWidth
             cardPadding: viewport.cardPadding
             spacing: Deck.space8
-            title: "Playback Streams (" + AudioService.streams.length + ")"
+            title: "App Volume Mixer (" + AudioService.streams.length + ")"
 
             Text {
                 visible: AudioService.streams.length === 0
                 width: parent.width
-                text: "No active playback streams."
+                text: "No active applications playing audio."
                 font.family: Deck.fontFamily
                 font.pixelSize: Deck.fontSizeSmall
                 color: Deck.muted
@@ -361,14 +514,35 @@ Item {
                     width: parent.width
                     cardPadding: Deck.space12
                     nested: true
+                    groupActions: false
+                    inlineBadges: true
+                    titleIcon: root.appIconFor(streamRow.modelData.app)
                     title: String(streamRow.modelData.app || "Application")
-                        + (streamRow.modelData.name ? (" — " + streamRow.modelData.name) : "")
-                    subtitle: "Sink: " + String(streamRow.modelData.sink || "unknown")
-                    badges: [
-                        {
-                            text: (streamRow.modelData.mute ? "Muted · " : "") + String(streamRow.modelData.volume || 0) + "%",
-                            textColor: streamRow.modelData.mute ? Deck.warning : Deck.muted,
-                            bgColor: Deck.elevated
+                    subtitle: String(streamRow.modelData.name || "")
+                    detailText: root.showDetails ? ("Sink: " + String(streamRow.modelData.sink || "unknown") + " · #" + String(streamRow.modelData.index)) : ""
+                    badges: streamRow.modelData.mute
+                        ? [{
+                            text: "MUTED",
+                            textColor: Deck.critical,
+                            bgColor: Deck.alpha(Deck.critical, 0.14),
+                            borderColor: Deck.alpha(Deck.critical, 0.35)
+                        }]
+                        : []
+
+                    extraContent: [
+                        MixerSliderRow {
+                            width: parent.width
+                            value: Number(streamRow.modelData.volume || 0)
+                            level: Number((AudioService.streamLevels && AudioService.streamLevels[String(streamRow.modelData.index)]) || 0)
+                            muted: !!streamRow.modelData.mute
+                            interactive: !AudioService.busy
+                            onLiveChanged: function(pct) {
+                                AudioService.setStreamVolumeLive(streamRow.modelData.index, pct, false);
+                            }
+                            onCommitted: function(pct) {
+                                AudioService.setStreamVolumeLive(streamRow.modelData.index, pct, true);
+                            }
+                            onMuteToggled: AudioService.setStreamMute(streamRow.modelData.index, "toggle")
                         }
                     ]
                 }

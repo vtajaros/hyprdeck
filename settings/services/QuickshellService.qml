@@ -55,6 +55,8 @@ Singleton {
         showMediaPill: true,
         mediaMarqueeWidth: 220,
         mediaArtRadius: 6,
+        mediaControlStyle: "capsule",
+        mediaShaderEffects: true,
         cardEnabled: true,
         cardStyle: "wave",
         cardAlign: "bottom",

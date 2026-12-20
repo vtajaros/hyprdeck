@@ -1,4 +1,5 @@
 mod audio;
+mod audio_meter;
 mod backups;
 mod bluetooth_ops;
 mod bluetooth_state;
