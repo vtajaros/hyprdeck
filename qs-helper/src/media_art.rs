@@ -13,6 +13,61 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const UA: &str = "QuickshellMedia/1.0";
 const MAX_JSON_BYTES: usize = 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+const MIN_PBI_ART_DIM: u32 = 100;
+
+fn image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    // PNG: 8-byte signature + length (4) + "IHDR" (4) + width (4 BE) + height (4 BE)
+    if bytes.len() >= 24 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" && &bytes[12..16] == b"IHDR" {
+        let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+        let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+        return Some((w, h));
+    }
+    // JPEG: SOI (FF D8), scan markers for SOF0..SOF3/SOF5..SOF7/SOF9..SOF11/SOF13..SOF15
+    if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+        let mut i = 2usize;
+        while i + 3 < bytes.len() {
+            if bytes[i] != 0xFF {
+                i += 1;
+                continue;
+            }
+            let marker = bytes[i + 1];
+            i += 2;
+            if marker == 0xD9 || marker == 0xDA {
+                break;
+            }
+            if marker == 0x00 || marker == 0xFF || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+                continue;
+            }
+            if i + 1 >= bytes.len() {
+                break;
+            }
+            let seg_len = u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+            if matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) {
+                if i + 6 < bytes.len() {
+                    let h = u16::from_be_bytes([bytes[i + 3], bytes[i + 4]]) as u32;
+                    let w = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+                    return Some((w, h));
+                }
+                break;
+            }
+            if seg_len < 2 {
+                break;
+            }
+            i += seg_len;
+        }
+    }
+    None
+}
+
+fn is_valid_pbi_artwork(bytes: &[u8]) -> bool {
+    if bytes.len() <= 500 {
+        return false;
+    }
+    if let Some((w, h)) = image_dimensions(bytes) {
+        return w >= MIN_PBI_ART_DIM && h >= MIN_PBI_ART_DIM;
+    }
+    true
+}
 
 const VARIANT_WORDS: &[&str] = &[
     "remix",
@@ -500,7 +555,7 @@ pub async fn cmd_fetch_art(args: &[String]) -> i32 {
     let mut pbi_fresh_sha1 = String::new();
     if !pbi_path.is_empty() && Path::new(pbi_path).is_file() {
         if let Ok(raw_bytes) = fs::read(pbi_path) {
-            if raw_bytes.len() > 500 {
+            if is_valid_pbi_artwork(&raw_bytes) {
                 let sha1 = hex_lower(&Sha1::digest(&raw_bytes));
                 let now_sec = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
@@ -616,5 +671,32 @@ mod tests {
         assert_eq!(title_match_bonus("numb", "numb remix", "Numb"), -2);
         assert_eq!(album_penalty("greatest hits", ""), -2);
         assert_eq!(album_penalty("greatest hits", "greatest hits"), 0);
+    }
+
+    fn make_png(w: u32, h: u32, total_len: usize) -> Vec<u8> {
+        let mut buf = vec![0u8; total_len.max(24)];
+        buf[0..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        buf[12..16].copy_from_slice(b"IHDR");
+        buf[16..20].copy_from_slice(&w.to_be_bytes());
+        buf[20..24].copy_from_slice(&h.to_be_bytes());
+        buf
+    }
+
+    #[test]
+    fn rejects_small_pbi_favicons() {
+        assert!(!is_valid_pbi_artwork(&make_png(32, 32, 1621)));
+        assert!(!is_valid_pbi_artwork(&make_png(64, 64, 4096)));
+        assert!(!is_valid_pbi_artwork(&make_png(300, 300, 400)));
+        assert!(is_valid_pbi_artwork(&make_png(300, 300, 12000)));
+        assert!(is_valid_pbi_artwork(&make_png(640, 640, 50000)));
+
+        // JPEG SOF0 32x32 rejected, 500x500 accepted
+        let mut small_jpg = vec![0u8; 1024];
+        small_jpg[0..11].copy_from_slice(&[0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x20, 0x00, 0x20]);
+        assert!(!is_valid_pbi_artwork(&small_jpg));
+
+        let mut big_jpg = vec![0u8; 1024];
+        big_jpg[0..11].copy_from_slice(&[0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0xF4, 0x01, 0xF4]);
+        assert!(is_valid_pbi_artwork(&big_jpg));
     }
 }

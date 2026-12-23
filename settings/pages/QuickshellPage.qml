@@ -309,15 +309,177 @@ Item {
             spacing: Deck.space12
 
             OptSection {
+                id: wsCard
+                height: viewport.twoColumns ? Math.max(implicitHeight, clockCard.implicitHeight) : implicitHeight
                 title: "Workspaces"
                 subtitle: "Indicator style, persistent workspace count, and rounding."
                 optionsList: root.wsLeftOpts
             }
 
-            OptSection {
+            SectionCard {
+                id: clockCard
+                width: root.colWidth
+                height: viewport.twoColumns ? Math.max(implicitHeight, wsCard.implicitHeight) : implicitHeight
                 title: "Calendar & Clock"
                 subtitle: "Top bar clock visibility, time/date format, and calendar weeks."
-                optionsList: root.clockRightOpts
+
+                property var previewNow: new Date()
+
+                readonly property var previewParts: {
+                    var raw = String(QuickshellService.getField("clockDateFormat") || "").trim();
+                    var norm = "";
+                    if (raw.length > 0 && raw.toLowerCase() !== "none") {
+                        norm = raw
+                            .replace(/Y{3,4}/g, "yyyy")
+                            .replace(/Y{2}/g, "yy")
+                            .replace(/D{4}/g, "dddd")
+                            .replace(/D{3}/g, "ddd")
+                            .replace(/D{2}/g, "dd")
+                            .replace(/\|+\s*$/, "")
+                            .trim();
+                    }
+                    var leftFmt = "";
+                    var rightFmt = "";
+                    if (norm.length > 0) {
+                        var idx = norm.indexOf("|");
+                        if (idx === -1) {
+                            leftFmt = norm;
+                        } else {
+                            leftFmt = norm.slice(0, idx).trim();
+                            rightFmt = norm.slice(idx + 1).trim();
+                        }
+                    }
+                    var timeFmt = (QuickshellService.getField("clockTimeFormat") === "12h") ? "h:mm AP" : "H:mm";
+                    return {
+                        dayStr: rightFmt.length > 0 ? Qt.formatDateTime(clockCard.previewNow, rightFmt) : "",
+                        timeStr: Qt.formatDateTime(clockCard.previewNow, timeFmt),
+                        dateStr: leftFmt.length > 0 ? Qt.formatDateTime(clockCard.previewNow, leftFmt) : ""
+                    };
+                }
+
+                Timer {
+                    interval: 30000
+                    repeat: true
+                    running: root.visible && root.activeSubTab === "ws_clock"
+                    onTriggered: clockCard.previewNow = new Date()
+                }
+
+                Repeater {
+                    model: root.clockRightOpts
+
+                    SettingRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: index > 0
+                        cardPadding: Deck.space8
+                        option: modelData
+                        currentValue: QuickshellService.getField(modelData.id)
+                        modified: QuickshellService.isFieldModified(modelData.id)
+                        onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
+                        onResetRequested: function(optId) { QuickshellService.resetField(optId); }
+                    }
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Deck.alpha(Deck.muted, 0.14)
+                }
+
+                Item {
+                    width: parent.width
+                    height: 30
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: Deck.space8
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Bar Preview"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.rightMargin: Deck.space8
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: (QuickshellService.getField("showClock") ? previewRow.implicitWidth : hiddenPreviewTxt.implicitWidth) + 20
+                        height: 26
+                        radius: Deck.radiusSmall
+                        color: Deck.elevated
+                        border.width: 1
+                        border.color: QuickshellService.getField("showClock")
+                            ? Deck.alpha(Deck.accent, 0.35)
+                            : Deck.alpha(Deck.muted, 0.22)
+
+                        Text {
+                            id: hiddenPreviewTxt
+                            visible: !QuickshellService.getField("showClock")
+                            anchors.centerIn: parent
+                            text: "Hidden in top bar"
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            color: Deck.muted
+                        }
+
+                        Row {
+                            id: previewRow
+                            visible: QuickshellService.getField("showClock")
+                            anchors.centerIn: parent
+                            spacing: 7
+
+                            Text {
+                                visible: clockCard.previewParts.dayStr.length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: clockCard.previewParts.dayStr
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.Medium
+                                color: Deck.alpha(Deck.accent, 0.78)
+                            }
+
+                            Rectangle {
+                                visible: clockCard.previewParts.dayStr.length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 1
+                                height: 10
+                                radius: 0.5
+                                color: Deck.alpha(Deck.accent, 0.28)
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: clockCard.previewParts.timeStr
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.Bold
+                                color: Deck.accent
+                            }
+
+                            Rectangle {
+                                visible: clockCard.previewParts.dateStr.length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 1
+                                height: 10
+                                radius: 0.5
+                                color: Deck.alpha(Deck.accent, 0.28)
+                            }
+
+                            Text {
+                                visible: clockCard.previewParts.dateStr.length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: clockCard.previewParts.dateStr
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.Medium
+                                color: Deck.alpha(Deck.accent, 0.78)
+                            }
+                        }
+                    }
+                }
             }
 
             OptSection {
