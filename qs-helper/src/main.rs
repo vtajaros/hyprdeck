@@ -8,6 +8,7 @@ mod default_apps;
 mod keyboard;
 mod media_art;
 mod media_thumb;
+mod network_extras;
 mod network_ops;
 mod network_state;
 mod notify_wifi;

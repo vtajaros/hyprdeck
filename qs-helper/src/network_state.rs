@@ -1,3 +1,7 @@
+use crate::network_extras::{
+    probe_airplane_mode, probe_bluetooth_powered, probe_hotspot_ap_supported, probe_hotspot_state,
+    probe_vpn_state, AirplaneModeState, HotspotState, VpnState,
+};
 use crate::util::run_cmd_timeout;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -75,6 +79,7 @@ pub(crate) struct NetConnection {
     pub would_cut_current_session: bool,
     pub ssid: String,
     pub has_security: Option<bool>,
+    pub is_hotspot: bool,
     pub duplicate_ssid: bool,
     pub stale_without_security: bool,
 }
@@ -115,6 +120,9 @@ pub(crate) struct NetworkState {
     pub wifi_networks: Vec<WifiNetwork>,
     pub safety: NetSafety,
     pub warnings: Vec<ProfileWarning>,
+    pub airplane_mode: AirplaneModeState,
+    pub hotspot: HotspotState,
+    pub vpn: VpnState,
     pub error: Option<String>,
 }
 
@@ -140,6 +148,9 @@ fn unavailable(err: String) -> NetworkState {
             wifi_off_would_cut_session: false,
         },
         warnings: vec![],
+        airplane_mode: AirplaneModeState::default(),
+        hotspot: HotspotState::default(),
+        vpn: VpnState::default(),
         error: Some(err),
     }
 }
@@ -200,7 +211,7 @@ fn parse_device_show(raw: &str) -> HashMap<String, (String, String, Vec<String>,
 
 pub(crate) fn probe_network_state() -> NetworkState {
     let t = Duration::from_secs(5);
-    let (gen_r, dev_r, show_r, conn_r, wifi_r) = thread::scope(|s| {
+    let (gen_r, dev_r, show_r, conn_r, wifi_r, bt_powered) = thread::scope(|s| {
         let t1 = s.spawn(|| {
             run_nmcli(
                 &[
@@ -255,12 +266,14 @@ pub(crate) fn probe_network_state() -> NetworkState {
                 t,
             )
         });
+        let t6 = s.spawn(probe_bluetooth_powered);
         (
             t1.join().unwrap(),
             t2.join().unwrap(),
             t3.join().unwrap(),
             t4.join().unwrap(),
             t5.join().unwrap(),
+            t6.join().unwrap(),
         )
     });
 
@@ -359,6 +372,7 @@ pub(crate) fn probe_network_state() -> NetworkState {
             would_cut_current_session: false,
             ssid: String::new(),
             has_security: None,
+            is_hotspot: false,
             duplicate_ssid: false,
             stale_without_security: false,
         });
@@ -378,7 +392,7 @@ pub(crate) fn probe_network_state() -> NetworkState {
             .collect();
         let next_idx = AtomicUsize::new(0);
         let workers = uuids.len().clamp(1, 6);
-        let enriched: Vec<(usize, String, Option<bool>)> = thread::scope(|s| {
+        let enriched: Vec<(usize, String, Option<bool>, bool)> = thread::scope(|s| {
             let mut handles = Vec::with_capacity(workers);
             for _ in 0..workers {
                 handles.push(s.spawn(|| {
@@ -393,7 +407,7 @@ pub(crate) fn probe_network_state() -> NetworkState {
                             &[
                                 "-t",
                                 "-f",
-                                "connection.uuid,802-11-wireless.ssid,802-11-wireless-security.key-mgmt",
+                                "connection.uuid,802-11-wireless.ssid,802-11-wireless.mode,802-11-wireless-security.key-mgmt",
                                 "connection",
                                 "show",
                                 "uuid",
@@ -402,10 +416,11 @@ pub(crate) fn probe_network_state() -> NetworkState {
                             t,
                         );
                         if !ok {
-                            local.push((idx, String::new(), None));
+                            local.push((idx, String::new(), None, false));
                             continue;
                         }
                         let mut ssid = String::new();
+                        let mut mode = String::new();
                         let mut key_mgmt = String::new();
                         for ln in out.lines() {
                             let p = split_nmcli_terse_line(ln);
@@ -414,12 +429,14 @@ pub(crate) fn probe_network_state() -> NetworkState {
                                 let v = if p.len() > 2 { p[1..].join(":") } else { p[1].clone() };
                                 if key == "802-11-wireless.ssid" {
                                     ssid = v;
+                                } else if key == "802-11-wireless.mode" {
+                                    mode = v;
                                 } else if key == "802-11-wireless-security.key-mgmt" {
                                     key_mgmt = v;
                                 }
                             }
                         }
-                        local.push((idx, ssid, Some(!key_mgmt.trim().is_empty())));
+                        local.push((idx, ssid, Some(!key_mgmt.trim().is_empty()), mode.trim() == "ap"));
                     }
                     local
                 }));
@@ -432,9 +449,10 @@ pub(crate) fn probe_network_state() -> NetworkState {
             }
             all
         });
-        for (idx, ssid, has_sec) in enriched {
+        for (idx, ssid, has_sec, is_ap) in enriched {
             connections[idx].ssid = ssid;
             connections[idx].has_security = has_sec;
+            connections[idx].is_hotspot = is_ap;
         }
     }
 
@@ -518,6 +536,19 @@ pub(crate) fn probe_network_state() -> NetworkState {
         });
     }
 
+    let wifi_dev_name = main_devices
+        .iter()
+        .find(|d| d.dev_type == "wifi")
+        .map(|d| d.name.clone())
+        .unwrap_or_default();
+    let (ap_supported, vpn) = thread::scope(|s| {
+        let t_ap = s.spawn(|| probe_hotspot_ap_supported(&wifi_dev_name));
+        let t_vpn = s.spawn(|| probe_vpn_state(&connections, &main_devices));
+        (t_ap.join().unwrap_or(false), t_vpn.join().unwrap_or_default())
+    });
+    let airplane_mode = probe_airplane_mode(general.wifi_enabled, bt_powered);
+    let hotspot = probe_hotspot_state(&main_devices, &connections, ap_supported);
+
     NetworkState {
         available: true,
         general,
@@ -528,6 +559,9 @@ pub(crate) fn probe_network_state() -> NetworkState {
         wifi_networks,
         safety,
         warnings,
+        airplane_mode,
+        hotspot,
+        vpn,
         error: None,
     }
 }
@@ -676,6 +710,7 @@ IP4.DNS[2]:8.8.8.8
             would_cut_current_session: false,
             ssid: ssid.into(),
             has_security: sec,
+            is_hotspot: false,
             duplicate_ssid: false,
             stale_without_security: false,
         };

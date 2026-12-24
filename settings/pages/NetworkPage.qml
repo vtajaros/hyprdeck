@@ -16,12 +16,36 @@ Item {
     property bool joinPromptOpen: false
     property bool showDetails: false
     property bool savedExpanded: false
+    property bool hotspotPasswordVisible: false
+    property string hotspotSsidDraft: ""
+    property string hotspotPassDraft: ""
+    property string hotspotBandDraft: "bg"
+    property bool hotspotDraftInitialized: false
     readonly property bool wifiToggleEnabled: NetworkService.available && NetworkService.hasWifiDevice && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
+    readonly property bool hotspotDirty: root.hotspotDraftInitialized && (
+        root.hotspotSsidDraft !== String(NetworkService.hotspot.ssid || "") ||
+        root.hotspotPassDraft !== String(NetworkService.hotspot.password || "") ||
+        root.hotspotBandDraft !== String(NetworkService.hotspot.band || "bg")
+    )
     readonly property var visibleDevices: (NetworkService.devices || []).filter(function(d) {
         var t = String((d && d.type) || "").toLowerCase();
         return t !== "bt" && t !== "bluetooth";
     })
     readonly property var savedConnections: netLogic.savedConnectionsExcludingActiveDevices(NetworkService.connections, NetworkService.devices, root.showDetails)
+
+    Connections {
+        target: NetworkService
+        function onHotspotChanged() {
+            if (!root.hotspotDraftInitialized || !root.hotspotDirty) {
+                root.hotspotSsidDraft = String(NetworkService.hotspot.ssid || "");
+                root.hotspotPassDraft = String(NetworkService.hotspot.password || "");
+                root.hotspotBandDraft = String(NetworkService.hotspot.band || "bg");
+                if (root.hotspotSsidDraft.length > 0) {
+                    root.hotspotDraftInitialized = true;
+                }
+            }
+        }
+    }
 
     function openJoinPrompt(ssid, security) {
         root.joinPromptSsid = String(ssid || "");
@@ -50,6 +74,16 @@ Item {
                 ? ("Connectivity: " + netLogic.connectivityLabel(NetworkService.general.connectivity) + " · ")
                 : "")
                 + "Interfaces, Wi-Fi networks, and saved connection profiles."
+
+            ToggleSwitch {
+                label: "󰀝"
+                labelFontFamily: Deck.iconFontFamily
+                labelPixelSize: 20
+                tooltipText: NetworkService.airplaneMode.active ? "Turn Airplane Mode off" : "Turn Airplane Mode on"
+                checked: !!NetworkService.airplaneMode.active
+                enabled: NetworkService.available && !NetworkService.busy
+                onToggled: NetworkService.setAirplaneMode(!NetworkService.airplaneMode.active)
+            }
 
             ToggleSwitch {
                 label: "󰖩"
@@ -182,6 +216,418 @@ Item {
                             }
                         ]
                     }
+                }
+            }
+        }
+
+        // Mobile Hotspot Section
+        SectionCard {
+            visible: NetworkService.available
+            width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
+            spacing: Deck.space12
+            title: "Mobile Hotspot" + (NetworkService.hotspot.active
+                ? (" · Active (" + (NetworkService.hotspot.clients ? NetworkService.hotspot.clients.length : 0) + " connected)")
+                : "")
+
+            headerAction: ToggleSwitch {
+                checked: !!NetworkService.hotspot.active
+                enabled: NetworkService.hotspot.supported && !NetworkService.busy
+                tooltipText: NetworkService.hotspot.active ? "Stop Mobile Hotspot" : "Start Mobile Hotspot"
+                onToggled: {
+                    if (NetworkService.hotspot.active) NetworkService.stopHotspot();
+                    else NetworkService.startHotspot();
+                }
+            }
+
+            // Uplink / dependency notice banner
+            Rectangle {
+                readonly property var notice: netLogic.hotspotUplinkNotice(NetworkService.hotspot)
+                readonly property bool isWarn: notice.level === "warning"
+                visible: notice.text.length > 0
+                width: parent.width
+                height: hsNoticeTxt.implicitHeight + 14
+                radius: Deck.radiusSmall
+                color: isWarn ? Deck.alpha(Deck.warning, 0.14) : Deck.alpha(Deck.accent, 0.12)
+                border.width: 1
+                border.color: isWarn ? Deck.alpha(Deck.warning, 0.45) : Deck.alpha(Deck.accent, 0.35)
+
+                Text {
+                    id: hsNoticeTxt
+                    anchors.fill: parent
+                    anchors.margins: 7
+                    text: parent.notice.text
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: parent.isWarn ? Deck.warning : Deck.accent
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            Flow {
+                id: hotspotFlow
+                width: parent.width
+                spacing: Deck.space16
+                readonly property bool wide: width >= 620
+                readonly property real leftW: wide ? (width - 196 - Deck.space16) : width
+
+                // Left: SSID / Password / Band config
+                Column {
+                    width: hotspotFlow.leftW
+                    spacing: Deck.space8
+
+                    Text {
+                        text: "Network name (SSID)"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 34
+                        radius: Deck.radiusSmall
+                        color: Deck.elevated
+                        border.width: 1
+                        border.color: hsSsidInput.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
+
+                        TextInput {
+                            id: hsSsidInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            text: root.hotspotSsidDraft
+                            color: Deck.fg
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            clip: true
+                            onTextEdited: {
+                                root.hotspotDraftInitialized = true;
+                                root.hotspotSsidDraft = text;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Password (min 8 characters)"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: Deck.space8
+
+                        Rectangle {
+                            width: Math.max(120, parent.width - 132)
+                            height: 34
+                            radius: Deck.radiusSmall
+                            color: Deck.elevated
+                            border.width: 1
+                            border.color: hsPassInput.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
+
+                            TextInput {
+                                id: hsPassInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                verticalAlignment: TextInput.AlignVCenter
+                                text: root.hotspotPassDraft
+                                echoMode: root.hotspotPasswordVisible ? TextInput.Normal : TextInput.Password
+                                color: Deck.fg
+                                font.family: Deck.monoFontFamily || Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                clip: true
+                                onTextEdited: {
+                                    root.hotspotDraftInitialized = true;
+                                    root.hotspotPassDraft = text;
+                                }
+                            }
+                        }
+
+                        ActionButton {
+                            text: root.hotspotPasswordVisible ? "Hide" : "Show"
+                            compact: true
+                            implicitWidth: 56
+                            onClicked: root.hotspotPasswordVisible = !root.hotspotPasswordVisible
+                        }
+
+                        ActionButton {
+                            text: "Copy"
+                            compact: true
+                            implicitWidth: 56
+                            enabled: root.hotspotPassDraft.length > 0
+                            onClicked: NetworkService.copyToClipboard(root.hotspotPassDraft)
+                        }
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: Deck.space8
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Band:"
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            color: Deck.muted
+                        }
+
+                        ActionButton {
+                            text: "2.4 GHz"
+                            compact: true
+                            variant: root.hotspotBandDraft === "bg" ? "accent" : "neutral"
+                            onClicked: {
+                                root.hotspotDraftInitialized = true;
+                                root.hotspotBandDraft = "bg";
+                            }
+                        }
+
+                        ActionButton {
+                            text: "5 GHz"
+                            compact: true
+                            variant: root.hotspotBandDraft === "a" ? "accent" : "neutral"
+                            onClicked: {
+                                root.hotspotDraftInitialized = true;
+                                root.hotspotBandDraft = "a";
+                            }
+                        }
+
+                        Item { width: 8; height: 1 }
+
+                        ActionButton {
+                            text: "Save"
+                            variant: "accent"
+                            compact: true
+                            enabled: root.hotspotDirty && root.hotspotSsidDraft.trim().length > 0 && root.hotspotPassDraft.length >= 8 && !NetworkService.busy
+                            onClicked: NetworkService.saveHotspotConfig(root.hotspotSsidDraft, root.hotspotPassDraft, root.hotspotBandDraft)
+                        }
+                    }
+                }
+
+                // Right: QR code card
+                Column {
+                    width: hotspotFlow.wide ? 180 : parent.width
+                    spacing: Deck.space6
+
+                    Rectangle {
+                        width: 156
+                        height: 156
+                        radius: Deck.radiusSmall
+                        color: "#ffffff"
+                        anchors.horizontalCenter: hotspotFlow.wide ? parent.horizontalCenter : undefined
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            source: NetworkService.hotspotQrUri
+                            fillMode: Image.PreserveAspectFit
+                            smooth: false
+                            visible: NetworkService.hotspotQrUri.length > 0
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: NetworkService.hotspotQrUri.length === 0
+                            text: NetworkService.hotspotQrLoading ? "Generating…" : "QR unavailable"
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            color: "#444444"
+                        }
+                    }
+
+                    Text {
+                        width: 156
+                        anchors.horizontalCenter: hotspotFlow.wide ? parent.horizontalCenter : undefined
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "Scan on phone to join"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                    }
+                }
+            }
+
+            // Connected clients list (when hotspot active)
+            Column {
+                visible: NetworkService.hotspot.active
+                width: parent.width
+                spacing: Deck.space6
+
+                Text {
+                    readonly property int clientCount: (NetworkService.hotspot.clients || []).length
+                    text: "Connected Devices (" + clientCount + ")"
+                        + (NetworkService.hotspot.ip4_address ? (" · Gateway " + NetworkService.hotspot.ip4_address) : "")
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    font.weight: Font.DemiBold
+                    color: Deck.fg
+                }
+
+                Text {
+                    visible: (NetworkService.hotspot.clients || []).length === 0
+                    text: "No devices connected yet."
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: Deck.muted
+                }
+
+                Repeater {
+                    model: NetworkService.hotspot.clients || []
+                    delegate: Rectangle {
+                        id: clientRow
+                        required property var modelData
+                        width: parent.width
+                        height: 30
+                        radius: Deck.radiusSmall
+                        color: Deck.elevated
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: Deck.space12
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: clientRow.modelData.hostname || clientRow.modelData.ip
+                                font.family: Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                font.weight: Font.DemiBold
+                                color: Deck.fg
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: clientRow.modelData.ip + " · " + clientRow.modelData.mac
+                                font.family: Deck.monoFontFamily || Deck.fontFamily
+                                font.pixelSize: Deck.fontSizeSmall
+                                color: Deck.muted
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // VPN Section (Windows-style profile management)
+        SectionCard {
+            visible: NetworkService.available
+            width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
+            spacing: Deck.space8
+            title: "VPN (" + ((NetworkService.vpn && NetworkService.vpn.profiles) ? NetworkService.vpn.profiles.length : 0) + ")"
+
+            headerAction: ActionButton {
+                text: "Import VPN"
+                variant: "accent"
+                compact: true
+                enabled: !NetworkService.busy
+                onClicked: NetworkService.importVpnFile()
+            }
+
+            // Plugin availability notice
+            Rectangle {
+                visible: !(NetworkService.vpn && NetworkService.vpn.plugins && NetworkService.vpn.plugins.openvpn)
+                width: parent.width
+                height: vpnPluginTxt.implicitHeight + 14
+                radius: Deck.radiusSmall
+                color: Deck.alpha(Deck.accent, 0.10)
+                border.width: 1
+                border.color: Deck.alpha(Deck.accent, 0.30)
+
+                Text {
+                    id: vpnPluginTxt
+                    anchors.fill: parent
+                    anchors.margins: 7
+                    text: "WireGuard (.conf) is supported natively. For OpenVPN (.ovpn) files, install networkmanager-openvpn (sudo pacman -S networkmanager-openvpn)."
+                    font.family: Deck.fontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: Deck.muted
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            Text {
+                visible: !NetworkService.vpn || !NetworkService.vpn.profiles || NetworkService.vpn.profiles.length === 0
+                width: parent.width
+                text: "No VPN connections configured. Click Import VPN to add a WireGuard (.conf) or OpenVPN (.ovpn) profile."
+                font.family: Deck.fontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.muted
+                wrapMode: Text.WordWrap
+            }
+
+            Repeater {
+                model: (NetworkService.vpn && NetworkService.vpn.profiles) ? NetworkService.vpn.profiles : []
+                delegate: DeviceCard {
+                    id: vpnCard
+                    required property var modelData
+                    width: parent.width
+                    cardPadding: Deck.space12
+                    nested: true
+                    inlineBadges: true
+                    groupActions: false
+                    highlighted: !!vpnCard.modelData.active
+                    title: String(vpnCard.modelData.name || vpnCard.modelData.uuid)
+                    badges: [
+                        {
+                            text: netLogic.vpnTypeLabel(vpnCard.modelData.vpn_type),
+                            textColor: Deck.muted,
+                            bgColor: Deck.elevated
+                        },
+                        {
+                            text: vpnCard.modelData.active ? "Connected" : "Disconnected",
+                            textColor: vpnCard.modelData.active ? Deck.accent : Deck.muted,
+                            bgColor: vpnCard.modelData.active ? Deck.alpha(Deck.accent, 0.16) : Deck.elevated,
+                            borderColor: vpnCard.modelData.active ? Deck.alpha(Deck.accent, 0.45) : Deck.alpha(Deck.muted, 0.25)
+                        }
+                    ]
+                    subtitle: {
+                        var parts = [];
+                        if (vpnCard.modelData.active && vpnCard.modelData.ip4_address) {
+                            parts.push("IP: " + vpnCard.modelData.ip4_address);
+                        }
+                        if (vpnCard.modelData.device) {
+                            parts.push(vpnCard.modelData.device);
+                        }
+                        parts.push(vpnCard.modelData.never_default ? "Split tunnel (remote subnet only)" : "Routes all traffic");
+                        return parts.join(" · ");
+                    }
+
+                    actions: [
+                        ActionButton {
+                            text: vpnCard.modelData.active ? "Disconnect" : "Connect"
+                            variant: vpnCard.modelData.active ? "danger" : "accent"
+                            compact: true
+                            enabled: !NetworkService.busy
+                            onClicked: {
+                                if (vpnCard.modelData.active) NetworkService.vpnDisconnect(vpnCard.modelData.uuid);
+                                else NetworkService.vpnConnect(vpnCard.modelData.uuid);
+                            }
+                        },
+                        ActionButton {
+                            text: vpnCard.modelData.autoconnect ? "Auto: On" : "Auto: Off"
+                            compact: true
+                            enabled: !NetworkService.busy
+                            onClicked: NetworkService.vpnUpdate(vpnCard.modelData.uuid, { autoconnect: !vpnCard.modelData.autoconnect })
+                        },
+                        ActionButton {
+                            text: vpnCard.modelData.never_default ? "Split: On" : "Split: Off"
+                            compact: true
+                            enabled: !NetworkService.busy
+                            onClicked: NetworkService.vpnUpdate(vpnCard.modelData.uuid, { never_default: !vpnCard.modelData.never_default })
+                        },
+                        ActionButton {
+                            text: "Delete"
+                            variant: "danger"
+                            compact: true
+                            enabled: !NetworkService.busy
+                            onClicked: NetworkService.requestVpnDelete(vpnCard.modelData)
+                        }
+                    ]
                 }
             }
         }

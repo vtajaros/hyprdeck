@@ -523,7 +523,7 @@ Singleton {
 
     function clearYtPreviewCache() {
         var cacheDir = (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews";
-        Quickshell.execDetached(["sh", "-c", "rm -f \"$1\"/*.gif \"$1\"/*.skip \"$1\"/*.lock 2>/dev/null || true", "sh", cacheDir]);
+        Quickshell.execDetached(["sh", "-c", "rm -f \"$1\"/*.webp \"$1\"/*.gif \"$1\"/*.skip \"$1\"/*.lock 2>/dev/null || true", "sh", cacheDir]);
         root.ytCacheSizeText = "0 B (0 clips)";
         root.statusMessage = "YouTube preview cache cleared.";
     }
@@ -574,7 +574,7 @@ Singleton {
             "sh", "-c",
             "d=\"$1\"; if [ ! -d \"$d\" ]; then echo '0 B (0 clips)'; exit 0; fi; " +
             "bytes=$(du -sb \"$d\" 2>/dev/null | cut -f1); " +
-            "clips=$(ls -1 \"$d\"/*.gif 2>/dev/null | wc -l); " +
+            "clips=$(ls -1 \"$d\"/*.webp \"$d\"/*.gif 2>/dev/null | wc -l); " +
             "awk -v b=\"${bytes:-0}\" -v c=\"${clips:-0}\" 'BEGIN { " +
             "if (b >= 1048576) printf \"%.1f MB (%d clips)\\n\", b/1048576, c; " +
             "else if (b >= 1024) printf \"%.0f KB (%d clips)\\n\", b/1024, c; " +

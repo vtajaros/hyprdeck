@@ -1,3 +1,4 @@
+use crate::network_extras::{clear_airplane_if_active, op_airplane, op_hotspot, op_vpn};
 use crate::network_state::{
     cmd_network_state, probe_network_state, run_nmcli, split_nmcli_terse_line, NetConnection,
     NetDevice, NetworkState,
@@ -347,6 +348,9 @@ fn op_wifi(mode_raw: &str) -> i32 {
     if !before_gen.wifi_hw_enabled {
         return emit(json!({"ok": false, "before": before_gen, "after": null, "error": "Wi-Fi hardware is disabled."}), false);
     }
+    if enabled {
+        clear_airplane_if_active();
+    }
     let mode_s = if enabled { "on" } else { "off" };
     let (ok, _, err) = run_nmcli(&["radio", "wifi", mode_s], Duration::from_secs(5));
     if !ok {
@@ -537,6 +541,10 @@ impl Drop for TempDirGuard {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+pub(crate) fn sanitize_error_pub(msg: &str, secret: &str) -> String {
+    sanitize_error(msg, secret)
 }
 
 fn sanitize_error(msg: &str, secret: &str) -> String {
@@ -987,8 +995,11 @@ pub fn cmd_network(args: &[String]) -> i32 {
         "metered" if args.len() >= 3 => op_metered(&args[1], &args[2]),
         "profile" if args.len() >= 2 => op_profile(&args[1]),
         "update-profile" => op_update_profile(&args[1..]),
+        "airplane" if args.len() >= 2 => op_airplane(&args[1]),
+        "hotspot" => op_hotspot(&args[1..]),
+        "vpn" => op_vpn(&args[1..]),
         _ => {
-            eprintln!("Usage: hyprdeck-qs-helper network <state|wifi|rescan|connect|disconnect|forget|join|autoconnect|metered|profile|update-profile> ...");
+            eprintln!("Usage: hyprdeck-qs-helper network <state|wifi|rescan|connect|disconnect|forget|join|autoconnect|metered|profile|update-profile|airplane|hotspot|vpn> ...");
             2
         }
     }

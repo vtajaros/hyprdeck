@@ -28,6 +28,13 @@ pub fn xdg_data_home() -> PathBuf {
         .unwrap_or_else(|| home_dir().join(".local/share"))
 }
 
+pub fn xdg_state_home() -> PathBuf {
+    env::var_os("XDG_STATE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home_dir().join(".local/state"))
+}
+
 pub fn env_hyprdeck(suffix: &str) -> Option<String> {
     let primary = format!("HYPRDECK_{suffix}");
     if let Ok(v) = env::var(&primary) {

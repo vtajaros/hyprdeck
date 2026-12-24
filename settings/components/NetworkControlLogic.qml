@@ -216,4 +216,27 @@ QtObject {
         if (pref.length === 0) return ip;
         return ip + "/" + pref;
     }
+
+    function hotspotUplinkNotice(hotspotObj) {
+        var h = hotspotObj || ({});
+        if (!h.supported) {
+            return { level: "warning", text: "Wi-Fi adapter does not support AP/Hotspot mode." };
+        }
+        if (!h.dnsmasq_installed) {
+            return { level: "warning", text: "dnsmasq is not installed (required for Hotspot DHCP/DNS). Install with: sudo pacman -S dnsmasq" };
+        }
+        if (String(h.uplink_mode || "") === "ethernet") {
+            return { level: "info", text: h.active ? "Sharing Ethernet internet connection." : "Ready — will share Ethernet internet when turned on." };
+        }
+        return { level: "warning", text: h.active ? "Local hotspot — no internet uplink (connect Ethernet to share internet)." : "No Ethernet connected — starting hotspot will switch Wi-Fi to local AP mode without internet uplink." };
+    }
+
+    function vpnTypeLabel(vpnType) {
+        var t = String(vpnType || "").toLowerCase();
+        if (t === "wireguard") return "WireGuard";
+        if (t === "openvpn") return "OpenVPN";
+        if (t === "l2tp") return "L2TP";
+        if (t === "strongswan") return "IKEv2 / IPsec";
+        return "VPN";
+    }
 }

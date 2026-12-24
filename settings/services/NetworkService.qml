@@ -31,6 +31,38 @@ Singleton {
         active_connection_count: 0,
         wifi_off_would_cut_session: false
     })
+    property var airplaneMode: ({
+        active: false,
+        saved_wifi: true,
+        saved_bluetooth: false,
+        bluetooth_enabled: false
+    })
+    property var hotspot: ({
+        active: false,
+        supported: false,
+        dnsmasq_installed: false,
+        wifi_device: "",
+        uplink_mode: "none",
+        ssid: "",
+        password: "",
+        band: "bg",
+        profile_uuid: "",
+        ip4_address: "",
+        clients: []
+    })
+    property var vpn: ({
+        plugins: {
+            wireguard: true,
+            openvpn: false,
+            l2tp: false,
+            strongswan: false
+        },
+        profiles: [],
+        last_used_uuid: ""
+    })
+    property string hotspotQrUri: ""
+    property bool hotspotQrLoading: false
+    property string _lastQrKey: ""
     property bool loading: false
     property bool busy: false
     property bool scanning: false
@@ -87,6 +119,16 @@ Singleton {
         root.wifiNetworks = data.wifi_networks || [];
         root.warnings = data.warnings || [];
         root.safety = data.safety || root.safety;
+        if (data.airplane_mode) root.airplaneMode = data.airplane_mode;
+        if (data.hotspot) {
+            root.hotspot = data.hotspot;
+            var qrKey = String(data.hotspot.ssid || "") + "\x00" + String(data.hotspot.password || "");
+            if (root.pollingEnabled && qrKey !== root._lastQrKey && String(data.hotspot.ssid || "").length > 0) {
+                root._lastQrKey = qrKey;
+                root.refreshHotspotQr();
+            }
+        }
+        if (data.vpn) root.vpn = data.vpn;
         root.error = data.error ? String(data.error) : "";
     }
 
@@ -179,6 +221,8 @@ Singleton {
             _runOp([Deck.helperBin, "network", "disconnect", String(act.device), "--confirm"]);
         } else if (act.type === "forget") {
             _runOp([Deck.helperBin, "network", "forget", String(act.uuid), "--confirm"]);
+        } else if (act.type === "vpn_delete") {
+            _runOp([Deck.helperBin, "network", "vpn", "delete", String(act.uuid)]);
         }
     }
 
@@ -206,6 +250,67 @@ Singleton {
 
     function setMetered(uuid, value) {
         _runOp([Deck.helperBin, "network", "metered", String(uuid), String(value)]);
+    }
+
+    function setAirplaneMode(enabled) {
+        _runOp([Deck.helperBin, "network", "airplane", enabled ? "on" : "off"]);
+    }
+
+    function startHotspot() {
+        _runOp([Deck.helperBin, "network", "hotspot", "start"]);
+    }
+
+    function stopHotspot() {
+        _runOp([Deck.helperBin, "network", "hotspot", "stop"]);
+    }
+
+    function saveHotspotConfig(ssid, password, band) {
+        root._ephemeralStdin = JSON.stringify({
+            ssid: String(ssid || ""),
+            password: String(password || ""),
+            band: String(band || "bg")
+        }) + "\n";
+        _runOp([Deck.helperBin, "network", "hotspot", "config"]);
+    }
+
+    function refreshHotspotQr() {
+        if (hotspotQrProc.running) return;
+        root.hotspotQrLoading = true;
+        hotspotQrProc.command = [Deck.helperBin, "network", "hotspot", "qr"];
+        hotspotQrProc.running = true;
+    }
+
+    function importVpnFile() {
+        if (vpnPickerProc.running || root.busy) return;
+        vpnPickerProc.running = true;
+    }
+
+    function vpnConnect(uuid) {
+        _runOp([Deck.helperBin, "network", "vpn", "up", String(uuid)]);
+    }
+
+    function vpnDisconnect(uuid) {
+        _runOp([Deck.helperBin, "network", "vpn", "down", String(uuid)]);
+    }
+
+    function vpnUpdate(uuid, payload) {
+        root._ephemeralStdin = JSON.stringify(payload || ({})) + "\n";
+        _runOp([Deck.helperBin, "network", "vpn", "update", String(uuid)]);
+    }
+
+    function requestVpnDelete(profileObj) {
+        if (!profileObj || !profileObj.uuid) return;
+        root.confirmTitle = "Delete VPN \"" + (profileObj.name || profileObj.uuid) + "\"?";
+        root.confirmMessage = "This will permanently remove the saved VPN profile from NetworkManager.";
+        root.pendingAction = { type: "vpn_delete", uuid: String(profileObj.uuid) };
+        root.confirmOpen = true;
+    }
+
+    function copyToClipboard(text) {
+        var t = String(text || "");
+        if (t.length === 0) return;
+        Quickshell.execDetached(["bash", "-c", "printf '%s' \"$1\" | wl-copy", "_", t]);
+        root.statusMessage = "Copied to clipboard.";
     }
 
     function openProfileEditor(uuid) {
@@ -447,6 +552,47 @@ Singleton {
             root._profileSaveStdin = "";
             if (exitCode !== 0 && root.profileError.length === 0 && root.profileEditorOpen) {
                 root.profileError = "Save command exited with code " + exitCode;
+            }
+        }
+    }
+
+    Process {
+        id: hotspotQrProc
+        workingDirectory: root.rootPath
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.hotspotQrLoading = false;
+                var txt = (this.text || "").trim();
+                if (txt.length === 0) return;
+                try {
+                    var data = JSON.parse(txt);
+                    if (data.ok && data.data_uri) {
+                        root.hotspotQrUri = String(data.data_uri);
+                    }
+                } catch (e) {}
+            }
+        }
+        onExited: function() {
+            root.hotspotQrLoading = false;
+        }
+    }
+
+    Process {
+        id: vpnPickerProc
+        workingDirectory: root.rootPath
+        command: [
+            "zenity",
+            "--file-selection",
+            "--title=Import VPN Configuration",
+            "--file-filter=VPN Profiles (*.ovpn *.conf) | *.ovpn *.conf",
+            "--file-filter=All files | *"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var picked = (this.text || "").trim();
+                if (picked.length > 0) {
+                    root._runOp([Deck.helperBin, "network", "vpn", "import", picked]);
+                }
             }
         }
     }
