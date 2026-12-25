@@ -359,6 +359,25 @@ TestCase {
         compare(enumLogic.enumOptionLabel(null), "Default");
         compare(enumLogic.enumOptionLabel("flat"), "flat");
         compare(enumLogic.enumOptionLabel("adaptive"), "adaptive");
+
+        enumLogic.formatLabels = true;
+        enumLogic.optionLabels = { led: "LED" };
+        compare(enumLogic.enumOptionLabel("bottom-left"), "Bottom Left");
+        compare(enumLogic.enumOptionLabel("floating"), "Floating");
+        compare(enumLogic.enumOptionLabel("led"), "LED");
+        compare(enumLogic.enumOptionLabel("24h"), "24h");
+
+        var dd = enumLogic.dropdownItems(["top-left", "bottom-center", "led"]);
+        compare(dd.length, 3);
+        compare(dd[0].value, "top-left");
+        compare(dd[0].label, "Top Left");
+        compare(dd[1].value, "bottom-center");
+        compare(dd[1].label, "Bottom Center");
+        compare(dd[2].value, "led");
+        compare(dd[2].label, "LED");
+
+        enumLogic.formatLabels = false;
+        enumLogic.optionLabels = ({});
     }
 
     function test_disabled_setting_row_is_faded() {

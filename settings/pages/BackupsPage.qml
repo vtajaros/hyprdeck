@@ -18,6 +18,8 @@ Item {
     property bool confirmOpen: false
     property var pendingRestoreRecord: null
 
+    signal navigateRequested(string pageId, string subTab)
+
     readonly property var fileFilters: logic.extractFileFilters(BackupsService.backups)
     readonly property var filteredBackups: logic.groupAndSortBackups(BackupsService.backups, root.activeFilter)
     readonly property string mode: logic.layoutMode(viewport.innerWidth)
@@ -90,8 +92,8 @@ Item {
         allowTwoColumns: true
 
         header: PageHeader {
-            icon: "󰁯"
-            title: "Backups"
+            icon: "󰋼"
+            title: "System"
             subtitle: "Inspect diffs and safely restore configuration snapshots."
 
             IconButton {
@@ -104,6 +106,21 @@ Item {
                 iconPixelSize: 15
                 enabled: !BackupsService.busy
                 onClicked: BackupsService.reload()
+            }
+        }
+
+        SubTabBar {
+            width: viewport.innerWidth
+            tabs: [
+                { id: "overview",    label: "Overview" },
+                { id: "datetime",    label: "Date & Time" },
+                { id: "backups",     label: "Backups" },
+                { id: "diagnostics", label: "Diagnostics & Logs" }
+            ]
+            activeTab: "backups"
+            onTabSelected: function(tabId) {
+                if (tabId === "overview" || tabId === "diagnostics") root.navigateRequested("sysinfo", tabId);
+                else if (tabId === "datetime") root.navigateRequested("datetime", "");
             }
         }
 

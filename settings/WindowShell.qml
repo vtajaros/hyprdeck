@@ -37,6 +37,18 @@ FloatingWindow {
     property bool unsavedPromptOpen: false
     property bool _quitAfterDiscard: false
     property string currentPage: Deck.env("SETTINGS_PAGE") || "appearance"
+    property string pendingSubTab: ""
+
+    function navigateToSubPage(pageId, subTab) {
+        win.pendingSubTab = String(subTab || "");
+        win.currentPage = String(pageId || "appearance");
+        win._ensureServiceForPage(win.currentPage, false);
+        var pg = win.pageItemById(win.currentPage);
+        if (pg && win.pendingSubTab.length > 0 && pg.hasOwnProperty("activeSubTab")) {
+            pg.activeSubTab = win.pendingSubTab;
+            win.pendingSubTab = "";
+        }
+    }
     readonly property bool anyUnsavedChanges: SettingsService.hasUnsavedChanges || QuickshellService.hasUnsavedChanges || Deck.hasUnsavedTypography
     readonly property string activeStatusMessage: SettingsService.statusMessage.length > 0
         ? SettingsService.statusMessage
@@ -94,6 +106,8 @@ FloatingWindow {
         if (win.currentPage === "themes") return themesPageLoader.item;
         if (win.currentPage === "power") return powerPageLoader.item;
         if (win.currentPage === "apps") return defaultAppsPageLoader.item;
+        if (win.currentPage === "startup") return startupPageLoader.item;
+        if (win.currentPage === "datetime") return dateTimePageLoader.item;
         if (win.currentPage === "sysinfo") return systemPageLoader.item;
         if (win.currentPage === "keyboard") return keyboardPageLoader.item;
         if (win.currentPage === "backups") return backupsPageLoader.item;
@@ -111,6 +125,8 @@ FloatingWindow {
         if (pageId === "themes") return themesPageLoader.item;
         if (pageId === "power") return powerPageLoader.item;
         if (pageId === "apps") return defaultAppsPageLoader.item;
+        if (pageId === "startup") return startupPageLoader.item;
+        if (pageId === "datetime") return dateTimePageLoader.item;
         if (pageId === "sysinfo") return systemPageLoader.item;
         if (pageId === "keyboard") return keyboardPageLoader.item;
         if (pageId === "backups") return backupsPageLoader.item;
@@ -167,6 +183,14 @@ FloatingWindow {
         } else if (pid === "apps") {
             if (!DefaultAppsService.loading && !DefaultAppsService.busy) {
                 DefaultAppsService.reload();
+            }
+        } else if (pid === "startup") {
+            if (!StartupService.loading && !StartupService.busy) {
+                StartupService.reload();
+            }
+        } else if (pid === "datetime") {
+            if (!DateTimeService.loading && !DateTimeService.busy) {
+                DateTimeService.reload();
             }
         } else if (pid === "sysinfo") {
             if (!SystemService.loading) {
@@ -577,7 +601,40 @@ FloatingWindow {
                     Column {
                         id: navCol
                         width: sidebarNavFlick.width
-                        spacing: 6
+                        spacing: 4
+
+                        component SidebarGroupHeader: Item {
+                            property string title: ""
+                            property bool firstGroup: false
+                            width: navCol.width
+                            height: win.compactRail
+                                ? (firstGroup ? 0 : 12)
+                                : (firstGroup ? 22 : 30)
+
+                            Rectangle {
+                                visible: win.compactRail && !parent.firstGroup
+                                anchors.centerIn: parent
+                                width: Math.max(16, parent.width - 16)
+                                height: 1
+                                color: Deck.alpha(Deck.muted, 0.22)
+                            }
+
+                            Text {
+                                visible: !win.compactRail
+                                anchors.left: parent.left
+                                anchors.leftMargin: 12
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 3
+                                text: parent.title
+                                font.family: Deck.smallFontFamily
+                                font.pixelSize: Math.max(10, Deck.fontSizeSmall - 1)
+                                font.weight: Font.DemiBold
+                                color: Deck.alpha(Deck.muted, 0.72)
+                            }
+                        }
+
+                        // Group 1: Desktop
+                        SidebarGroupHeader { title: "Desktop"; firstGroup: true }
 
                         SidebarItem {
                             width: parent.width
@@ -585,7 +642,7 @@ FloatingWindow {
                             text: "Appearance"
                             compactRail: win.compactRail
                             showRailTooltip: false
-                            active: win.currentPage === "appearance" && globalSearch.text.trim().length === 0
+                            active: (win.currentPage === "appearance" || win.currentPage === "desktop") && globalSearch.text.trim().length === 0
                             onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
                             onClicked: {
                                 globalSearch.text = "";
@@ -596,16 +653,17 @@ FloatingWindow {
 
                         SidebarItem {
                             width: parent.width
-                            icon: "󰖲"
-                            text: "Desktop Behavior"
+                            icon: "󰏘"
+                            text: "Themes"
                             compactRail: win.compactRail
                             showRailTooltip: false
-                            active: win.currentPage === "desktop" && globalSearch.text.trim().length === 0
+                            active: win.currentPage === "themes" && globalSearch.text.trim().length === 0
                             onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
                             onClicked: {
                                 globalSearch.text = "";
                                 win.railSearchExpanded = false;
-                                win.currentPage = "desktop";
+                                win.currentPage = "themes";
+                                ThemesService.reload(false);
                             }
                         }
 
@@ -623,6 +681,9 @@ FloatingWindow {
                                 win.currentPage = "quickshell";
                             }
                         }
+
+                        // Group 2: Hardware & Network
+                        SidebarGroupHeader { title: "Hardware & Network" }
 
                         SidebarItem {
                             width: parent.width
@@ -672,22 +733,6 @@ FloatingWindow {
 
                         SidebarItem {
                             width: parent.width
-                            icon: "󰂯"
-                            text: "Bluetooth"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "bluetooth" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "bluetooth";
-                                BluetoothService.reload(false);
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
                             icon: "󰖩"
                             text: "Network"
                             compactRail: win.compactRail
@@ -704,17 +749,17 @@ FloatingWindow {
 
                         SidebarItem {
                             width: parent.width
-                            icon: "󰏘"
-                            text: "Themes"
+                            icon: "󰂯"
+                            text: "Bluetooth"
                             compactRail: win.compactRail
                             showRailTooltip: false
-                            active: win.currentPage === "themes" && globalSearch.text.trim().length === 0
+                            active: win.currentPage === "bluetooth" && globalSearch.text.trim().length === 0
                             onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
                             onClicked: {
                                 globalSearch.text = "";
                                 win.railSearchExpanded = false;
-                                win.currentPage = "themes";
-                                ThemesService.reload(false);
+                                win.currentPage = "bluetooth";
+                                BluetoothService.reload(false);
                             }
                         }
 
@@ -734,13 +779,16 @@ FloatingWindow {
                             }
                         }
 
+                        // Group 3: System
+                        SidebarGroupHeader { title: "System" }
+
                         SidebarItem {
                             width: parent.width
                             icon: "󰀻"
-                            text: "Default Applications"
+                            text: "Apps & Startup"
                             compactRail: win.compactRail
                             showRailTooltip: false
-                            active: win.currentPage === "apps" && globalSearch.text.trim().length === 0
+                            active: (win.currentPage === "apps" || win.currentPage === "startup") && globalSearch.text.trim().length === 0
                             onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
                             onClicked: {
                                 globalSearch.text = "";
@@ -767,27 +815,11 @@ FloatingWindow {
 
                         SidebarItem {
                             width: parent.width
-                            icon: "󰁯"
-                            text: "Backups"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "backups" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "backups";
-                                BackupsService.reload();
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
                             icon: "󰋼"
-                            text: "System Info"
+                            text: "System"
                             compactRail: win.compactRail
                             showRailTooltip: false
-                            active: win.currentPage === "sysinfo" && globalSearch.text.trim().length === 0
+                            active: (win.currentPage === "sysinfo" || win.currentPage === "datetime" || win.currentPage === "backups") && globalSearch.text.trim().length === 0
                             onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
                             onClicked: {
                                 globalSearch.text = "";
@@ -895,6 +927,48 @@ FloatingWindow {
                     source: "pages/DefaultAppsPage.qml"
                 }
 
+                Connections {
+                    target: defaultAppsPageLoader.item
+                    ignoreUnknownSignals: true
+                    function onNavigateRequested(pageId, subTab) { win.navigateToSubPage(pageId, subTab); }
+                }
+
+                Loader {
+                    id: startupPageLoader
+                    anchors.fill: parent
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "startup"
+                    visible: active
+                    source: "pages/StartupPage.qml"
+                    onLoaded: {
+                        if (item && win.pendingSubTab.length > 0 && item.hasOwnProperty("activeSubTab")) {
+                            item.activeSubTab = win.pendingSubTab;
+                            win.pendingSubTab = "";
+                        }
+                    }
+                }
+
+                Connections {
+                    target: startupPageLoader.item
+                    ignoreUnknownSignals: true
+                    function onNavigateRequested(pageId, subTab) { win.navigateToSubPage(pageId, subTab); }
+                }
+
+                Loader {
+                    id: dateTimePageLoader
+                    anchors.fill: parent
+                    asynchronous: false
+                    active: globalSearch.text.trim().length === 0 && win.currentPage === "datetime"
+                    visible: active
+                    source: "pages/DateTimePage.qml"
+                }
+
+                Connections {
+                    target: dateTimePageLoader.item
+                    ignoreUnknownSignals: true
+                    function onNavigateRequested(pageId, subTab) { win.navigateToSubPage(pageId, subTab); }
+                }
+
                 Loader {
                     id: systemPageLoader
                     anchors.fill: parent
@@ -902,6 +976,18 @@ FloatingWindow {
                     active: globalSearch.text.trim().length === 0 && win.currentPage === "sysinfo"
                     visible: active
                     source: "pages/SystemPage.qml"
+                    onLoaded: {
+                        if (item && win.pendingSubTab.length > 0 && item.hasOwnProperty("activeSubTab")) {
+                            item.activeSubTab = win.pendingSubTab;
+                            win.pendingSubTab = "";
+                        }
+                    }
+                }
+
+                Connections {
+                    target: systemPageLoader.item
+                    ignoreUnknownSignals: true
+                    function onNavigateRequested(pageId, subTab) { win.navigateToSubPage(pageId, subTab); }
                 }
 
                 Loader {
@@ -920,6 +1006,12 @@ FloatingWindow {
                     active: globalSearch.text.trim().length === 0 && win.currentPage === "backups"
                     visible: active
                     source: "pages/BackupsPage.qml"
+                }
+
+                Connections {
+                    target: backupsPageLoader.item
+                    ignoreUnknownSignals: true
+                    function onNavigateRequested(pageId, subTab) { win.navigateToSubPage(pageId, subTab); }
                 }
             }
         }

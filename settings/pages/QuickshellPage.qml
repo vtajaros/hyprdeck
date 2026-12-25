@@ -1,5 +1,5 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
 import "../theme"
 import "../shared_components"
 import "../components"
@@ -8,17 +8,31 @@ import "../services"
 Item {
     id: root
 
-    property string activeSubTab: "bar" // "bar" | "ws_clock" | "media_tray" | "clipboard" | "notifications"
+    property string activeSubTab: "bar" // "bar" | "ws_clock" | "media_tray" | "popups"
+    property string visTarget: "player" // "player" | "bar" | "engine"
+    property bool visPlayerAdvanced: false
+    property bool visBarAdvanced: false
+
     onActiveSubTabChanged: if (activeSubTab === "media_tray") QuickshellService.refreshYtCacheSize()
     onVisibleChanged: if (visible && activeSubTab === "media_tray") QuickshellService.refreshYtCacheSize()
 
     readonly property var subTabs: [
-        { id: "bar",           label: "Bar & Dock" },
-        { id: "ws_clock",      label: "Workspaces & Clock" },
-        { id: "media_tray",    label: "Media & Tray" },
-        { id: "clipboard",     label: "Clipboard" },
-        { id: "notifications", label: "Notifications" }
+        { id: "bar",        label: "Bar & Dock" },
+        { id: "ws_clock",   label: "Workspaces & Clock" },
+        { id: "media_tray", label: "Media & Tray" },
+        { id: "popups",     label: "Popups & Drawers" }
     ]
+
+    readonly property var visTargets: [
+        { id: "player", label: "Player" },
+        { id: "bar",    label: "Top Bar" },
+        { id: "engine", label: "Engine" }
+    ]
+
+    readonly property var visStyleOptionLabels: ({ led: "LED" })
+    readonly property var drawerPositions: ["top-center", "bottom-left", "bottom-center", "bottom-right", "left-center", "right-center"]
+    readonly property var toastCorners: ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]
+    readonly property var visStyles: ["wave", "bars", "mirror", "peaks", "led", "line"]
 
     function opt(id, label, desc, type, extra) {
         return Object.assign({
@@ -26,32 +40,67 @@ Item {
             label: label,
             description: desc,
             type: type,
-            capable: true
+            capable: true,
+            format_labels: true
         }, extra || {});
     }
 
-    readonly property var barLeftOpts: [
-        opt("barPosition", "Bar Position", "Dock the Quickshell bar at the top, bottom, left, or right edge of the screen.", "placement", { placement_mode: "edges" }),
-        opt("barStyle", "Bar Shape", "Floating rounded bar, Edge-Flush (Caelestia), or Segmented Islands (Ryoku).", "enum", { enum_values: ["floating", "flush", "islands"] }),
-        opt("showArchLogo", "Arch Logo", "Show the Arch Linux logo at the left edge of the bar.", "bool"),
-        opt("barConcaveCorners", "Concave Frame", "Add Caelestia-style concave screen-frame corners at the ends of an Edge-Flush bar.", "bool"),
-        opt("screenFrame", "Screen Frame", "Wrap all 4 screen edges in a Caelestia-style concave frame that encloses desktop windows.", "bool"),
-        opt("popupFuse", "Fuse Popups", "Grow popup cards seamlessly out of the bar with Caelestia fillets (disabled automatically in Islands mode).", "bool"),
-        opt("barShadow", "Drop Shadow", "Draw Hyprland-style drop shadows behind the bar and popup cards.", "bool"),
-        opt("barOpacity", "Bar Opacity", "Background opacity of the bar surface.", "float", { min: 0.40, max: 1.00, step: 0.02 }),
-        opt("barFontSize", "Font Size", "Primary bar label and clock font size in pixels.", "int", { min: 11, max: 16, step: 1 })
-    ]
+    function isOptionEnabled(optId) {
+        var barStyle = String(QuickshellService.getField("barStyle") || "floating");
+        var wsOn = !!QuickshellService.getField("showWorkspaces");
+        var wsStyle = String(QuickshellService.getField("workspaceStyle") || "numbers");
+        var clockOn = !!QuickshellService.getField("showClock");
 
-    readonly property var barRightOpts: [
+        if (optId === "barEdgeMargin" || optId === "barSideMargin") return barStyle !== "flush";
+        if (optId === "barConcaveCorners") return barStyle === "flush";
+        if (optId === "popupFuse") return barStyle !== "islands";
+        if (optId === "screenFrameThickness") return !!QuickshellService.getField("screenFrame");
+        if (optId === "barShadowRange") return !!QuickshellService.getField("barShadow");
+
+        if (optId === "workspaceStyle" || optId === "workspaceCount" || optId === "workspaceShowEmpty" || optId === "workspaceRadius") {
+            return wsOn;
+        }
+        if (optId === "workspaceWidth") {
+            return wsOn && (wsStyle === "numbers" || wsStyle === "roman");
+        }
+        if (optId === "clockTimeFormat" || optId === "clockDateFormat") return clockOn;
+
+        if (optId === "mediaMarqueeWidth") return !!QuickshellService.getField("showMediaPill");
+        if (optId === "trayStyle" || optId === "trayIconSize" || optId === "traySpacing") return !!QuickshellService.getField("showTray");
+
+        if (optId.indexOf("barLeft") === 0 && optId !== "barLeftEnabled") {
+            return !!QuickshellService.getField("barLeftEnabled");
+        }
+        if (optId.indexOf("barRight") === 0 && optId !== "barRightEnabled") {
+            return !!QuickshellService.getField("barRightEnabled");
+        }
+        return true;
+    }
+
+    // ---------------- Tab 1: Bar & Dock (8 + 8 symmetric) ----------------
+    readonly property var barLayoutOpts: [
+        opt("barPosition", "Bar Position", "Dock the Quickshell bar at the top, bottom, left, or right edge of the screen.", "enum", { enum_values: ["top", "bottom", "left", "right"] }),
+        opt("barStyle", "Bar Shape", "Floating rounded bar, Edge-Flush (Caelestia), or Segmented Islands (Ryoku).", "enum", { enum_values: ["floating", "flush", "islands"] }),
         opt("barHeight", "Bar Height", "Height of the bar in pixels.", "int", { min: 28, max: 52, step: 1 }),
         opt("barEdgeMargin", "Edge Margin", "Gap between the bar and top/bottom screen edge (ignored in Flush mode).", "int", { min: 0, max: 24, step: 1 }),
         opt("barSideMargin", "Side Margin", "Left and right screen margin for the bar (ignored in Flush mode).", "int", { min: 0, max: 48, step: 2 }),
+        opt("barOpacity", "Bar Opacity", "Background opacity of the bar surface.", "float", { min: 0.40, max: 1.00, step: 0.02 }),
+        opt("barFontSize", "Font Size", "Primary bar label and clock font size in pixels.", "int", { min: 11, max: 16, step: 1 }),
+        opt("showArchLogo", "Arch Logo", "Show the Arch Linux logo at the left edge of the bar.", "bool")
+    ]
+
+    readonly property var barFrameOpts: [
         opt("barRadius", "Shell Corners", "Unified corner rounding for the bar, screen frame, and all fused drawers & popups.", "int", { min: 0, max: 24, step: 1 }),
-        opt("screenFrameThickness", "Frame Thickness", "Thickness of the enclosing screen-frame rails in pixels.", "int", { min: 4, max: 18, step: 1 }),
         opt("barBorderWidth", "Border Width", "Border thickness around the bar and fused popups.", "int", { min: 0, max: 4, step: 1 }),
+        opt("screenFrame", "Screen Frame", "Wrap all 4 screen edges in a Caelestia-style concave frame that encloses desktop windows.", "bool"),
+        opt("screenFrameThickness", "Frame Thickness", "Thickness of the enclosing screen-frame rails in pixels.", "int", { min: 4, max: 18, step: 1 }),
+        opt("barConcaveCorners", "Concave Frame", "Add Caelestia-style concave screen-frame corners at the ends of an Edge-Flush bar.", "bool"),
+        opt("popupFuse", "Fuse Popups", "Grow popup cards seamlessly out of the bar with Caelestia fillets (disabled automatically in Islands mode).", "bool"),
+        opt("barShadow", "Drop Shadow", "Draw Hyprland-style drop shadows behind the bar and popup cards.", "bool"),
         opt("barShadowRange", "Shadow Range", "Blur radius of the bar and popup drop shadow in pixels.", "int", { min: 4, max: 36, step: 2 })
     ]
 
+    // ---------------- Tab 2: Workspaces & Clock ----------------
     readonly property var wsLeftOpts: [
         opt("showWorkspaces", "Show Workspaces", "Display workspace indicators on the left side of the bar.", "bool"),
         opt("workspaceStyle", "Indicator Style", "Render workspaces as numbers, dots, pills, or Roman numerals.", "enum", { enum_values: ["numbers", "dots", "pills", "roman"] }),
@@ -66,6 +115,8 @@ Item {
         opt("clockTimeFormat", "Time Format", "Switch between 24-hour and 12-hour AM/PM clock display.", "enum", { enum_values: ["24h", "12h"] }),
         opt("clockDateFormat", "Date Format", "Date prefix shown before the clock time. Pick a preset or enter a custom Qt format (e.g. MM/dd dddd).", "enum", {
             enum_values: ["ddd, MMM dd", "MMM dd", "ddd dd", "none"],
+            format_labels: false,
+            option_labels: { "none": "None" },
             allow_custom: true,
             custom_placeholder: "Custom Qt format (e.g. MM/dd dddd)"
         }),
@@ -73,77 +124,24 @@ Item {
         opt("calendarPopup12h", "Drawer 12h Clock", "Use 12-hour AM/PM clock format inside the Calendar & Weather drawer header.", "bool")
     ]
 
-    readonly property var weatherOpts: [
+    readonly property var weatherLeftOpts: [
         opt("weatherLocation", "Location Label", "Display name shown in the Calendar & Weather drawer header.", "string"),
-        opt("weatherLatitude", "Latitude", "Geographic latitude passed to Open-Meteo (default: 14.4297).", "string"),
-        opt("weatherLongitude", "Longitude", "Geographic longitude passed to Open-Meteo (default: 120.9367).", "string"),
         opt("weatherTimezone", "Timezone", "IANA timezone identifier for hourly forecast alignment (default: Asia/Manila).", "string"),
         opt("weatherPollMinutes", "Poll Interval (min)", "How often the Rust weather daemon polls Open-Meteo in the background.", "int", { min: 15, max: 30, step: 5 })
     ]
 
+    readonly property var weatherRightOpts: [
+        opt("weatherLatitude", "Latitude", "Geographic latitude passed to Open-Meteo (default: 14.4297).", "string"),
+        opt("weatherLongitude", "Longitude", "Geographic longitude passed to Open-Meteo (default: 120.9367).", "string")
+    ]
+
+    // ---------------- Tab 3: Media & Tray ----------------
     readonly property var mediaLeftOpts: [
         opt("showMediaPill", "Show Media Pill", "Display the active media player pill in the top bar.", "bool"),
         opt("mediaMarqueeWidth", "Marquee Width", "Maximum text width of the scrolling media pill in the bar.", "int", { min: 120, max: 360, step: 10 }),
         opt("mediaArtRadius", "Cover Corners", "Corner rounding for album art / video thumbnails in the music popup (0 = sharp rectangle).", "int", { min: 0, max: 16, step: 1 }),
         opt("mediaControlStyle", "Controls Layout", "Playback control layout in the music drawer: horizontal capsule bar or circular iPod click wheel.", "enum", { enum_values: ["capsule", "wheel"] }),
         opt("mediaShaderEffects", "Hardware Shaders", "Enable realistic recessed glass screen and brushed anodized metallic control shaders in the music drawer.", "bool")
-    ]
-
-    readonly property var visPlayerOpts: [
-        opt("cardEnabled", "Player Visualizer", "Render the Cava spectrum visualizer inside the music player card.", "bool"),
-        opt("cardStyle", "Style", "Visual waveform / bar rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
-        opt("cardAlign", "Alignment", "Vertical anchor inside the media player card.", "enum", { enum_values: ["bottom", "top", "center"] }),
-        opt("cardChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
-        opt("cardReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
-        opt("cardInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
-        opt("cardSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
-        opt("cardBars", "Bars", "Number of spectrum bars in the player card.", "int", { min: 16, max: 96, step: 4 }),
-        opt("cardOpacity", "Opacity", "Fill opacity of the player visualizer.", "float", { min: 0.05, max: 0.60, step: 0.01 }),
-        opt("cardSensitivity", "Gain (%)", "Amplitude multiplier for the player visualizer.", "int", { min: 50, max: 200, step: 5 })
-    ]
-
-    readonly property var visBarOpts: [
-        opt("barEnabled", "Top Bar Visualizer", "Render the Cava spectrum visualizer behind the bar.", "bool"),
-        opt("barZone", "Bar Zone", "Where the bar visualizer renders across the bar.", "enum", { enum_values: ["full", "left", "right", "split"] }),
-        opt("cavaBarStyle", "Style", "Visual waveform / bar rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
-        opt("barAlign", "Alignment", "Vertical anchor inside the bar.", "enum", { enum_values: ["bottom", "top", "center"] }),
-        opt("barChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
-        opt("barReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
-        opt("barInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
-        opt("barSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
-        opt("barBars", "Bars", "Number of spectrum bars across the bar.", "int", { min: 16, max: 160, step: 4 }),
-        opt("cavaBarOpacity", "Opacity", "Fill opacity of the bar visualizer.", "float", { min: 0.05, max: 0.45, step: 0.01 })
-    ]
-
-    readonly property var visBarLeftOpts: [
-        opt("barLeftEnabled", "Enable Left Flank", "Render visualizer on the left side when Bar Zone is Split.", "bool"),
-        opt("barLeftStyle", "Style", "Left flank rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
-        opt("barLeftAlign", "Alignment", "Vertical anchor for the left flank.", "enum", { enum_values: ["bottom", "top", "center"] }),
-        opt("barLeftChannel", "Channel", "Audio channel for the left flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
-        opt("barLeftReverse", "Flip Frequency", "Reverse frequency direction on the left flank.", "bool"),
-        opt("barLeftInvert", "Invert Vertical", "Invert the left flank vertically.", "bool"),
-        opt("barLeftSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
-        opt("barLeftBars", "Bars", "Number of bars on the left flank.", "int", { min: 8, max: 96, step: 4 }),
-        opt("barLeftOpacity", "Opacity", "Fill opacity of the left flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
-    ]
-
-    readonly property var visBarRightOpts: [
-        opt("barRightEnabled", "Enable Right Flank", "Render visualizer on the right side when Bar Zone is Split.", "bool"),
-        opt("barRightStyle", "Style", "Right flank rendering mode.", "enum", { enum_values: ["wave", "bars", "mirror", "peaks", "led", "line"] }),
-        opt("barRightAlign", "Alignment", "Vertical anchor for the right flank.", "enum", { enum_values: ["bottom", "top", "center"] }),
-        opt("barRightChannel", "Channel", "Audio channel for the right flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
-        opt("barRightReverse", "Flip Frequency", "Reverse frequency direction on the right flank.", "bool"),
-        opt("barRightInvert", "Invert Vertical", "Invert the right flank vertically.", "bool"),
-        opt("barRightSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool"),
-        opt("barRightBars", "Bars", "Number of bars on the right flank.", "int", { min: 8, max: 96, step: 4 }),
-        opt("barRightOpacity", "Opacity", "Fill opacity of the right flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
-    ]
-
-    readonly property var visAudioOpts: [
-        opt("allAudio", "Capture All Audio", "React to all PipeWire audio streams instead of only active MPRIS media.", "bool"),
-        opt("sensitivity", "Master Gain (%)", "Global Cava sensitivity percentage.", "int", { min: 50, max: 200, step: 5 }),
-        opt("smooth", "Smooth Motion", "Apply Cava monstercat / integral smoothing for fluid bars.", "bool"),
-        opt("framerate", "Framerate (FPS)", "Cava capture framerate (higher is smoother, 30 FPS saves CPU).", "int", { min: 15, max: 60, step: 5 })
     ]
 
     readonly property var trayRightOpts: [
@@ -154,23 +152,89 @@ Item {
         opt("powerButtonStyle", "Power Button Color", "Match the active wallpaper/tray theme or keep the power button crimson red.", "enum", { enum_values: ["theme", "red"] })
     ]
 
-    readonly property var clipLeftOpts: [
-        opt("clipboardPosition", "Drawer Position", "Screen edge where the Super+C clipboard drawer opens.", "placement", { placement_mode: "clipboard" }),
-        opt("clipboardStyle", "Drawer Style", "Caelestia edge-morph animation or detached floating rounded card.", "enum", { enum_values: ["morph", "floating"] })
+    // Unified Audio Visualizer options
+    readonly property var visPlayerEnableOpt: opt("cardEnabled", "Player Visualizer", "Render the Cava spectrum visualizer inside the music player card.", "bool")
+    readonly property var visPlayerBasicLeft: [
+        opt("cardStyle", "Style", "Visual waveform or bar rendering mode.", "dropdown", { enum_values: root.visStyles, option_labels: root.visStyleOptionLabels, dropdown_width: 156 }),
+        opt("cardBars", "Bars", "Number of spectrum bars in the player card.", "int", { min: 16, max: 96, step: 4 })
+    ]
+    readonly property var visPlayerBasicRight: [
+        opt("cardOpacity", "Opacity", "Fill opacity of the player visualizer.", "float", { min: 0.05, max: 0.60, step: 0.01 }),
+        opt("cardSensitivity", "Gain (%)", "Amplitude multiplier for the player visualizer.", "int", { min: 50, max: 200, step: 5 })
+    ]
+    readonly property var visPlayerAdvLeft: [
+        opt("cardAlign", "Alignment", "Vertical anchor inside the media player card.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("cardChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] })
+    ]
+    readonly property var visPlayerAdvRight: [
+        opt("cardReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
+        opt("cardInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
+        opt("cardSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool")
     ]
 
-    readonly property var clipRightOpts: [
-        opt("clipboardWidth", "Drawer Width", "Width of the clipboard drawer in pixels.", "int", { min: 340, max: 560, step: 10 }),
-        opt("clipboardHeight", "Drawer Height", "Maximum height of the clipboard drawer in pixels.", "int", { min: 360, max: 680, step: 10 }),
-        opt("clipboardMaxItems", "History Limit", "Maximum number of copied text, image, and screenshot entries retained.", "int", { min: 15, max: 100, step: 5 })
+    readonly property var visBarEnableOpt: opt("barEnabled", "Top Bar Visualizer", "Render the Cava spectrum visualizer behind the bar.", "bool")
+    readonly property var visBarZoneOpt: opt("barZone", "Bar Zone", "Where the bar visualizer renders across the bar.", "enum", { enum_values: ["full", "left", "right", "split"] })
+    readonly property var visBarBasicLeft: [
+        opt("cavaBarStyle", "Style", "Visual waveform or bar rendering mode.", "dropdown", { enum_values: root.visStyles, option_labels: root.visStyleOptionLabels, dropdown_width: 156 }),
+        opt("barBars", "Bars", "Number of spectrum bars across the bar.", "int", { min: 16, max: 160, step: 4 })
+    ]
+    readonly property var visBarBasicRight: [
+        opt("cavaBarOpacity", "Opacity", "Fill opacity of the bar visualizer.", "float", { min: 0.05, max: 0.45, step: 0.01 })
+    ]
+    readonly property var visBarAdvLeft: [
+        opt("barAlign", "Alignment", "Vertical anchor inside the bar.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("barChannel", "Channel", "Audio channel mapping.", "enum", { enum_values: ["stereo", "mono", "left", "right"] })
+    ]
+    readonly property var visBarAdvRight: [
+        opt("barReverse", "Flip Frequency", "Reverse low-to-high frequency direction.", "bool"),
+        opt("barInvert", "Invert Vertical", "Flip the visualizer upside down.", "bool"),
+        opt("barSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool")
     ]
 
+    readonly property var visBarLeftBasic: [
+        opt("barLeftEnabled", "Enable Left Flank", "Render visualizer on the left side when Bar Zone is Split.", "bool"),
+        opt("barLeftStyle", "Style", "Left flank rendering mode.", "dropdown", { enum_values: root.visStyles, option_labels: root.visStyleOptionLabels, dropdown_width: 156 }),
+        opt("barLeftBars", "Bars", "Number of bars on the left flank.", "int", { min: 8, max: 96, step: 4 }),
+        opt("barLeftOpacity", "Opacity", "Fill opacity of the left flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
+    ]
+    readonly property var visBarLeftAdv: [
+        opt("barLeftAlign", "Alignment", "Vertical anchor for the left flank.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("barLeftChannel", "Channel", "Audio channel for the left flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
+        opt("barLeftReverse", "Flip Frequency", "Reverse frequency direction on the left flank.", "bool"),
+        opt("barLeftInvert", "Invert Vertical", "Invert the left flank vertically.", "bool"),
+        opt("barLeftSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool")
+    ]
+
+    readonly property var visBarRightBasic: [
+        opt("barRightEnabled", "Enable Right Flank", "Render visualizer on the right side when Bar Zone is Split.", "bool"),
+        opt("barRightStyle", "Style", "Right flank rendering mode.", "dropdown", { enum_values: root.visStyles, option_labels: root.visStyleOptionLabels, dropdown_width: 156 }),
+        opt("barRightBars", "Bars", "Number of bars on the right flank.", "int", { min: 8, max: 96, step: 4 }),
+        opt("barRightOpacity", "Opacity", "Fill opacity of the right flank.", "float", { min: 0.05, max: 0.45, step: 0.01 })
+    ]
+    readonly property var visBarRightAdv: [
+        opt("barRightAlign", "Alignment", "Vertical anchor for the right flank.", "enum", { enum_values: ["bottom", "top", "center"] }),
+        opt("barRightChannel", "Channel", "Audio channel for the right flank.", "enum", { enum_values: ["stereo", "mono", "left", "right"] }),
+        opt("barRightReverse", "Flip Frequency", "Reverse frequency direction on the right flank.", "bool"),
+        opt("barRightInvert", "Invert Vertical", "Invert the right flank vertically.", "bool"),
+        opt("barRightSquareBars", "Square Bars", "Use sharp rectangular corners instead of rounded bars.", "bool")
+    ]
+
+    readonly property var visAudioLeftOpts: [
+        opt("allAudio", "Capture All Audio", "React to all PipeWire audio streams instead of only active MPRIS media.", "bool"),
+        opt("smooth", "Smooth Motion", "Apply Cava monstercat / integral smoothing for fluid bars.", "bool")
+    ]
+    readonly property var visAudioRightOpts: [
+        opt("sensitivity", "Master Gain (%)", "Global Cava sensitivity percentage.", "int", { min: 50, max: 200, step: 5 }),
+        opt("framerate", "Framerate (FPS)", "Cava capture framerate (higher is smoother, 30 FPS saves CPU).", "int", { min: 15, max: 60, step: 5 })
+    ]
+
+    // ---------------- Tab 4: Popups & Drawers ----------------
     readonly property var notifLeftOpts: [
-        opt("notifOrigin", "Screen Corner", "Corner or edge where notification toasts appear.", "placement", { placement_mode: "corners" }),
-        opt("notifOffsetX", "Horizontal Offset", "Horizontal margin from the screen edge in pixels.", "int", { min: 0, max: 60, step: 2 }),
-        opt("notifOffsetY", "Vertical Offset", "Vertical margin from the screen edge (clears the bar) in pixels.", "int", { min: 0, max: 80, step: 2 }),
+        opt("notifOrigin", "Screen Corner", "Corner or edge where notification toasts appear.", "dropdown", { enum_values: root.toastCorners, dropdown_width: 168 }),
+        opt("notifTimeout", "Timeout (s)", "Auto-dismiss delay in seconds for normal notifications.", "int", { min: 2, max: 15, step: 1 }),
         opt("notifFlushEdge", "Hide Edge Border", "Remove the outer border side and corner rounding where flush left/right notifications touch the screen edge.", "bool"),
-        opt("notifTimeout", "Timeout (s)", "Auto-dismiss delay in seconds for normal notifications.", "int", { min: 2, max: 15, step: 1 })
+        opt("notifOffsetX", "Horizontal Offset", "Horizontal margin from the screen edge in pixels.", "int", { min: 0, max: 60, step: 2 }),
+        opt("notifOffsetY", "Vertical Offset", "Vertical margin from the screen edge (clears the bar) in pixels.", "int", { min: 0, max: 80, step: 2 })
     ]
 
     readonly property var notifRightOpts: [
@@ -180,20 +244,125 @@ Item {
         opt("notifWidth", "Max Width", "Width of notification cards in pixels.", "int", { min: 260, max: 520, step: 10 })
     ]
 
-    readonly property var notifDrawerLeftOpts: [
-        opt("notifDrawerPosition", "Drawer Position", "Screen edge where the Super+N notification drawer opens.", "placement", { placement_mode: "clipboard" }),
-        opt("notifDrawerStyle", "Drawer Style", "Caelestia edge-morph animation or detached floating rounded card.", "enum", { enum_values: ["morph", "floating"] })
-    ]
-
-    readonly property var notifDrawerRightOpts: [
+    readonly property var notifDrawerOpts: [
+        opt("notifDrawerPosition", "Drawer Position", "Screen edge where the Super+N notification drawer opens.", "dropdown", { enum_values: root.drawerPositions, dropdown_width: 168 }),
+        opt("notifDrawerStyle", "Drawer Style", "Caelestia edge-morph animation or detached floating rounded card.", "enum", { enum_values: ["morph", "floating"] }),
         opt("notifDrawerWidth", "Drawer Width", "Width of the notification drawer in pixels.", "int", { min: 340, max: 560, step: 10 }),
         opt("notifDrawerHeight", "Drawer Height", "Maximum height of the notification drawer in pixels.", "int", { min: 360, max: 680, step: 10 }),
         opt("notifMaxHistory", "History Limit", "Maximum number of persisted recent notifications retained.", "int", { min: 15, max: 100, step: 5 })
     ]
 
+    readonly property var clipDrawerOpts: [
+        opt("clipboardPosition", "Drawer Position", "Screen edge where the Super+C clipboard drawer opens.", "dropdown", { enum_values: root.drawerPositions, dropdown_width: 168 }),
+        opt("clipboardStyle", "Drawer Style", "Caelestia edge-morph animation or detached floating rounded card.", "enum", { enum_values: ["morph", "floating"] }),
+        opt("clipboardWidth", "Drawer Width", "Width of the clipboard drawer in pixels.", "int", { min: 340, max: 560, step: 10 }),
+        opt("clipboardHeight", "Drawer Height", "Maximum height of the clipboard drawer in pixels.", "int", { min: 360, max: 680, step: 10 }),
+        opt("clipboardMaxItems", "History Limit", "Maximum number of copied text, image, and screenshot entries retained.", "int", { min: 15, max: 100, step: 5 })
+    ]
+
     readonly property real colWidth: viewport.twoColumns
         ? Math.floor((viewport.innerWidth - Deck.space12) / 2)
         : viewport.innerWidth
+
+    // Reusable option list rows (used both inside OptSection and 2-col card interiors)
+    component OptRows: Column {
+        id: optRowsCol
+        property var optionsList: []
+        property bool firstDivider: false
+        spacing: 0
+
+        Repeater {
+            model: optRowsCol.optionsList
+
+            SettingRow {
+                required property var modelData
+                required property int index
+                width: optRowsCol.width
+                showCardChrome: false
+                showDivider: index > 0 || optRowsCol.firstDivider
+                cardPadding: Deck.space8
+                option: modelData
+                currentValue: QuickshellService.getField(modelData.id)
+                modified: QuickshellService.isFieldModified(modelData.id)
+                enabled: root.isOptionEnabled(modelData.id)
+                onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
+                onResetRequested: function(optId) { QuickshellService.resetField(optId); }
+            }
+        }
+    }
+
+    // Reusable Option Group Card component
+    component OptSection: SectionCard {
+        id: optSec
+        property var optionsList: []
+        width: root.colWidth
+
+        OptRows {
+            width: parent.width
+            optionsList: optSec.optionsList
+        }
+    }
+
+    // Reusable 2-column interior split inside full-width cards (Weather, Audio Visualizer)
+    component TwoColInterior: Flow {
+        id: splitFlow
+        property var leftOptions: []
+        property var rightOptions: []
+        property string leftHeading: ""
+        property string rightHeading: ""
+        readonly property bool splitActive: viewport.twoColumns
+        readonly property real halfWidth: splitActive
+            ? Math.floor((width - Deck.space16) / 2)
+            : width
+
+        width: parent.width
+        spacing: splitActive ? Deck.space16 : 0
+        readonly property bool allowSpread: true
+
+        Column {
+            width: splitFlow.halfWidth
+            spacing: Deck.space4
+
+            Text {
+                visible: splitFlow.leftHeading.length > 0
+                width: parent.width
+                leftPadding: Deck.space8
+                text: splitFlow.leftHeading
+                font.family: Deck.smallFontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                font.weight: Font.DemiBold
+                color: Deck.accent
+            }
+
+            OptRows {
+                width: parent.width
+                optionsList: splitFlow.leftOptions
+            }
+        }
+
+        Column {
+            width: splitFlow.halfWidth
+            spacing: Deck.space4
+
+            Text {
+                visible: splitFlow.rightHeading.length > 0
+                width: parent.width
+                leftPadding: Deck.space8
+                topPadding: splitFlow.splitActive ? 0 : Deck.space8
+                text: splitFlow.rightHeading
+                font.family: Deck.smallFontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                font.weight: Font.DemiBold
+                color: Deck.accent
+            }
+
+            OptRows {
+                width: parent.width
+                firstDivider: !splitFlow.splitActive && splitFlow.rightHeading.length === 0
+                optionsList: splitFlow.rightOptions
+            }
+        }
+    }
 
     PageViewport {
         id: viewport
@@ -204,7 +373,7 @@ Item {
         header: PageHeader {
             icon: "󱔓"
             title: "Quickshell"
-            subtitle: "Bar docking, shell look presets, modules, clipboard, and notifications."
+            subtitle: "Bar docking, modules, visualizers, popups, and drawers."
 
             ActionButton {
                 visible: QuickshellService.hasActiveProfile
@@ -245,42 +414,18 @@ Item {
             }
         }
 
-        // Presets & Unified Profiles Toolbar
+        // Slim Presets & Profiles Toolbar
         ProfilePresetsBar {
             width: viewport.innerWidth
             showShellPresets: true
         }
 
-        // Sub-Tab Selector Bar
+        // Sub-Tab Selector Bar (4 tabs)
         SubTabBar {
             width: viewport.innerWidth
             tabs: root.subTabs
             activeTab: root.activeSubTab
             onTabSelected: function(tabId) { root.activeSubTab = tabId; }
-        }
-
-        // Reusable Option Group Card component
-        component OptSection: SectionCard {
-            property var optionsList: []
-            width: root.colWidth
-
-            Repeater {
-                model: optionsList
-
-                SettingRow {
-                    required property var modelData
-                    required property int index
-                    width: parent.width
-                    showCardChrome: false
-                    showDivider: index > 0
-                    cardPadding: Deck.space8
-                    option: modelData
-                    currentValue: QuickshellService.getField(modelData.id)
-                    modified: QuickshellService.isFieldModified(modelData.id)
-                    onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
-                    onResetRequested: function(optId) { QuickshellService.resetField(optId); }
-                }
-            }
         }
 
         // ---------------- Tab 1: Bar & Dock ----------------
@@ -290,15 +435,19 @@ Item {
             spacing: Deck.space12
 
             OptSection {
-                title: "Position & Shape"
-                subtitle: "Screen edge docking, bar geometry mode, and opacity."
-                optionsList: root.barLeftOpts
+                id: barLayoutCard
+                height: viewport.twoColumns ? Math.max(implicitHeight, barFrameCard.implicitHeight) : implicitHeight
+                title: "Layout & Docking"
+                subtitle: "Screen edge position, bar shape, sizing, and opacity."
+                optionsList: root.barLayoutOpts
             }
 
             OptSection {
-                title: "Dimensions & Corners"
-                subtitle: "Height, outer margins, border thickness, and corner rounding."
-                optionsList: root.barRightOpts
+                id: barFrameCard
+                height: viewport.twoColumns ? Math.max(implicitHeight, barLayoutCard.implicitHeight) : implicitHeight
+                title: "Frame & Effects"
+                subtitle: "Corner rounding, screen rails, fused popups, and shadows."
+                optionsList: root.barFrameOpts
             }
         }
 
@@ -312,7 +461,7 @@ Item {
                 id: wsCard
                 height: viewport.twoColumns ? Math.max(implicitHeight, clockCard.implicitHeight) : implicitHeight
                 title: "Workspaces"
-                subtitle: "Indicator style, persistent workspace count, and rounding."
+                subtitle: "Indicator style, persistent count, and capsule sizing."
                 optionsList: root.wsLeftOpts
             }
 
@@ -321,7 +470,7 @@ Item {
                 width: root.colWidth
                 height: viewport.twoColumns ? Math.max(implicitHeight, wsCard.implicitHeight) : implicitHeight
                 title: "Calendar & Clock"
-                subtitle: "Top bar clock visibility, time/date format, and calendar weeks."
+                subtitle: "Top bar clock format, calendar weeks, and live preview."
 
                 property var previewNow: new Date()
 
@@ -341,7 +490,7 @@ Item {
                     var leftFmt = "";
                     var rightFmt = "";
                     if (norm.length > 0) {
-                        var idx = norm.indexOf("|");
+                        const idx = norm.indexOf("|");
                         if (idx === -1) {
                             leftFmt = norm;
                         } else {
@@ -364,22 +513,9 @@ Item {
                     onTriggered: clockCard.previewNow = new Date()
                 }
 
-                Repeater {
-                    model: root.clockRightOpts
-
-                    SettingRow {
-                        required property var modelData
-                        required property int index
-                        width: parent.width
-                        showCardChrome: false
-                        showDivider: index > 0
-                        cardPadding: Deck.space8
-                        option: modelData
-                        currentValue: QuickshellService.getField(modelData.id)
-                        modified: QuickshellService.isFieldModified(modelData.id)
-                        onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
-                        onResetRequested: function(optId) { QuickshellService.resetField(optId); }
-                    }
+                OptRows {
+                    width: parent.width
+                    optionsList: root.clockRightOpts
                 }
 
                 Rectangle {
@@ -482,11 +618,16 @@ Item {
                 }
             }
 
-            OptSection {
-                title: "Weather"
-                subtitle: "Open-Meteo coordinates, timezone, location label, and background polling."
+            // Full-width Weather card with clean 2-column interior
+            SectionCard {
                 width: viewport.innerWidth
-                optionsList: root.weatherOpts
+                title: "Weather"
+                subtitle: "Open-Meteo location, coordinates, and background forecast polling."
+
+                TwoColInterior {
+                    leftOptions: root.weatherLeftOpts
+                    rightOptions: root.weatherRightOpts
+                }
             }
         }
 
@@ -499,183 +640,420 @@ Item {
             SectionCard {
                 id: musicPlayerCard
                 width: root.colWidth
-                height: Math.max(implicitHeight, systemTrayCard.implicitHeight)
+                height: viewport.twoColumns ? Math.max(implicitHeight, systemTrayCard.implicitHeight) : implicitHeight
                 title: "Music Player"
-                subtitle: "Media pill visibility, marquee width, cover corner radius, and preview cache."
+                subtitle: "Bar media pill, cover styling, and playback controls."
 
-                Repeater {
-                    model: root.mediaLeftOpts
+                OptRows {
+                    width: parent.width
+                    optionsList: root.mediaLeftOpts
+                }
 
-                    SettingRow {
-                        required property var modelData
-                        required property int index
-                        width: parent.width
-                        showCardChrome: false
-                        showDivider: index > 0
-                        cardPadding: Deck.space8
-                        option: modelData
-                        currentValue: QuickshellService.getField(modelData.id)
-                        modified: QuickshellService.isFieldModified(modelData.id)
-                        onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
-                        onResetRequested: function(optId) { QuickshellService.resetField(optId); }
-                    }
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Deck.alpha(Deck.muted, 0.14)
                 }
 
                 Item {
+                    id: cacheRowBox
                     width: parent.width
-                    height: clearCacheRow.implicitHeight
+                    readonly property bool stacked: (cacheLeftRow.implicitWidth + Deck.space12 + clearCacheBtn.implicitWidth) > Math.max(0, width - Deck.space16)
+                    implicitHeight: stacked
+                        ? (cacheLeftRow.implicitHeight + Deck.space8 + clearCacheBtn.implicitHeight + Deck.space8)
+                        : (Math.max(cacheLeftRow.implicitHeight, clearCacheBtn.implicitHeight) + Deck.space8)
+                    height: implicitHeight
+                    readonly property bool allowSpread: true
 
                     Row {
-                        id: clearCacheRow
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Deck.space12
+                        id: cacheLeftRow
+                        x: Deck.space8
+                        y: cacheRowBox.stacked
+                            ? Deck.space4
+                            : Math.max(Deck.space4, Math.round((cacheRowBox.implicitHeight - height) / 2))
+                        spacing: Deck.space8
 
-                        ActionButton {
-                            text: "Clear YT Preview Cache"
-                            compact: true
-                            onClicked: QuickshellService.clearYtPreviewCache()
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Preview Cache"
+                            font.family: Deck.fontFamily
+                            font.pixelSize: Deck.fontSize
+                            font.weight: Font.DemiBold
+                            color: Deck.fg
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: QuickshellService.ytCacheSizeText
-                            font.family: Deck.fontFamily
+                            font.family: Deck.smallFontFamily
                             font.pixelSize: Deck.fontSizeSmall
                             color: Deck.muted
                         }
                     }
-                }
 
-                Text {
-                    width: parent.width
-                    text: "Location: " + ((Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/quickshell/yt-previews")
-                    font.family: Deck.fontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.muted
-                    elide: Text.ElideMiddle
+                    ActionButton {
+                        id: clearCacheBtn
+                        x: cacheRowBox.stacked
+                            ? Deck.space8
+                            : Math.max(Deck.space8, cacheRowBox.width - width - Deck.space8)
+                        y: cacheRowBox.stacked
+                            ? (cacheLeftRow.y + cacheLeftRow.implicitHeight + Deck.space8)
+                            : Math.max(Deck.space4, Math.round((cacheRowBox.implicitHeight - height) / 2))
+                        text: "Clear Cache"
+                        compact: true
+                        onClicked: QuickshellService.clearYtPreviewCache()
+                    }
                 }
             }
 
             OptSection {
                 id: systemTrayCard
-                height: Math.max(implicitHeight, musicPlayerCard.implicitHeight)
+                height: viewport.twoColumns ? Math.max(implicitHeight, musicPlayerCard.implicitHeight) : implicitHeight
                 title: "System Tray"
-                subtitle: "Tray icon visibility, color treatment, size, and spacing."
+                subtitle: "Tray icon appearance, sizing, and power button color."
                 optionsList: root.trayRightOpts
             }
 
-            OptSection {
-                title: "Player Visualizer"
-                subtitle: "Cava spectrum style, channel routing, bars, opacity, and gain for the media card."
-                optionsList: root.visPlayerOpts
-            }
+            // Unified Audio Visualizer card (full-width, zero orphan cards)
+            SectionCard {
+                id: visualizerCard
+                width: viewport.innerWidth
+                title: "Audio Visualizer"
+                subtitle: "Cava spectrum rendering and PipeWire audio capture."
 
-            OptSection {
-                title: "Top Bar Visualizer"
-                subtitle: "Cava spectrum style, zone, channel routing, bars, and opacity for the top bar."
-                optionsList: root.visBarOpts
-            }
+                headerAction: Rectangle {
+                    radius: Deck.radiusSmall
+                    color: Deck.bg
+                    border.width: 1
+                    border.color: Deck.alpha(Deck.muted, 0.22)
+                    implicitWidth: visSwitcherRow.implicitWidth + 6
+                    implicitHeight: visSwitcherRow.implicitHeight + 6
+                    width: implicitWidth
+                    height: implicitHeight
 
-            OptSection {
-                visible: QuickshellService.getField("barZone") === "split"
-                title: "Top Bar Split — Left Flank"
-                subtitle: "Independent visualizer controls for the left side of the bar."
-                optionsList: root.visBarLeftOpts
-            }
+                    Row {
+                        id: visSwitcherRow
+                        x: 3
+                        y: 3
+                        spacing: 3
 
-            OptSection {
-                visible: QuickshellService.getField("barZone") === "split"
-                title: "Top Bar Split — Right Flank"
-                subtitle: "Independent visualizer controls for the right side of the bar."
-                optionsList: root.visBarRightOpts
-            }
+                        Repeater {
+                            model: root.visTargets
 
-            OptSection {
-                title: "Visualizer Audio Engine"
-                subtitle: "PipeWire capture source, master sensitivity, smoothing, and framerate."
-                optionsList: root.visAudioOpts
+                            Rectangle {
+                                id: targetPill
+                                required property var modelData
+                                readonly property bool selected: root.visTarget === modelData.id
+                                readonly property bool activeDot: (modelData.id === "player" && !!QuickshellService.getField("cardEnabled"))
+                                    || (modelData.id === "bar" && !!QuickshellService.getField("barEnabled"))
+
+                                implicitWidth: pillRow.implicitWidth + 16
+                                width: implicitWidth
+                                height: 26
+                                radius: Math.max(3, Deck.radiusSmall - 2)
+                                color: selected
+                                    ? Deck.alpha(Deck.accent, 0.22)
+                                    : (pillMa.containsMouse ? Deck.alpha(Deck.muted, 0.14) : "transparent")
+                                border.width: (selected || targetPill.activeFocus) ? 1 : 0
+                                border.color: selected ? Deck.alpha(Deck.accent, 0.6) : Deck.accent
+                                activeFocusOnTab: true
+
+                                Behavior on color { ColorAnimation { duration: 110 } }
+
+                                Keys.onPressed: function(event) {
+                                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                        event.accepted = true;
+                                        root.visTarget = targetPill.modelData.id;
+                                    }
+                                }
+
+                                Row {
+                                    id: pillRow
+                                    anchors.centerIn: parent
+                                    spacing: 5
+
+                                    Rectangle {
+                                        visible: targetPill.activeDot
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 6
+                                        height: 6
+                                        radius: 3
+                                        color: Deck.accent
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: targetPill.modelData.label
+                                        font.family: Deck.smallFontFamily
+                                        font.pixelSize: Deck.fontSizeSmall
+                                        font.weight: targetPill.selected ? Font.DemiBold : Font.Normal
+                                        color: targetPill.selected ? Deck.accent : Deck.fg
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: pillMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.visTarget = targetPill.modelData.id
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Target 1: Player Visualizer
+                Column {
+                    visible: root.visTarget === "player"
+                    width: parent.width
+                    spacing: Deck.space8
+
+                    SettingRow {
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: false
+                        cardPadding: Deck.space8
+                        option: root.visPlayerEnableOpt
+                        currentValue: QuickshellService.getField("cardEnabled")
+                        modified: QuickshellService.isFieldModified("cardEnabled")
+                        onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
+                        onResetRequested: function(optId) { QuickshellService.resetField(optId); }
+                    }
+
+                    Text {
+                        visible: !QuickshellService.getField("cardEnabled")
+                        width: parent.width
+                        leftPadding: Deck.space8
+                        bottomPadding: Deck.space4
+                        text: "Disabled. Turn on Player Visualizer to configure style, bars, and opacity."
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Column {
+                        visible: !!QuickshellService.getField("cardEnabled")
+                        width: parent.width
+                        spacing: Deck.space8
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: Deck.alpha(Deck.muted, 0.14)
+                        }
+
+                        TwoColInterior {
+                            leftOptions: root.visPlayerBasicLeft
+                            rightOptions: root.visPlayerBasicRight
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: playerAdvBtn.implicitHeight + Deck.space4
+
+                            ActionButton {
+                                id: playerAdvBtn
+                                anchors.left: parent.left
+                                anchors.leftMargin: Deck.space8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.visPlayerAdvanced ? "Hide Advanced ▴" : "Advanced Settings ▾"
+                                compact: true
+                                variant: root.visPlayerAdvanced ? "accent" : "neutral"
+                                onClicked: root.visPlayerAdvanced = !root.visPlayerAdvanced
+                            }
+                        }
+
+                        Column {
+                            visible: root.visPlayerAdvanced
+                            width: parent.width
+                            spacing: Deck.space4
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: Deck.alpha(Deck.muted, 0.12)
+                            }
+
+                            TwoColInterior {
+                                leftOptions: root.visPlayerAdvLeft
+                                rightOptions: root.visPlayerAdvRight
+                            }
+                        }
+                    }
+                }
+
+                // Target 2: Top Bar Visualizer
+                Column {
+                    visible: root.visTarget === "bar"
+                    width: parent.width
+                    spacing: Deck.space8
+
+                    SettingRow {
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: false
+                        cardPadding: Deck.space8
+                        option: root.visBarEnableOpt
+                        currentValue: QuickshellService.getField("barEnabled")
+                        modified: QuickshellService.isFieldModified("barEnabled")
+                        onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
+                        onResetRequested: function(optId) { QuickshellService.resetField(optId); }
+                    }
+
+                    Text {
+                        visible: !QuickshellService.getField("barEnabled")
+                        width: parent.width
+                        leftPadding: Deck.space8
+                        bottomPadding: Deck.space4
+                        text: "Disabled. Turn on Top Bar Visualizer to configure bar zone, style, and bars."
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        color: Deck.muted
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Column {
+                        visible: !!QuickshellService.getField("barEnabled")
+                        width: parent.width
+                        spacing: Deck.space8
+
+                        SettingRow {
+                            width: parent.width
+                            showCardChrome: false
+                            showDivider: true
+                            cardPadding: Deck.space8
+                            option: root.visBarZoneOpt
+                            currentValue: QuickshellService.getField("barZone")
+                            modified: QuickshellService.isFieldModified("barZone")
+                            onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
+                            onResetRequested: function(optId) { QuickshellService.resetField(optId); }
+                        }
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: Deck.alpha(Deck.muted, 0.14)
+                        }
+
+                        // Standard single-zone mode (full / left / right)
+                        TwoColInterior {
+                            visible: QuickshellService.getField("barZone") !== "split"
+                            leftOptions: root.visBarBasicLeft
+                            rightOptions: root.visBarBasicRight
+                        }
+
+                        // Split mode: Left Flank | Right Flank side-by-side
+                        TwoColInterior {
+                            visible: QuickshellService.getField("barZone") === "split"
+                            leftHeading: "Left Flank"
+                            rightHeading: "Right Flank"
+                            leftOptions: root.visBarLeftBasic
+                            rightOptions: root.visBarRightBasic
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: barAdvBtn.implicitHeight + Deck.space4
+
+                            ActionButton {
+                                id: barAdvBtn
+                                anchors.left: parent.left
+                                anchors.leftMargin: Deck.space8
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.visBarAdvanced ? "Hide Advanced ▴" : "Advanced Settings ▾"
+                                compact: true
+                                variant: root.visBarAdvanced ? "accent" : "neutral"
+                                onClicked: root.visBarAdvanced = !root.visBarAdvanced
+                            }
+                        }
+
+                        Column {
+                            visible: root.visBarAdvanced
+                            width: parent.width
+                            spacing: Deck.space4
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: Deck.alpha(Deck.muted, 0.12)
+                            }
+
+                            TwoColInterior {
+                                visible: QuickshellService.getField("barZone") !== "split"
+                                leftOptions: root.visBarAdvLeft
+                                rightOptions: root.visBarAdvRight
+                            }
+
+                            TwoColInterior {
+                                visible: QuickshellService.getField("barZone") === "split"
+                                leftHeading: "Left Flank"
+                                rightHeading: "Right Flank"
+                                leftOptions: root.visBarLeftAdv
+                                rightOptions: root.visBarRightAdv
+                            }
+                        }
+                    }
+                }
+
+                // Target 3: Audio Engine
+                TwoColInterior {
+                    visible: root.visTarget === "engine"
+                    leftOptions: root.visAudioLeftOpts
+                    rightOptions: root.visAudioRightOpts
+                }
             }
         }
 
-        // ---------------- Tab 4: Clipboard ----------------
+        // ---------------- Tab 4: Popups & Drawers ----------------
         Flow {
-            visible: root.activeSubTab === "clipboard"
-            width: viewport.innerWidth
-            spacing: Deck.space12
-
-            OptSection {
-                title: "Placement & Style"
-                subtitle: "Where the Super+F1 clipboard drawer appears and how it animates."
-                optionsList: root.clipLeftOpts
-            }
-
-            OptSection {
-                title: "Size & History"
-                subtitle: "Drawer dimensions and maximum persisted clipboard entries."
-                optionsList: root.clipRightOpts
-            }
-        }
-
-        // ---------------- Tab 5: Notifications (Quickshell) ----------------
-        Flow {
-            visible: root.activeSubTab === "notifications"
+            visible: root.activeSubTab === "popups"
             width: viewport.innerWidth
             spacing: Deck.space12
 
             SectionCard {
+                id: notifToastsCard
                 width: root.colWidth
-                title: "Placement & Behavior"
-                subtitle: "Notification corner, offsets, edge border, timeout, and live test."
+                height: viewport.twoColumns ? Math.max(implicitHeight, notifAppearanceCard.implicitHeight) : implicitHeight
+                title: "Notification Toasts"
+                subtitle: "Toast screen corner, offsets, and dismiss timing."
 
-                Repeater {
-                    model: root.notifLeftOpts
-
-                    SettingRow {
-                        required property var modelData
-                        required property int index
-                        width: parent.width
-                        showCardChrome: false
-                        showDivider: index > 0
-                        cardPadding: Deck.space8
-                        option: modelData
-                        currentValue: QuickshellService.getField(modelData.id)
-                        modified: QuickshellService.isFieldModified(modelData.id)
-                        onValueEdited: function(optId, nextVal) { QuickshellService.setField(optId, nextVal); }
-                        onResetRequested: function(optId) { QuickshellService.resetField(optId); }
-                    }
+                headerAction: ActionButton {
+                    text: "󰂚 Send Test"
+                    variant: "accent"
+                    compact: true
+                    onClicked: QuickshellService.sendTestNotification()
                 }
 
-                Item {
+                OptRows {
                     width: parent.width
-                    height: 36
-
-                    ActionButton {
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        text: "󰂚 Send Test Notification"
-                        variant: "accent"
-                        compact: true
-                        onClicked: QuickshellService.sendTestNotification()
-                    }
+                    optionsList: root.notifLeftOpts
                 }
             }
 
             OptSection {
-                title: "Appearance"
-                subtitle: "Corner radius, border width, transparency, and maximum width."
+                id: notifAppearanceCard
+                height: viewport.twoColumns ? Math.max(implicitHeight, notifToastsCard.implicitHeight) : implicitHeight
+                title: "Toast Appearance"
+                subtitle: "Corner rounding, border width, transparency, and width."
                 optionsList: root.notifRightOpts
             }
 
             OptSection {
+                id: notifDrawerCard
+                height: viewport.twoColumns ? Math.max(implicitHeight, clipDrawerCard.implicitHeight) : implicitHeight
                 title: "Notification Drawer (Super+N)"
-                subtitle: "Where the notification history drawer appears and how it animates."
-                optionsList: root.notifDrawerLeftOpts
+                subtitle: "Edge position, animation style, size, and retained history."
+                optionsList: root.notifDrawerOpts
             }
 
             OptSection {
-                title: "Drawer Size & History"
-                subtitle: "Notification drawer dimensions and maximum retained notifications."
-                optionsList: root.notifDrawerRightOpts
+                id: clipDrawerCard
+                height: viewport.twoColumns ? Math.max(implicitHeight, notifDrawerCard.implicitHeight) : implicitHeight
+                title: "Clipboard Drawer (Super+C)"
+                subtitle: "Edge position, animation style, size, and retained history."
+                optionsList: root.clipDrawerOpts
             }
         }
     }

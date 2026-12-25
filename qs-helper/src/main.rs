@@ -4,6 +4,7 @@ mod backups;
 mod bluetooth_ops;
 mod bluetooth_state;
 mod clipboard;
+mod datetime;
 mod default_apps;
 mod keyboard;
 mod media_art;
@@ -14,6 +15,7 @@ mod network_state;
 mod notify_wifi;
 mod power_brightness;
 mod qs_settings;
+mod startup;
 mod system_info;
 mod themes;
 mod util;
@@ -66,6 +68,11 @@ fn main() -> ExitCode {
         },
         "qs-settings" => qs_settings::cmd_qs_settings(rest),
         "system-info" => system_info::cmd_system_info(),
+        "system-diagnostics" => system_info::cmd_system_diagnostics(),
+        "startup" => startup::cmd_startup(rest),
+        "startup-state" => startup::cmd_startup_state(),
+        "datetime" => datetime::cmd_datetime(rest),
+        "datetime-state" => datetime::cmd_datetime_state(),
         "power" => power_brightness::cmd_power(rest),
         "power-state" => power_brightness::cmd_power_state(),
         "display-brightness" => power_brightness::cmd_display_brightness_set(rest),

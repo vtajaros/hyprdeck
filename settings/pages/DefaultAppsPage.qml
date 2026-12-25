@@ -10,6 +10,8 @@ Item {
     property string searchQuery: ""
     property bool showAdvanced: false
 
+    signal navigateRequested(string pageId, string subTab)
+
     // Dropdown menu state (compact "Open With"-style menu anchored to button)
     property var dropdownAssoc: null
     property real dropdownAnchorX: 0
@@ -200,8 +202,8 @@ Item {
 
         header: PageHeader {
             icon: "󰀻"
-            title: "Default Applications"
-            subtitle: "Choose which applications open common file types and URL schemes (changes apply immediately)."
+            title: "Apps & Startup"
+            subtitle: "Default applications, autostart entries, systemd user services, and Hyprland exec-once."
 
             IconButton {
                 iconText: "󰑐"
@@ -213,6 +215,22 @@ Item {
                 iconPixelSize: 15
                 enabled: !DefaultAppsService.loading && !DefaultAppsService.busy
                 onClicked: DefaultAppsService.reload()
+            }
+        }
+
+        SubTabBar {
+            width: viewport.innerWidth
+            tabs: [
+                { id: "default_apps", label: "Default Apps" },
+                { id: "autostart",    label: "Autostart" },
+                { id: "services",     label: "User Services" },
+                { id: "exec_once",    label: "Hyprland exec-once" }
+            ]
+            activeTab: "default_apps"
+            onTabSelected: function(tabId) {
+                if (tabId !== "default_apps") {
+                    root.navigateRequested("startup", tabId);
+                }
             }
         }
 

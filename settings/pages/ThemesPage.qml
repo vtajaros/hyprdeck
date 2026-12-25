@@ -259,6 +259,7 @@ Item {
 
         // Wallpaper Directory (editable source link for wallpaper picker)
         SectionCard {
+            id: wallpaperSourceCard
             visible: root.activeSubTab === "wallpaper"
             width: viewport.innerWidth
             cardPadding: Deck.space16
@@ -266,45 +267,194 @@ Item {
             title: "Wallpaper Source"
             subtitle: "Directory scanned by the wallpaper picker."
 
-            headerAction: ActionButton {
-                text: ThemesService.pickingFolder ? "Choosing…" : "Select Folder"
-                variant: "accent"
-                compact: true
-                enabled: !ThemesService.busy && !ThemesService.pickingFolder
-                onClicked: ThemesService.pickWallpaperFolder()
+            readonly property bool hasActiveWallpaper: !!(ThemesService.wallpaper
+                && ThemesService.wallpaper.path
+                && String(ThemesService.wallpaper.path).length > 0
+                && ThemesService.wallpaper.exists)
+            property bool wallPathCopied: false
+
+            Timer {
+                id: copyFeedbackTimer
+                interval: 1500
+                repeat: false
+                onTriggered: wallpaperSourceCard.wallPathCopied = false
             }
 
-            Rectangle {
+            Connections {
+                target: ThemesService
+                function onWallpaperDirChanged() {
+                    wallDirInput.text = ThemesService.wallpaperDir;
+                }
+            }
+
+            Column {
                 width: parent.width
-                height: wallPathCol.implicitHeight + Deck.space12 * 2
-                radius: Deck.radiusSmall
-                color: Deck.bg
-                border.width: 1
-                border.color: Deck.alpha(Deck.muted, 0.22)
+                spacing: Deck.space8
 
-                Column {
-                    id: wallPathCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: Deck.space12
-                    spacing: 4
+                // Editable source folder path bar with inline Browse & Open Folder actions
+                Rectangle {
+                    id: wallDirInputBox
+                    width: parent.width
+                    height: 36
+                    radius: Deck.radiusSmall
+                    color: Deck.bg
+                    border.width: 1
+                    border.color: {
+                        if (ThemesService.wallpaperDirError.length > 0) return Deck.critical;
+                        if (wallDirInput.activeFocus) return Deck.accent;
+                        return Deck.alpha(Deck.muted, 0.25);
+                    }
+                    Behavior on border.color { ColorAnimation { duration: 120 } }
 
-                    Text {
-                        objectName: "elideOk"
-                        width: parent.width
-                        text: ThemesService.wallpaperDir
+                    Row {
+                        id: wallDirActions
+                        anchors.right: parent.right
+                        anchors.rightMargin: Deck.space4
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Deck.space4
+
+                        IconButton {
+                            visible: wallDirInput.isDirty
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            iconPixelSize: 14
+                            variant: "accent"
+                            iconText: "󰄬"
+                            tooltipText: "Save wallpaper folder"
+                            enabled: !ThemesService.busy && wallDirInput.text.trim().length > 0
+                            onClicked: ThemesService.setWallpaperDir(wallDirInput.text)
+                        }
+
+                        IconButton {
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            iconPixelSize: 14
+                            variant: "subtle"
+                            iconText: "󰉋"
+                            tooltipText: ThemesService.pickingFolder ? "Choosing folder…" : "Change folder location"
+                            enabled: !ThemesService.busy && !ThemesService.pickingFolder
+                            onClicked: ThemesService.pickWallpaperFolder()
+                        }
+
+                        IconButton {
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            iconPixelSize: 14
+                            variant: "subtle"
+                            iconText: "󰏌"
+                            tooltipText: "Open folder in file manager"
+                            enabled: String(ThemesService.wallpaperDir || "").length > 0
+                            onClicked: ThemesService.openWallpaperFolder()
+                        }
+                    }
+
+                    TextInput {
+                        id: wallDirInput
+                        readonly property bool isDirty: text.trim() !== String(ThemesService.wallpaperDir || "").trim()
+                        anchors.left: parent.left
+                        anchors.leftMargin: Deck.space12
+                        anchors.right: wallDirActions.left
+                        anchors.rightMargin: Deck.space8
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        verticalAlignment: Text.AlignVCenter
                         font.family: Deck.monoFontFamily
                         font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
-                        elide: Text.ElideMiddle
+                        selectionColor: Deck.alpha(Deck.accent, 0.35)
+                        selectedTextColor: Deck.fg
+                        selectByMouse: true
+                        clip: true
+
+                        Component.onCompleted: text = ThemesService.wallpaperDir
+
+                        onTextEdited: ThemesService.clearWallpaperDirError()
+
+                        Keys.onReturnPressed: {
+                            if (isDirty && text.trim().length > 0) {
+                                ThemesService.setWallpaperDir(text);
+                            }
+                        }
+                        Keys.onEnterPressed: {
+                            if (isDirty && text.trim().length > 0) {
+                                ThemesService.setWallpaperDir(text);
+                            }
+                        }
+                        Keys.onEscapePressed: {
+                            text = ThemesService.wallpaperDir;
+                            ThemesService.clearWallpaperDirError();
+                            focus = false;
+                        }
+                    }
+                }
+
+                // Inline validation error for invalid folder paths
+                Text {
+                    visible: ThemesService.wallpaperDirError.length > 0
+                    width: parent.width
+                    text: ThemesService.wallpaperDirError
+                    font.family: Deck.smallFontFamily
+                    font.pixelSize: Deck.fontSizeSmall
+                    color: Deck.critical
+                    wrapMode: Text.Wrap
+                }
+
+                // Current wallpaper location + metadata + quick actions
+                Item {
+                    width: parent.width
+                    height: 24
+
+                    Row {
+                        id: activeWallMetaRow
+                        visible: wallpaperSourceCard.hasActiveWallpaper
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Deck.space4
+
+                        Text {
+                            visible: wallPreviewBox.metaLabel.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: wallPreviewBox.metaLabel
+                            font.family: Deck.monoFontFamily
+                            font.pixelSize: Deck.fontSizeSmall
+                            color: Deck.alpha(Deck.muted, 0.85)
+                            rightPadding: Deck.space4
+                        }
+
+                        IconButton {
+                            implicitWidth: 28
+                            implicitHeight: 24
+                            iconPixelSize: 13
+                            variant: wallpaperSourceCard.wallPathCopied ? "accent" : "subtle"
+                            iconText: wallpaperSourceCard.wallPathCopied ? "󰄬" : "󰆏"
+                            tooltipText: wallpaperSourceCard.wallPathCopied ? "Copied path" : "Copy wallpaper path"
+                            onClicked: {
+                                ThemesService.copyWallpaperPath();
+                                wallpaperSourceCard.wallPathCopied = true;
+                                copyFeedbackTimer.restart();
+                            }
+                        }
+
+                        IconButton {
+                            implicitWidth: 28
+                            implicitHeight: 24
+                            iconPixelSize: 13
+                            variant: "subtle"
+                            iconText: "󰝰"
+                            tooltipText: "Reveal in file manager"
+                            onClicked: ThemesService.revealWallpaperFile()
+                        }
                     }
 
                     Text {
                         objectName: "elideOk"
-                        visible: ThemesService.wallpaper.path && String(ThemesService.wallpaper.path).length > 0
-                        width: parent.width
-                        text: "Active: " + String(ThemesService.wallpaper.path || "")
+                        anchors.left: parent.left
+                        anchors.right: activeWallMetaRow.visible ? activeWallMetaRow.left : parent.right
+                        anchors.rightMargin: activeWallMetaRow.visible ? Deck.space8 : 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: wallpaperSourceCard.hasActiveWallpaper
+                            ? String(ThemesService.wallpaper.path)
+                            : "No active wallpaper"
                         font.family: Deck.smallFontFamily
                         font.pixelSize: Deck.fontSizeSmall
                         color: Deck.muted
@@ -313,15 +463,70 @@ Item {
                 }
             }
 
+            // Compact true-ratio wallpaper preview (left-aligned, uncropped, clickable)
             Rectangle {
                 id: wallPreviewBox
-                width: parent.width
-                height: Math.round(width * 9 / 16 > 260 ? 260 : width * 9 / 16)
+                visible: wallpaperSourceCard.hasActiveWallpaper || ThemesService.wallFxPreviewPhase !== "idle"
+
+                readonly property real maxPreviewW: Math.min(parent.width, 360)
+                readonly property real maxPreviewH: 200
+                readonly property int natW: wallPreviewImg.status === Image.Ready ? wallPreviewImg.implicitWidth : 0
+                readonly property int natH: wallPreviewImg.status === Image.Ready ? wallPreviewImg.implicitHeight : 0
+                readonly property real fitScale: (natW > 0 && natH > 0)
+                    ? Math.min((maxPreviewW - 2) / natW, (maxPreviewH - 2) / natH)
+                    : 0
+                readonly property string metaLabel: (natW > 0 && natH > 0)
+                    ? (natW + "×" + natH + " · " + _formatAspectRatio(natW, natH))
+                    : ""
+
+                width: (natW > 0 && natH > 0)
+                    ? Math.max(48, Math.round(natW * fitScale) + 2)
+                    : Math.min(parent.width, 320)
+                height: (natW > 0 && natH > 0)
+                    ? Math.max(48, Math.round(natH * fitScale) + 2)
+                    : 180
                 radius: Deck.radiusSmall
                 color: Deck.bg
                 border.width: 1
-                border.color: Deck.alpha(Deck.muted, 0.22)
+                border.color: previewMouseArea.containsMouse ? Deck.accent : Deck.alpha(Deck.muted, 0.25)
                 clip: true
+
+                Behavior on border.color { ColorAnimation { duration: 120 } }
+
+                function _gcd(a, b) {
+                    a = Math.abs(Math.round(a));
+                    b = Math.abs(Math.round(b));
+                    while (b !== 0) {
+                        const t = b;
+                        b = a % b;
+                        a = t;
+                    }
+                    return a || 1;
+                }
+
+                function _formatAspectRatio(w, h) {
+                    if (w <= 0 || h <= 0) return "";
+                    const ratio = w / h;
+                    const common = [
+                        [16, 9], [16, 10], [21, 9], [32, 9],
+                        [4, 3], [3, 2], [5, 4], [1, 1],
+                        [9, 16], [10, 16], [2, 3], [3, 4], [4, 5]
+                    ];
+                    for (let i = 0; i < common.length; i++) {
+                        const c = common[i];
+                        const cr = c[0] / c[1];
+                        if (Math.abs(ratio - cr) / cr < 0.015) {
+                            return c[0] + ":" + c[1];
+                        }
+                    }
+                    const g = _gcd(w, h);
+                    const rw = Math.round(w / g);
+                    const rh = Math.round(h / g);
+                    if (rw <= 32 && rh <= 32) {
+                        return rw + ":" + rh;
+                    }
+                    return ratio >= 1 ? (ratio.toFixed(2) + ":1") : ("1:" + (1 / ratio).toFixed(2));
+                }
 
                 function _encodePath(p) {
                     if (!p) return "";
@@ -342,14 +547,18 @@ Item {
                 }
 
                 Image {
+                    id: wallPreviewImg
                     anchors.fill: parent
                     anchors.margins: 1
                     visible: status === Image.Ready && ThemesService.wallFxPreviewPhase === "idle"
-                    source: ThemesService.wallpaper.path ? wallPreviewBox._encodePath(ThemesService.wallpaper.path) : ""
-                    fillMode: Image.PreserveAspectCrop
+                    source: wallpaperSourceCard.hasActiveWallpaper
+                        ? wallPreviewBox._encodePath(ThemesService.wallpaper.path)
+                        : ""
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
                     asynchronous: true
                     cache: false
-                    sourceSize.width: 960
                 }
 
                 Image {
@@ -393,13 +602,13 @@ Item {
                     fragmentShader: ThemesService.wallFxShaderUrl
                 }
 
-                Text {
-                    anchors.centerIn: parent
-                    visible: !ThemesService.wallpaper.path || !ThemesService.wallpaper.exists
-                    text: "No current wallpaper"
-                    font.family: Deck.smallFontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    color: Deck.muted
+                MouseArea {
+                    id: previewMouseArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: wallpaperSourceCard.hasActiveWallpaper && ThemesService.wallFxPreviewPhase === "idle"
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: ThemesService.openWallpaperImage()
                 }
             }
         }

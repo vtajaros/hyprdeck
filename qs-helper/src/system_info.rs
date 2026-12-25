@@ -291,6 +291,114 @@ pub fn cmd_system_info() -> i32 {
     }
 }
 
+#[derive(Serialize)]
+struct FailedUnit {
+    unit: String,
+    scope: String, // "user" | "system"
+    state: String,
+    description: String,
+}
+
+#[derive(Serialize)]
+struct SystemDiagnostics {
+    available: bool,
+    hyprland_errors: Vec<String>,
+    failed_units: Vec<FailedUnit>,
+    recent_logs: Vec<String>,
+}
+
+fn parse_failed_units(raw: &str, scope: &str) -> Vec<FailedUnit> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim_start_matches(['●', ' ']);
+        if trimmed.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = trimmed.split_whitespace().collect();
+        if parts.len() >= 4 {
+            out.push(FailedUnit {
+                unit: parts[0].to_string(),
+                scope: scope.to_string(),
+                state: format!("{}/{}", parts[2], parts[3]),
+                description: if parts.len() > 4 {
+                    parts[4..].join(" ")
+                } else {
+                    String::new()
+                },
+            });
+        }
+    }
+    out
+}
+
+pub fn cmd_system_diagnostics() -> i32 {
+    let h_hypr = thread::spawn(|| run_cmd("hyprctl", &["configerrors"]));
+    let h_user_fail = thread::spawn(|| {
+        run_cmd(
+            "systemctl",
+            &["--user", "--failed", "--no-pager", "--no-legend"],
+        )
+    });
+    let h_sys_fail = thread::spawn(|| {
+        run_cmd("systemctl", &["--failed", "--no-pager", "--no-legend"])
+    });
+    let h_logs = thread::spawn(|| {
+        run_cmd(
+            "journalctl",
+            &["--user", "-n", "60", "--no-pager", "-o", "short"],
+        )
+    });
+
+    let hyprland_errors: Vec<String> = h_hypr
+        .join()
+        .ok()
+        .flatten()
+        .map(|raw| {
+            raw.lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut failed_units = Vec::new();
+    if let Some(raw) = h_user_fail.join().ok().flatten() {
+        failed_units.extend(parse_failed_units(&raw, "user"));
+    }
+    if let Some(raw) = h_sys_fail.join().ok().flatten() {
+        failed_units.extend(parse_failed_units(&raw, "system"));
+    }
+
+    let recent_logs: Vec<String> = h_logs
+        .join()
+        .ok()
+        .flatten()
+        .map(|raw| {
+            raw.lines()
+                .map(|l| l.to_string())
+                .filter(|l| !l.trim().is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let diag = SystemDiagnostics {
+        available: true,
+        hyprland_errors,
+        failed_units,
+        recent_logs,
+    };
+    match serde_json::to_string(&diag) {
+        Ok(json) => {
+            println!("{json}");
+            0
+        }
+        Err(e) => {
+            eprintln!("Failed to serialize system diagnostics: {e}");
+            1
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -435,6 +435,14 @@ ShellRoot {
             if (pwr && pwr.hasOwnProperty("activeSubTab")) {
                 pwr.activeSubTab = (subTab && String(subTab).length > 0) ? String(subTab) : "battery";
             }
+            var stp = winItem.pageItemById("startup");
+            if (stp && stp.hasOwnProperty("activeSubTab") && String(page) === "startup") {
+                stp.activeSubTab = (subTab && String(subTab).length > 0) ? String(subTab) : "autostart";
+            }
+            var sys = winItem.pageItemById("sysinfo");
+            if (sys && sys.hasOwnProperty("activeSubTab") && String(page) === "sysinfo") {
+                sys.activeSubTab = (subTab && String(subTab).length > 0) ? String(subTab) : "overview";
+            }
             return JSON.stringify({
                 ok: true,
                 winWidth: winItem.effectiveWinWidth,

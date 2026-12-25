@@ -57,6 +57,7 @@ Singleton {
     property bool loading: false
     property bool busy: false
     property string error: ""
+    property string wallpaperDirError: ""
     property string statusMessage: ""
     property string warningMessage: ""
     property bool pollingEnabled: false
@@ -155,10 +156,50 @@ Singleton {
     function setWallpaperDir(rawPath) {
         var trimmed = String(rawPath || "").trim();
         if (trimmed.length === 0 || wallDirSaveProc.running) return;
-        root.error = "";
+        root.wallpaperDirError = "";
         root.busy = true;
         wallDirSaveProc.targetDir = trimmed;
         wallDirSaveProc.running = true;
+    }
+
+    function clearWallpaperDirError() {
+        root.wallpaperDirError = "";
+    }
+
+    function openWallpaperFolder() {
+        var dir = String(root.wallpaperDir || "").trim();
+        if (dir.length === 0) return;
+        Quickshell.execDetached(["xdg-open", dir]);
+    }
+
+    function openWallpaperImage() {
+        var p = String((root.wallpaper && root.wallpaper.path) || "").trim();
+        if (p.length === 0 || !root.wallpaper.exists) return;
+        Quickshell.execDetached(["xdg-open", p]);
+    }
+
+    function revealWallpaperFile() {
+        var p = String((root.wallpaper && root.wallpaper.path) || "").trim();
+        if (p.length === 0) return;
+        var idx = p.lastIndexOf("/");
+        var parentDir = idx > 0 ? p.slice(0, idx) : "/";
+        var fileUri = "file://" + p.split("/").map(function(seg) {
+            return encodeURIComponent(seg).replace(/'/g, "%27");
+        }).join("/");
+        Quickshell.execDetached([
+            "bash", "-c",
+            "gdbus call --session --dest org.freedesktop.FileManager1 " +
+            "--object-path /org/freedesktop/FileManager1 " +
+            "--method org.freedesktop.FileManager1.ShowItems \"['$1']\" '' >/dev/null 2>&1 " +
+            "|| xdg-open \"$2\"",
+            "_", fileUri, parentDir
+        ]);
+    }
+
+    function copyWallpaperPath() {
+        var p = String((root.wallpaper && root.wallpaper.path) || "").trim();
+        if (p.length === 0) return;
+        Quickshell.execDetached(["bash", "-c", "printf '%s' \"$1\" | wl-copy", "_", p]);
     }
 
     property bool pickingFolder: false
@@ -298,14 +339,15 @@ Singleton {
             try {
                 var res = JSON.parse((wallDirOut.text || "").trim() || "{}");
                 if (!res.ok) {
-                    root.error = res.error || "Failed to update wallpaper directory.";
+                    root.wallpaperDirError = res.error || "Failed to update wallpaper directory.";
                     return;
                 }
+                root.wallpaperDirError = "";
                 root.wallpaperDir = String(res.dir || wallDirSaveProc.targetDir);
                 root.statusMessage = "Updated wallpaper source directory.";
                 Quickshell.execDetached([Deck.helperBin, "wallpapers"]);
             } catch (e) {
-                root.error = (wallDirErr.text || "").trim() || ("Failed to update wallpaper directory: " + e.message);
+                root.wallpaperDirError = (wallDirErr.text || "").trim() || ("Failed to update wallpaper directory: " + e.message);
             }
         }
     }

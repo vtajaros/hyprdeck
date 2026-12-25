@@ -19,111 +19,144 @@ Rectangle {
     property bool saveProfileOpen: false
     property string profileNameDraft: ""
 
-    implicitHeight: cardCol.implicitHeight + Deck.space12 * 2
+    implicitHeight: cardCol.implicitHeight + Deck.space8 * 2
     height: implicitHeight
     radius: Deck.radiusMedium
-    color: Deck.surface
+    color: Deck.alpha(Deck.surface, 0.72)
     border.width: 1
-    border.color: Deck.alpha(Deck.muted, 0.16)
+    border.color: Deck.alpha(Deck.muted, 0.12)
 
     Column {
         id: cardCol
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: Deck.space12
+        anchors.leftMargin: Deck.space12
+        anchors.rightMargin: Deck.space12
+        anchors.topMargin: Deck.space8
         spacing: Deck.space8
 
-        // Two distinct areas: Built-in Shell Presets dropdown | Saved Profiles dropdown + actions
-        Flow {
+        // Slim toolbar strip: selectors on the left, actions right-aligned when space allows
+        Item {
+            id: toolbarRow
             width: parent.width
-            spacing: Deck.space12
+            readonly property bool showDivider: root.showShellPresets && toolbarRow.width >= 520
+            readonly property real leftNaturalWidth: (root.showShellPresets ? (presetsRow.implicitWidth + Deck.space12 + (showDivider ? (1 + Deck.space12) : 0)) : 0)
+                + profilesRow.implicitWidth
+            readonly property real rightNaturalWidth: (updateProfileBtn.visible ? (updateProfileBtn.implicitWidth + Deck.space8) : 0)
+                + saveProfileBtn.implicitWidth
+            readonly property bool actionsOnSameRow: (leftNaturalWidth + Deck.space12 + rightNaturalWidth) <= toolbarRow.width
+            implicitHeight: actionsOnSameRow
+                ? Math.max(leftSelectors.implicitHeight, rightActions.implicitHeight)
+                : (leftSelectors.implicitHeight + Deck.space8 + rightActions.implicitHeight)
+            height: implicitHeight
             readonly property bool allowSpread: true
 
-            // Area 1: Built-in Shell Presets
-            Row {
-                visible: root.showShellPresets
-                spacing: Deck.space8
+            Flow {
+                id: leftSelectors
+                x: 0
+                y: toolbarRow.actionsOnSameRow ? Math.max(0, Math.round((toolbarRow.implicitHeight - height) / 2)) : 0
+                width: toolbarRow.actionsOnSameRow
+                    ? Math.max(0, toolbarRow.width - toolbarRow.rightNaturalWidth - Deck.space12)
+                    : toolbarRow.width
+                spacing: Deck.space12
+                readonly property bool allowSpread: true
 
-                Text {
-                    height: 30
-                    verticalAlignment: Text.AlignVCenter
-                    text: "Presets:"
-                    font.family: Deck.smallFontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    font.weight: Font.DemiBold
-                    color: Deck.muted
+                Row {
+                    id: presetsRow
+                    visible: root.showShellPresets
+                    spacing: Deck.space8
+
+                    Text {
+                        height: 30
+                        verticalAlignment: Text.AlignVCenter
+                        text: "Presets"
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        font.weight: Font.DemiBold
+                        color: Deck.muted
+                    }
+
+                    DropdownSelect {
+                        width: 156
+                        dropdownWidth: 164
+                        model: [
+                            { value: "default",   label: "Default" },
+                            { value: "caelestia", label: "Caelestia" },
+                            { value: "omarchy",   label: "Omarchy" },
+                            { value: "ryoku",     label: "Ryoku" }
+                        ]
+                        currentValue: root.isCustomProfileActive ? "" : root.preset
+                        placeholder: "Select preset..."
+                        fallbackLabel: root.isCustomProfileActive ? "Custom Profile" : "Default"
+                        onActivated: function(value) {
+                            QuickshellService.applyPreset(value);
+                        }
+                    }
                 }
 
-                DropdownSelect {
-                    width: 170
-                    dropdownWidth: 180
-                    model: [
-                        { value: "default",   label: "Default" },
-                        { value: "caelestia", label: "Caelestia" },
-                        { value: "omarchy",   label: "Omarchy" },
-                        { value: "ryoku",     label: "Ryoku" }
-                    ]
-                    currentValue: root.isCustomProfileActive ? "" : root.preset
-                    placeholder: "Select preset..."
-                    fallbackLabel: root.isCustomProfileActive ? "Custom Profile" : "Default"
-                    onActivated: function(value) {
-                        QuickshellService.applyPreset(value);
+                Item {
+                    visible: toolbarRow.showDivider
+                    width: 1
+                    height: 30
+
+                    Rectangle {
+                        width: 1
+                        height: 20
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Deck.alpha(Deck.muted, 0.2)
+                    }
+                }
+
+                Row {
+                    id: profilesRow
+                    spacing: Deck.space8
+
+                    Text {
+                        height: 30
+                        verticalAlignment: Text.AlignVCenter
+                        text: "Profiles"
+                        font.family: Deck.smallFontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        font.weight: Font.DemiBold
+                        color: Deck.muted
+                    }
+
+                    DropdownSelect {
+                        width: 176
+                        dropdownWidth: 196
+                        readonly property var profileItems: {
+                            const list = QuickshellService.customProfiles || [];
+                            const out = [];
+                            for (let i = 0; i < list.length; i++) {
+                                const p = list[i];
+                                if (!p) continue;
+                                out.push({ value: String(p.id || ""), label: String(p.name || "Profile") });
+                            }
+                            return out;
+                        }
+                        model: profileItems
+                        currentValue: root.activeProfileId
+                        placeholder: profileItems.length > 0 ? "Select profile..." : "None saved"
+                        onActivated: function(value) {
+                            QuickshellService.applyProfile(value);
+                        }
                     }
                 }
             }
 
-            // Subtle divider between Presets and Saved Profiles
-            Item {
-                visible: root.showShellPresets
-                width: 1
-                height: 30
-
-                Rectangle {
-                    width: 1
-                    height: 24
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: Deck.alpha(Deck.muted, 0.22)
-                }
-            }
-
-            // Area 2: Saved Unified Profiles
             Flow {
+                id: rightActions
+                x: toolbarRow.actionsOnSameRow ? Math.max(0, toolbarRow.width - toolbarRow.rightNaturalWidth) : 0
+                y: toolbarRow.actionsOnSameRow
+                    ? Math.max(0, Math.round((toolbarRow.implicitHeight - height) / 2))
+                    : (leftSelectors.implicitHeight + Deck.space8)
+                width: toolbarRow.actionsOnSameRow ? toolbarRow.rightNaturalWidth : toolbarRow.width
                 spacing: Deck.space8
                 readonly property bool allowSpread: true
 
-                Text {
-                    height: 30
-                    verticalAlignment: Text.AlignVCenter
-                    text: "Saved Profiles:"
-                    font.family: Deck.smallFontFamily
-                    font.pixelSize: Deck.fontSizeSmall
-                    font.weight: Font.DemiBold
-                    color: Deck.muted
-                }
-
-                DropdownSelect {
-                    width: 190
-                    dropdownWidth: 210
-                    readonly property var profileItems: {
-                        var list = QuickshellService.customProfiles || [];
-                        var out = [];
-                        for (var i = 0; i < list.length; i++) {
-                            var p = list[i];
-                            if (!p) continue;
-                            out.push({ value: String(p.id || ""), label: String(p.name || "Profile") });
-                        }
-                        return out;
-                    }
-                    model: profileItems
-                    currentValue: root.activeProfileId
-                    placeholder: profileItems.length > 0 ? "Select profile..." : "None saved"
-                    onActivated: function(value) {
-                        QuickshellService.applyProfile(value);
-                    }
-                }
-
                 ActionButton {
+                    id: updateProfileBtn
                     visible: root.hasActiveProfile
                     text: "Update"
                     compact: true
@@ -133,6 +166,7 @@ Rectangle {
                 }
 
                 ActionButton {
+                    id: saveProfileBtn
                     text: root.saveProfileOpen ? "Close" : "+ Save Profile"
                     compact: true
                     variant: root.saveProfileOpen ? "neutral" : (root.hasActiveProfile ? "neutral" : "accent")

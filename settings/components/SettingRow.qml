@@ -43,8 +43,9 @@ ControlRow {
             var baseW = (root.option && root.option.allow_custom) ? Math.max(enumNaturalWidth, 200) : enumNaturalWidth;
             return baseW + resetSlotW;
         }
-        if (root.optType === "placement") {
-            return 152 + resetSlotW;
+        if (root.optType === "dropdown") {
+            var ddW = (root.option && root.option.dropdown_width) ? Number(root.option.dropdown_width) : 168;
+            return ddW + resetSlotW;
         }
         var swatchW = root.optType === "color" ? 30 : 0;
         return swatchW + 120 + resetSlotW;
@@ -73,6 +74,8 @@ ControlRow {
         minValue: root.option && root.option.min !== undefined ? Number(root.option.min) : 0
         maxValue: root.option && root.option.max !== undefined ? Number(root.option.max) : 100
         stepValue: root.option && root.option.step !== undefined ? Number(root.option.step) : 1
+        optionLabels: (root.option && root.option.option_labels) ? root.option.option_labels : ({})
+        formatLabels: !!(root.option && root.option.format_labels)
     }
 
     // BOOL: Switch
@@ -288,12 +291,21 @@ ControlRow {
         }
     }
 
-    // PLACEMENT: Visual clickable screen rectangle picker
-    PlacementPicker {
-        visible: root.optType === "placement"
-        mode: (root.option && root.option.placement_mode) ? String(root.option.placement_mode) : "corners"
-        value: String(root.currentValue || "")
-        onSelected: function(nextVal) { root.valueEdited(root.option.id, nextVal); }
+    // DROPDOWN: Clean single-row dropdown selector
+    DropdownSelect {
+        visible: root.optType === "dropdown"
+        readonly property real targetW: (root.option && root.option.dropdown_width)
+            ? Number(root.option.dropdown_width) : 168
+        dropdownWidth: root.stacked
+            ? Math.min(targetW, Math.max(120, root.contentInnerWidth - root.resetSlotWidth))
+            : targetW
+        width: dropdownWidth
+        model: root.optType === "dropdown"
+            ? logic.dropdownItems(root.option && root.option.enum_values ? root.option.enum_values : [])
+            : []
+        currentValue: String(root.currentValue !== null && root.currentValue !== undefined ? root.currentValue : "")
+        placeholder: (root.option && root.option.placeholder) ? String(root.option.placeholder) : "Select..."
+        onActivated: function(nextVal) { root.valueEdited(root.option.id, nextVal); }
     }
 
     // COLOR / STRING: Hex input + swatch

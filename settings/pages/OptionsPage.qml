@@ -14,9 +14,15 @@ Item {
     readonly property bool fontPickerOpen: fontPickerModal.open
 
     readonly property var appearanceSubTabs: [
-        { id: "effects",  label: "Effects & Animations" },
-        { id: "fonts",    label: "Fonts" }
+        { id: "effects",       label: "Effects & Animations" },
+        { id: "behavior",      label: "Layout & Behavior" },
+        { id: "fonts",         label: "Fonts" },
+        { id: "accessibility", label: "Accessibility" }
     ]
+
+    readonly property string effectiveSection: (root.section === "desktop" || (root.section === "appearance" && root.activeSubTab === "behavior"))
+        ? "desktop"
+        : root.section
 
     readonly property var filteredOptions: {
         var all = SettingsService.options || [];
@@ -28,7 +34,7 @@ Item {
             if (q.length > 0) {
                 var hay = ((o.label || "") + " " + (o.description || "") + " " + (o.group || "") + " " + (o.id || "")).toLowerCase();
                 if (hay.indexOf(q) !== -1) out.push(o);
-            } else if (o.section === root.section) {
+            } else if (o.section === root.effectiveSection) {
                 out.push(o);
             }
         }
@@ -37,10 +43,11 @@ Item {
 
     readonly property bool isSearching: root.searchQuery.trim().length > 0
     readonly property bool useTwoColumns: viewport.twoColumns && !root.isSearching
-    readonly property bool useGroupedView: !root.isSearching && (root.section === "appearance" || root.section === "desktop")
+    readonly property bool useGroupedView: !root.isSearching && (root.effectiveSection === "appearance" || root.effectiveSection === "desktop")
     readonly property bool showFontsTab: !root.isSearching && root.section === "appearance" && root.activeSubTab === "fonts"
-    readonly property bool showLeftGroup: root.useGroupedView && (root.section === "desktop" || root.activeSubTab === "effects")
-    readonly property bool showRightGroup: root.useGroupedView && (root.section === "desktop" || root.activeSubTab === "effects")
+    readonly property bool showAccessibilityTab: !root.isSearching && root.section === "appearance" && root.activeSubTab === "accessibility"
+    readonly property bool showLeftGroup: root.useGroupedView && (root.effectiveSection === "desktop" || root.activeSubTab === "effects")
+    readonly property bool showRightGroup: root.useGroupedView && (root.effectiveSection === "desktop" || root.activeSubTab === "effects")
     readonly property var enumOptions: {
         var opts = root.filteredOptions || [];
         var out = [];
@@ -108,10 +115,10 @@ Item {
         var dependency = SettingsService.findOption(dependencyId);
         return !dependency || !!SettingsService.effectiveValue(dependency);
     }
-    readonly property var groupedLeftOptions: root.section === "appearance"
+    readonly property var groupedLeftOptions: root.effectiveSection === "appearance"
         ? _appearanceSideOptions(root.filteredOptions, true)
         : _orderedDesktopOptions(root.filteredOptions, true)
-    readonly property var groupedRightOptions: root.section === "appearance"
+    readonly property var groupedRightOptions: root.effectiveSection === "appearance"
         ? _appearanceSideOptions(root.filteredOptions, false)
         : _orderedDesktopOptions(root.filteredOptions, false)
     readonly property var optionRows: {
@@ -162,7 +169,7 @@ Item {
                     if (root.showFontsTab) {
                         Deck.resetTypography();
                     } else {
-                        SettingsService.resetSection(root.section);
+                        SettingsService.resetSection(root.effectiveSection);
                     }
                 }
             }
@@ -221,7 +228,7 @@ Item {
         }
 
         EmptyState {
-            visible: !SettingsService.loading && root.filteredOptions.length === 0 && !root.showFontsTab
+            visible: !SettingsService.loading && root.filteredOptions.length === 0 && !root.showFontsTab && !root.showAccessibilityTab
             width: viewport.innerWidth
             height: 220
             title: "No matching options"
@@ -229,8 +236,8 @@ Item {
         }
 
         HyprlandPreviewCard {
-            visible: !root.isSearching && ((root.section === "appearance" && !root.showFontsTab) || root.section === "desktop")
-            section: root.section
+            visible: !root.isSearching && ((root.section === "appearance" && !root.showFontsTab && !root.showAccessibilityTab) || root.section === "desktop")
+            section: root.effectiveSection
             compactHeight: viewport.layoutShort
             width: viewport.innerWidth
         }
@@ -240,6 +247,124 @@ Item {
             width: viewport.innerWidth
             onChooseFontRequested: function(roleId) {
                 fontPickerModal.openForRole(roleId);
+            }
+        }
+
+        // Accessibility sub-tab (live controls for scale, contrast, reduced motion, and focus)
+        Flow {
+            visible: root.showAccessibilityTab
+            width: viewport.innerWidth
+            spacing: viewport.columnSpacing
+            readonly property real a11yColW: viewport.twoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
+
+            SectionCard {
+                id: a11yVisualCard
+                width: parent.a11yColW
+                height: viewport.twoColumns ? Math.max(implicitHeight, a11yMotionCard.implicitHeight) : implicitHeight
+                cardPadding: viewport.cardPadding
+                spacing: Deck.space8
+                title: "Visual Comfort & Scale"
+                subtitle: "Adjust HyprDeck text scale and color contrast."
+
+                ControlRow {
+                    width: parent.width
+                    showCardChrome: false
+                    cardPadding: Deck.space8
+                    title: "UI Text Scale"
+                    description: "Quick base font size presets for HyprDeck."
+
+                    Row {
+                        spacing: 4
+
+                        Repeater {
+                            model: [
+                                { px: 11, label: "Compact" },
+                                { px: 13, label: "Default" },
+                                { px: 15, label: "Large" },
+                                { px: 17, label: "XL" }
+                            ]
+                            delegate: ActionButton {
+                                required property var modelData
+                                text: modelData.label
+                                compact: true
+                                variant: Deck.baseFontSize === modelData.px ? "accent" : "neutral"
+                                onClicked: Deck.setAllFonts(Deck.fontFamily, modelData.px)
+                            }
+                        }
+                    }
+                }
+
+                ControlRow {
+                    width: parent.width
+                    showCardChrome: false
+                    showDivider: true
+                    cardPadding: Deck.space8
+                    title: "Color Theme Mode"
+                    description: "Switch between wallpaper-adaptive Matugen colors and fixed high-contrast graphite."
+
+                    Row {
+                        spacing: 4
+
+                        ActionButton {
+                            text: "System"
+                            compact: true
+                            variant: Deck.themeMode === "system" ? "accent" : "neutral"
+                            onClicked: Deck.themeMode = "system"
+                        }
+
+                        ActionButton {
+                            text: "Graphite"
+                            compact: true
+                            variant: Deck.themeMode === "graphite" ? "accent" : "neutral"
+                            onClicked: Deck.themeMode = "graphite"
+                        }
+                    }
+                }
+            }
+
+            SectionCard {
+                id: a11yMotionCard
+                width: parent.a11yColW
+                height: viewport.twoColumns ? Math.max(implicitHeight, a11yVisualCard.implicitHeight) : implicitHeight
+                cardPadding: viewport.cardPadding
+                spacing: Deck.space8
+                title: "Motion & Focus"
+                subtitle: "Reduce compositor motion and emphasize the active window."
+
+                ControlRow {
+                    id: reduceMotionRow
+                    readonly property var animOpt: SettingsService.findOption("animations.enabled")
+                    readonly property bool animEnabled: animOpt ? !!SettingsService.effectiveValue(animOpt) : true
+                    visible: !!animOpt
+                    width: parent.width
+                    showCardChrome: false
+                    cardPadding: Deck.space8
+                    title: "Reduce Motion"
+                    description: "Disables Hyprland window and workspace animations."
+
+                    ToggleSwitch {
+                        checked: !reduceMotionRow.animEnabled
+                        onToggled: SettingsService.setDraft("animations.enabled", reduceMotionRow.animEnabled ? false : true)
+                    }
+                }
+
+                ControlRow {
+                    id: dimInactiveRow
+                    readonly property var dimOpt: SettingsService.findOption("decoration.dim_inactive")
+                    readonly property bool dimOn: dimOpt ? !!SettingsService.effectiveValue(dimOpt) : false
+                    visible: !!dimOpt
+                    width: parent.width
+                    showCardChrome: false
+                    showDivider: true
+                    cardPadding: Deck.space8
+                    title: "Dim Inactive Windows"
+                    description: "Subtly dims unfocused windows to highlight keyboard focus."
+
+                    ToggleSwitch {
+                        checked: dimInactiveRow.dimOn
+                        onToggled: SettingsService.setDraft("decoration.dim_inactive", !dimInactiveRow.dimOn)
+                    }
+                }
             }
         }
 
@@ -352,7 +477,7 @@ Item {
         // Appearance & Desktop Behavior (two grouped SectionCards side-by-side when wide, stacked when narrow)
         Flow {
             id: groupedColumns
-            visible: root.useGroupedView && root.filteredOptions.length > 0 && !root.showFontsTab
+            visible: root.useGroupedView && root.filteredOptions.length > 0 && !root.showFontsTab && !root.showAccessibilityTab
             width: viewport.innerWidth
             spacing: root.useTwoColumns ? viewport.columnSpacing : viewport.sectionSpacing
             readonly property bool allowSpread: true
@@ -360,8 +485,8 @@ Item {
             SectionCard {
                 id: leftGroupCard
                 visible: root.showLeftGroup
-                title: root.section === "appearance" ? "Window & Geometry" : "Layout & Tiling"
-                subtitle: root.section === "appearance"
+                title: root.effectiveSection === "appearance" ? "Window & Geometry" : "Layout & Tiling"
+                subtitle: root.effectiveSection === "appearance"
                     ? "Gaps, borders, corner rounding, and window opacity."
                     : "Tiling algorithm, split behavior, and window rules."
                 width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth
@@ -396,8 +521,8 @@ Item {
             SectionCard {
                 id: rightGroupCard
                 visible: root.showRightGroup
-                title: root.section === "appearance" ? "Effects & Animations" : "Behavior & Cursor"
-                subtitle: root.section === "appearance"
+                title: root.effectiveSection === "appearance" ? "Effects & Animations" : "Behavior & Cursor"
+                subtitle: root.effectiveSection === "appearance"
                     ? "Background blur, drop shadows, and motion."
                     : "Focus, animations, display wake, and cursor hiding."
                 width: root.useTwoColumns ? viewport.twoColumnCardWidth : viewport.innerWidth

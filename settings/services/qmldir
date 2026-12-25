@@ -12,3 +12,5 @@ singleton BackupsService 1.0 BackupsService.qml
 singleton DefaultAppsService 1.0 DefaultAppsService.qml
 singleton QuickshellService 1.0 QuickshellService.qml
 singleton FontService 1.0 FontService.qml
+singleton StartupService 1.0 StartupService.qml
+singleton DateTimeService 1.0 DateTimeService.qml

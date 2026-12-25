@@ -16,7 +16,6 @@ PlaceholderPage 1.0 PlaceholderPage.qml
 BackupsLogic 1.0 BackupsLogic.qml
 NetworkProfileModal 1.0 NetworkProfileModal.qml
 QuickshellPreviewCard 1.0 QuickshellPreviewCard.qml
-PlacementPicker 1.0 PlacementPicker.qml
 FontSettingsPanel 1.0 FontSettingsPanel.qml
 FontPickerModal 1.0 FontPickerModal.qml
 ProfilePresetsBar 1.0 ProfilePresetsBar.qml

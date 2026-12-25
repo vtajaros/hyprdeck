@@ -8,6 +8,8 @@ QtObject {
     property real minValue: 0
     property real maxValue: 100
     property real stepValue: 1
+    property var optionLabels: ({})
+    property bool formatLabels: false
 
     function clampNumber(raw) {
         var n = Number(raw);
@@ -43,7 +45,43 @@ QtObject {
         if (val === null || val === undefined || String(val) === "") {
             return "Default";
         }
-        return String(val);
+        var key = String(val);
+        if (root.optionLabels && root.optionLabels[key] !== undefined && String(root.optionLabels[key]).length > 0) {
+            return String(root.optionLabels[key]);
+        }
+        if (root.formatLabels) {
+            var parts = key.split(/[-_]+/);
+            var out = [];
+            for (var i = 0; i < parts.length; i++) {
+                var p = parts[i];
+                if (p.length === 0) continue;
+                if (/^[0-9]/.test(p)) {
+                    out.push(p);
+                } else {
+                    out.push(p.charAt(0).toUpperCase() + p.slice(1));
+                }
+            }
+            if (out.length > 0) return out.join(" ");
+        }
+        return key;
+    }
+
+    function dropdownItems(values) {
+        var raw = values || [];
+        var items = [];
+        for (var i = 0; i < raw.length; i++) {
+            var entry = raw[i];
+            if (entry === null || entry === undefined) continue;
+            if (typeof entry === "object") {
+                var v = String(entry.value !== undefined ? entry.value : "");
+                var l = entry.label !== undefined ? String(entry.label) : enumOptionLabel(v);
+                items.push({ value: v, label: l });
+            } else {
+                var s = String(entry);
+                items.push({ value: s, label: enumOptionLabel(s) });
+            }
+        }
+        return items;
     }
 
     function valuesEqual(optType, a, b) {

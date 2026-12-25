@@ -8,7 +8,7 @@ import "../services"
 Item {
     id: root
 
-    property string activeTab: "keyboard" // "keyboard" | "mouse" | "touchpad" | "devices"
+    property string activeTab: "mouse" // "mouse" | "touchpad" | "gestures" | "keyboard" | "devices"
     property bool showVirtualDevices: false
     property bool xkbExpanded: false
     property bool xkbShowAllGroups: false
@@ -186,7 +186,7 @@ Item {
         header: PageHeader {
             icon: "󰌌"
             title: "Input"
-            subtitle: "Keyboard layouts, XKB options, mouse, touchpad, and per-device rules."
+            subtitle: "Mouse, touchpad, keyboard layouts, XKB options, and per-device rules."
 
             IconButton {
                 iconText: "󰑐"
@@ -224,9 +224,10 @@ Item {
         SubTabBar {
             width: viewport.innerWidth
             tabs: [
-                { id: "keyboard", label: "Keyboard" },
                 { id: "mouse",    label: "Mouse" },
                 { id: "touchpad", label: "Touchpad" },
+                { id: "gestures", label: "Gestures" },
+                { id: "keyboard", label: "Keyboard" },
                 { id: "devices",  label: "Devices" }
             ]
             activeTab: root.activeTab
@@ -806,6 +807,33 @@ Item {
                     options: touchpadColumns.rightOpts
                     resetToLive: false
                 }
+            }
+        }
+
+        // GESTURES TAB
+        Column {
+            id: gesturesTabCol
+            readonly property var gestureOpts: root._orderedInputOptions(root._groupOptions("Gestures", []))
+            width: viewport.innerWidth
+            spacing: Deck.space12
+            visible: root.activeTab === "gestures"
+
+            EmptyState {
+                visible: !InputService.loading && gesturesTabCol.gestureOpts.length === 0
+                width: parent.width
+                height: 180
+                icon: "󰟸"
+                title: "Gesture options unavailable"
+                message: "No capable Hyprland gesture options were detected for this session."
+            }
+
+            InputOptionCard {
+                visible: gesturesTabCol.gestureOpts.length > 0
+                width: parent.width
+                title: "Workspace Swipe Gestures"
+                subtitle: "Trackpad swipe distance, speed threshold, cancel ratio, and direction."
+                options: gesturesTabCol.gestureOpts
+                resetToLive: false
             }
         }
 

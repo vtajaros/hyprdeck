@@ -16,6 +16,8 @@ Item {
     property bool joinPromptOpen: false
     property bool showDetails: false
     property bool savedExpanded: false
+    property bool hotspotExpanded: false
+    property bool vpnExpanded: false
     property bool hotspotPasswordVisible: false
     property string hotspotSsidDraft: ""
     property string hotspotPassDraft: ""
@@ -220,25 +222,170 @@ Item {
             }
         }
 
-        // Mobile Hotspot Section
+        // Wi-Fi Section
         SectionCard {
             visible: NetworkService.available
             width: viewport.innerWidth
             cardPadding: viewport.cardPadding
-            spacing: Deck.space12
+            spacing: Deck.space8
+            title: "Wi-Fi Networks (" + NetworkService.wifiNetworks.length + ")" + (NetworkService.scanning ? " — Scanning..." : "")
+
+            headerAction: ActionButton {
+                text: NetworkService.scanning ? "Scanning..." : "Rescan"
+                variant: "accent"
+                compact: true
+                enabled: NetworkService.hasWifiDevice && NetworkService.general.wifi_enabled && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
+                onClicked: NetworkService.rescan()
+            }
+
+            Text {
+                readonly property string banner: netLogic.wifiStateBanner(NetworkService.available, NetworkService.hasWifiDevice, NetworkService.general)
+                visible: banner.length > 0
+                width: parent.width
+                text: banner
+                font.family: Deck.fontFamily
+                font.pixelSize: Deck.fontSizeSmall
+                color: Deck.warning
+                wrapMode: Text.WordWrap
+            }
+
+            Flow {
+                id: wifiFlow
+                width: parent.width
+                spacing: Deck.space8
+                readonly property bool twoCol: width >= 740 && NetworkService.wifiNetworks.length >= 2
+                readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
+
+                Repeater {
+                    model: NetworkService.wifiNetworks
+                    delegate: DeviceCard {
+                        id: wifiCard
+                        required property var modelData
+                        readonly property var savedConn: (wifiCard.modelData.in_use || wifiCard.modelData.known)
+                            ? netLogic.findSavedConnectionForSsid(NetworkService.connections, wifiCard.modelData.ssid)
+                            : null
+                        width: wifiFlow.cardW
+                        cardPadding: Deck.space12
+                        nested: true
+                        inlineBadges: true
+                        groupActions: false
+                        highlighted: !!wifiCard.modelData.in_use
+                        title: wifiCard.modelData.hidden ? "(Hidden network)" : String(wifiCard.modelData.ssid || "")
+                        badges: {
+                            if (!wifiCard.modelData.in_use && wifiCard.modelData.known) {
+                                return [
+                                    {
+                                        text: "Saved",
+                                        textColor: Deck.muted,
+                                        bgColor: Deck.elevated
+                                    }
+                                ];
+                            }
+                            return [];
+                        }
+                        subtitle: "Signal: " + String(wifiCard.modelData.signal || 0) + "%"
+                            + (wifiCard.modelData.security ? (" · " + wifiCard.modelData.security) : " · Open")
+
+                        actions: [
+                            ActionButton {
+                                id: wifiActionBtn
+                                readonly property bool isConnected: !!wifiCard.modelData.in_use
+                                readonly property var activeDev: isConnected ? netLogic.activeWifiDevice(NetworkService.devices) : null
+                                implicitWidth: isConnected ? 104 : 84
+                                text: isConnected ? (isHovered ? "Disconnect" : "Connected") : "Connect"
+                                variant: isConnected ? (isHovered ? "danger" : "accent") : "accent"
+                                compact: true
+                                enabled: isConnected
+                                    ? (!!activeDev && !NetworkService.busy)
+                                    : (!wifiCard.modelData.hidden && !NetworkService.busy)
+                                onClicked: {
+                                    if (isConnected) {
+                                        if (activeDev) {
+                                            NetworkService.requestDisconnect(activeDev);
+                                        }
+                                        return;
+                                    }
+                                    if (wifiCard.modelData.known) {
+                                        var saved = netLogic.findSavedConnectionForSsid(NetworkService.connections, wifiCard.modelData.ssid);
+                                        if (saved && saved.uuid) {
+                                            NetworkService.connectSaved(saved.uuid);
+                                            return;
+                                        }
+                                    }
+                                    var sec = String(wifiCard.modelData.security || "").trim();
+                                    if (sec.length === 0 || sec === "--") {
+                                        NetworkService.joinWifi(wifiCard.modelData.ssid, "", "");
+                                    } else {
+                                        root.openJoinPrompt(wifiCard.modelData.ssid, sec);
+                                    }
+                                }
+                            },
+                            IconButton {
+                                iconText: "󰒓"
+                                tooltipText: "Connection settings"
+                                visible: !!(wifiCard.savedConn && wifiCard.savedConn.uuid)
+                                enabled: !NetworkService.busy
+                                onClicked: NetworkService.openProfileEditor(wifiCard.savedConn.uuid)
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+
+        // Mobile Hotspot Section (collapsed by default)
+        SectionCard {
+            visible: NetworkService.available
+            width: viewport.innerWidth
+            cardPadding: viewport.cardPadding
+            spacing: root.hotspotExpanded ? Deck.space12 : 0
+            clickableHeader: true
+            onHeaderClicked: root.hotspotExpanded = !root.hotspotExpanded
             title: "Mobile Hotspot" + (NetworkService.hotspot.active
                 ? (" · Active (" + (NetworkService.hotspot.clients ? NetworkService.hotspot.clients.length : 0) + " connected)")
                 : "")
 
-            headerAction: ToggleSwitch {
-                checked: !!NetworkService.hotspot.active
-                enabled: NetworkService.hotspot.supported && !NetworkService.busy
-                tooltipText: NetworkService.hotspot.active ? "Stop Mobile Hotspot" : "Start Mobile Hotspot"
-                onToggled: {
-                    if (NetworkService.hotspot.active) NetworkService.stopHotspot();
-                    else NetworkService.startHotspot();
-                }
+            headerAction: IconButton {
+                iconText: root.hotspotExpanded ? "󰅃" : "󰅀"
+                iconPixelSize: 18
+                implicitWidth: 32
+                implicitHeight: 28
+                tooltipText: root.hotspotExpanded ? "Hide mobile hotspot" : "Show mobile hotspot"
+                onClicked: root.hotspotExpanded = !root.hotspotExpanded
             }
+
+            Column {
+                visible: root.hotspotExpanded
+                width: parent.width
+                spacing: Deck.space12
+
+                Item {
+                    width: parent.width
+                    height: 30
+                    readonly property bool allowSpread: true
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Enable Mobile Hotspot"
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSize
+                        font.weight: Font.DemiBold
+                        color: Deck.fg
+                    }
+
+                    ToggleSwitch {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        checked: !!NetworkService.hotspot.active
+                        enabled: NetworkService.hotspot.supported && !NetworkService.busy
+                        tooltipText: NetworkService.hotspot.active ? "Stop Mobile Hotspot" : "Start Mobile Hotspot"
+                        onToggled: {
+                            if (NetworkService.hotspot.active) NetworkService.stopHotspot();
+                            else NetworkService.startHotspot();
+                        }
+                    }
+                }
 
             // Uplink / dependency notice banner
             Rectangle {
@@ -410,7 +557,7 @@ Item {
                 // Right: QR code card
                 Column {
                     width: hotspotFlow.wide ? 180 : parent.width
-                    spacing: Deck.space6
+                    spacing: Deck.space8
 
                     Rectangle {
                         width: 156
@@ -454,7 +601,7 @@ Item {
             Column {
                 visible: NetworkService.hotspot.active
                 width: parent.width
-                spacing: Deck.space6
+                spacing: Deck.space8
 
                 Text {
                     readonly property int clientCount: (NetworkService.hotspot.clients || []).length
@@ -510,23 +657,42 @@ Item {
                     }
                 }
             }
+            }
         }
 
-        // VPN Section (Windows-style profile management)
+        // VPN Section (collapsed by default)
         SectionCard {
             visible: NetworkService.available
             width: viewport.innerWidth
             cardPadding: viewport.cardPadding
-            spacing: Deck.space8
+            spacing: root.vpnExpanded ? Deck.space8 : 0
+            clickableHeader: true
+            onHeaderClicked: root.vpnExpanded = !root.vpnExpanded
             title: "VPN (" + ((NetworkService.vpn && NetworkService.vpn.profiles) ? NetworkService.vpn.profiles.length : 0) + ")"
 
-            headerAction: ActionButton {
-                text: "Import VPN"
-                variant: "accent"
-                compact: true
-                enabled: !NetworkService.busy
-                onClicked: NetworkService.importVpnFile()
-            }
+            headerAction: [
+                ActionButton {
+                    visible: root.vpnExpanded
+                    text: "Import VPN"
+                    variant: "accent"
+                    compact: true
+                    enabled: !NetworkService.busy
+                    onClicked: NetworkService.importVpnFile()
+                },
+                IconButton {
+                    iconText: root.vpnExpanded ? "󰅃" : "󰅀"
+                    iconPixelSize: 18
+                    implicitWidth: 32
+                    implicitHeight: 28
+                    tooltipText: root.vpnExpanded ? "Hide VPN" : "Show VPN"
+                    onClicked: root.vpnExpanded = !root.vpnExpanded
+                }
+            ]
+
+            Column {
+                visible: root.vpnExpanded
+                width: parent.width
+                spacing: Deck.space8
 
             // Plugin availability notice
             Rectangle {
@@ -630,116 +796,6 @@ Item {
                     ]
                 }
             }
-        }
-
-        // Wi-Fi Section
-        SectionCard {
-            visible: NetworkService.available
-            width: viewport.innerWidth
-            cardPadding: viewport.cardPadding
-            spacing: Deck.space8
-            title: "Wi-Fi Networks (" + NetworkService.wifiNetworks.length + ")" + (NetworkService.scanning ? " — Scanning..." : "")
-
-            headerAction: ActionButton {
-                text: NetworkService.scanning ? "Scanning..." : "Rescan"
-                variant: "accent"
-                compact: true
-                enabled: NetworkService.hasWifiDevice && NetworkService.general.wifi_enabled && NetworkService.general.wifi_hw_enabled && !NetworkService.busy
-                onClicked: NetworkService.rescan()
-            }
-
-            Text {
-                readonly property string banner: netLogic.wifiStateBanner(NetworkService.available, NetworkService.hasWifiDevice, NetworkService.general)
-                visible: banner.length > 0
-                width: parent.width
-                text: banner
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.warning
-                wrapMode: Text.WordWrap
-            }
-
-            Flow {
-                id: wifiFlow
-                width: parent.width
-                spacing: Deck.space8
-                readonly property bool twoCol: width >= 740 && NetworkService.wifiNetworks.length >= 2
-                readonly property real cardW: twoCol ? Math.floor((width - Deck.space8) / 2) : width
-
-                Repeater {
-                    model: NetworkService.wifiNetworks
-                    delegate: DeviceCard {
-                        id: wifiCard
-                        required property var modelData
-                        readonly property var savedConn: (wifiCard.modelData.in_use || wifiCard.modelData.known)
-                            ? netLogic.findSavedConnectionForSsid(NetworkService.connections, wifiCard.modelData.ssid)
-                            : null
-                        width: wifiFlow.cardW
-                        cardPadding: Deck.space12
-                        nested: true
-                        inlineBadges: true
-                        groupActions: false
-                        highlighted: !!wifiCard.modelData.in_use
-                        title: wifiCard.modelData.hidden ? "(Hidden network)" : String(wifiCard.modelData.ssid || "")
-                        badges: {
-                            if (!wifiCard.modelData.in_use && wifiCard.modelData.known) {
-                                return [
-                                    {
-                                        text: "Saved",
-                                        textColor: Deck.muted,
-                                        bgColor: Deck.elevated
-                                    }
-                                ];
-                            }
-                            return [];
-                        }
-                        subtitle: "Signal: " + String(wifiCard.modelData.signal || 0) + "%"
-                            + (wifiCard.modelData.security ? (" · " + wifiCard.modelData.security) : " · Open")
-
-                        actions: [
-                            ActionButton {
-                                id: wifiActionBtn
-                                readonly property bool isConnected: !!wifiCard.modelData.in_use
-                                readonly property var activeDev: isConnected ? netLogic.activeWifiDevice(NetworkService.devices) : null
-                                implicitWidth: isConnected ? 104 : 84
-                                text: isConnected ? (isHovered ? "Disconnect" : "Connected") : "Connect"
-                                variant: isConnected ? (isHovered ? "danger" : "accent") : "accent"
-                                compact: true
-                                enabled: isConnected
-                                    ? (!!activeDev && !NetworkService.busy)
-                                    : (!wifiCard.modelData.hidden && !NetworkService.busy)
-                                onClicked: {
-                                    if (isConnected) {
-                                        if (activeDev) {
-                                            NetworkService.requestDisconnect(activeDev);
-                                        }
-                                        return;
-                                    }
-                                    if (wifiCard.modelData.known) {
-                                        var saved = netLogic.findSavedConnectionForSsid(NetworkService.connections, wifiCard.modelData.ssid);
-                                        if (saved && saved.uuid) {
-                                            NetworkService.connectSaved(saved.uuid);
-                                            return;
-                                        }
-                                    }
-                                    var sec = String(wifiCard.modelData.security || "").trim();
-                                    if (sec.length === 0 || sec === "--") {
-                                        NetworkService.joinWifi(wifiCard.modelData.ssid, "", "");
-                                    } else {
-                                        root.openJoinPrompt(wifiCard.modelData.ssid, sec);
-                                    }
-                                }
-                            },
-                            IconButton {
-                                iconText: "󰒓"
-                                tooltipText: "Connection settings"
-                                visible: !!(wifiCard.savedConn && wifiCard.savedConn.uuid)
-                                enabled: !NetworkService.busy
-                                onClicked: NetworkService.openProfileEditor(wifiCard.savedConn.uuid)
-                            }
-                        ]
-                    }
-                }
             }
         }
 
