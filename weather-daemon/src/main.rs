@@ -5,7 +5,9 @@ mod wmo;
 use crate::config::{
     atomic_write_json, cache_path, file_mtime, load_config_from, settings_path, WeatherConfig,
 };
-use crate::open_meteo::{build_client, fetch_weather, make_stale_fallback, WeatherCache};
+use crate::open_meteo::{
+    build_client, fetch_weather, make_stale_fallback, WeatherCache, CURRENT_SCHEMA_VERSION,
+};
 use chrono::Utc;
 use std::fs;
 use std::path::Path;
@@ -19,7 +21,8 @@ fn read_cached_file(path: &Path) -> Option<WeatherCache> {
 }
 
 fn config_matches_cache(cfg: &WeatherConfig, cache: &WeatherCache) -> bool {
-    (cfg.latitude - cache.latitude).abs() < 1e-5
+    cache.schema_version == CURRENT_SCHEMA_VERSION
+        && (cfg.latitude - cache.latitude).abs() < 1e-5
         && (cfg.longitude - cache.longitude).abs() < 1e-5
         && cfg.timezone == cache.timezone
         && cfg.location == cache.location

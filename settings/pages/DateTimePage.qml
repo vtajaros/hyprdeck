@@ -9,7 +9,6 @@ Item {
     id: root
 
     property var nowDate: new Date()
-    property string tzFilter: ""
 
     signal navigateRequested(string pageId, string subTab)
 
@@ -20,16 +19,12 @@ Item {
         onTriggered: root.nowDate = new Date()
     }
 
-    readonly property var filteredTimezones: {
+    readonly property var timezoneItems: {
         const list = DateTimeService.timezones || [];
-        const q = root.tzFilter.trim().toLowerCase();
-        if (q.length === 0) return list.slice(0, 40);
         const out = [];
         for (let i = 0; i < list.length; i++) {
-            if (String(list[i]).toLowerCase().indexOf(q) !== -1) {
-                out.push(list[i]);
-                if (out.length >= 60) break;
-            }
+            const tz = String(list[i]);
+            out.push({ value: tz, label: tz });
         }
         return out;
     }
@@ -191,122 +186,57 @@ Item {
             }
         }
 
-        // Timezone Card
+        // Region & Timezone Card
         SectionCard {
             width: viewport.innerWidth
             cardPadding: viewport.cardPadding
             spacing: Deck.space8
-            title: "Timezone"
-            subtitle: DateTimeService.timezone.length > 0
-                ? ("Active timezone: " + DateTimeService.timezone)
-                : "Search and select a system timezone."
+            title: "Region & Timezone"
+            subtitle: "System timezone, language, and regional formatting."
 
-            TextField {
+            ControlRow {
                 width: parent.width
-                height: 32
-                text: root.tzFilter
-                onTextChanged: root.tzFilter = text
-                placeholderText: "Search timezone (e.g. Asia/Manila, America/New_York, UTC)..."
-                placeholderTextColor: Deck.alpha(Deck.muted, 0.6)
-                font.family: Deck.fontFamily
-                font.pixelSize: Deck.fontSizeSmall
-                color: Deck.fg
-                leftPadding: 10
-                rightPadding: 10
-                verticalAlignment: TextInput.AlignVCenter
-                background: Rectangle {
-                    radius: Deck.radiusSmall
-                    color: Deck.bg
-                    border.width: 1
-                    border.color: parent.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
+                showCardChrome: false
+                cardPadding: Deck.space8
+                title: "Timezone"
+                description: DateTimeService.timezone.length > 0
+                    ? ("Active timezone: " + DateTimeService.timezone)
+                    : "Choose your system timezone."
+
+                DropdownSelect {
+                    dropdownWidth: 260
+                    width: 260
+                    searchable: true
+                    searchPlaceholder: "Search timezone (e.g. Asia/Manila)..."
+                    maxVisibleItems: 8
+                    model: root.timezoneItems
+                    currentValue: DateTimeService.timezone
+                    placeholder: "Select timezone..."
+                    enabled: DateTimeService.available && root.timezoneItems.length > 0 && !DateTimeService.busy
+                    onActivated: function(val) {
+                        if (val !== DateTimeService.timezone) {
+                            DateTimeService.setTimezone(val);
+                        }
+                    }
                 }
             }
 
             Rectangle {
                 width: parent.width
-                height: Math.min(200, Math.max(36, tzList.contentHeight + 8))
-                radius: Deck.radiusSmall
-                color: Deck.bg
-                border.width: 1
-                border.color: Deck.alpha(Deck.muted, 0.22)
-                clip: true
-
-                ListView {
-                    id: tzList
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    clip: true
-                    model: root.filteredTimezones
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-
-                    delegate: Rectangle {
-                        id: tzRow
-                        required property string modelData
-                        readonly property bool isCurrent: tzRow.modelData === DateTimeService.timezone
-                        width: tzList.width
-                        height: 30
-                        radius: Deck.radiusSmall
-                        color: isCurrent
-                            ? Deck.alpha(Deck.accent, 0.18)
-                            : (tzMa.containsMouse ? Deck.alpha(Deck.muted, 0.14) : "transparent")
-
-                        Text {
-                            anchors.left: parent.left
-                            anchors.leftMargin: 10
-                            anchors.right: tzBadge.left
-                            anchors.rightMargin: 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: tzRow.modelData
-                            font.family: Deck.monoFontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            font.weight: tzRow.isCurrent ? Font.DemiBold : Font.Normal
-                            color: tzRow.isCurrent ? Deck.accent : Deck.fg
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            id: tzBadge
-                            anchors.right: parent.right
-                            anchors.rightMargin: 10
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: tzRow.isCurrent ? "Active" : ""
-                            font.family: Deck.smallFontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            color: Deck.accent
-                        }
-
-                        MouseArea {
-                            id: tzMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            enabled: !DateTimeService.busy && !tzRow.isCurrent
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: DateTimeService.setTimezone(tzRow.modelData)
-                        }
-                    }
-                }
+                height: 1
+                color: Deck.alpha(Deck.muted, 0.14)
             }
-        }
-
-        // Region & Locale Card
-        SectionCard {
-            width: viewport.innerWidth
-            cardPadding: viewport.cardPadding
-            spacing: Deck.space8
-            title: "Region & Locale"
-            subtitle: "System language and formatting locale (applies to new sessions)."
 
             ControlRow {
                 width: parent.width
                 showCardChrome: false
                 cardPadding: Deck.space8
                 title: "System Locale (LANG)"
-                description: "Choose from installed locales on this machine."
+                description: "Choose from installed locales (applies to new sessions)."
 
                 DropdownSelect {
-                    dropdownWidth: 220
-                    width: 220
+                    dropdownWidth: 260
+                    width: 260
                     model: root.localeItems
                     currentValue: DateTimeService.locale
                     placeholder: "Select locale..."

@@ -8,7 +8,7 @@ import "../services"
 Item {
     id: root
 
-    property string activeSubTab: "autostart" // "autostart" | "services" | "exec_once"
+    property string activeSubTab: "autostart" // "autostart" | "services"
     property string serviceFilter: "active"   // "all" | "active" | "enabled" | "failed"
     property string searchQuery: ""
     property bool addFormOpen: false
@@ -23,8 +23,7 @@ Item {
     readonly property var subTabs: [
         { id: "default_apps", label: "Default Apps" },
         { id: "autostart",    label: "Autostart" },
-        { id: "services",     label: "User Services" },
-        { id: "exec_once",    label: "Hyprland exec-once" }
+        { id: "services",     label: "User Services" }
     ]
 
     readonly property var filteredAutostart: {
@@ -53,25 +52,16 @@ Item {
         });
     }
 
-    readonly property var filteredExecOnce: {
-        const list = StartupService.execOnce || [];
-        const q = root.searchQuery.trim().toLowerCase();
-        if (q.length === 0) return list;
-        return list.filter(function(item) {
-            const hay = (String(item.command || "") + " " + String(item.source || "")).toLowerCase();
-            return hay.indexOf(q) !== -1;
-        });
-    }
-
     PageViewport {
         id: viewport
         anchors.fill: parent
-        widthProfile: "list"
+        widthProfile: "grid"
+        allowTwoColumns: true
 
         header: PageHeader {
             icon: "󰀻"
             title: "Apps & Startup"
-            subtitle: "Default applications, autostart entries, systemd user services, and Hyprland exec-once."
+            subtitle: "Default applications, autostart entries, and systemd user services."
 
             ActionButton {
                 visible: root.activeSubTab === "autostart"
@@ -173,7 +163,7 @@ Item {
                 onTextChanged: root.searchQuery = text
                 placeholderText: root.activeSubTab === "autostart"
                     ? "Filter autostart apps..."
-                    : (root.activeSubTab === "services" ? "Filter systemd user services..." : "Filter exec-once commands...")
+                    : "Filter systemd user services..."
                 placeholderTextColor: Deck.alpha(Deck.muted, 0.6)
                 font.family: Deck.fontFamily
                 font.pixelSize: Deck.fontSizeSmall
@@ -348,9 +338,12 @@ Item {
                     onToggled: root.autostartUnlocked = !root.autostartUnlocked
                 }
 
-                Column {
+                Grid {
+                    id: autostartGrid
                     width: parent.width
-                    spacing: Deck.space8
+                    columns: viewport.twoColumns ? 2 : 1
+                    columnSpacing: Deck.space8
+                    rowSpacing: Deck.space8
                     opacity: root.autostartUnlocked ? 1.0 : 0.45
 
                     Behavior on opacity { NumberAnimation { duration: 120 } }
@@ -360,7 +353,10 @@ Item {
                         delegate: DeviceCard {
                             id: autoCard
                             required property var modelData
-                            width: parent.width
+                            width: autostartGrid.columns > 1
+                                ? Math.floor((autostartGrid.width - autostartGrid.columnSpacing) / 2)
+                                : autostartGrid.width
+                            minInfoWidth: 160
                             cardPadding: Deck.space12
                             nested: true
                             inlineBadges: true
@@ -424,7 +420,7 @@ Item {
                 title: "Systemd User Services (" + root.filteredServices.length + ")"
                 subtitle: root.servicesUnlocked
                     ? "Advanced editing unlocked — stopping or disabling core services can affect your session."
-                    : "Locked to prevent accidental changes. Turn on Advanced to control services."
+                    : "Read-only view. Turn on Advanced to start, stop, restart, or enable services."
 
                 headerAction: ToggleSwitch {
                     label: "Advanced"
@@ -434,111 +430,197 @@ Item {
                 }
 
                 Column {
+                    id: servicesList
                     width: parent.width
-                    spacing: Deck.space8
-                    opacity: root.servicesUnlocked ? 1.0 : 0.45
-
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                    spacing: 0
 
                     Repeater {
                         model: root.filteredServices
-                        delegate: DeviceCard {
-                            id: svcCard
+                        delegate: Item {
+                            id: svcRow
                             required property var modelData
-                            width: parent.width
-                            cardPadding: Deck.space12
-                            nested: true
-                            inlineBadges: true
-                            groupActions: false
-                            highlighted: root.servicesUnlocked && !!svcCard.modelData.active
-                            title: String(svcCard.modelData.unit || "")
-                            subtitle: String(svcCard.modelData.description || "")
-                            badges: [
-                                {
-                                    text: svcCard.modelData.failed ? "Failed" : (svcCard.modelData.active ? "Active" : "Inactive"),
-                                    textColor: svcCard.modelData.failed ? Deck.critical : (svcCard.modelData.active ? Deck.accent : Deck.muted),
-                                    bgColor: svcCard.modelData.failed
-                                        ? Deck.alpha(Deck.critical, 0.16)
-                                        : (svcCard.modelData.active ? Deck.alpha(Deck.accent, 0.16) : Deck.elevated),
-                                    borderColor: svcCard.modelData.failed
-                                        ? Deck.alpha(Deck.critical, 0.45)
-                                        : (svcCard.modelData.active ? Deck.alpha(Deck.accent, 0.45) : Deck.alpha(Deck.muted, 0.25))
-                                },
-                                {
-                                    text: String(svcCard.modelData.unit_file_state || ""),
-                                    textColor: Deck.muted,
-                                    bgColor: Deck.elevated
-                                }
-                            ]
-                            actions: [
-                                ActionButton {
-                                    text: svcCard.modelData.active ? "Stop" : "Start"
-                                    variant: svcCard.modelData.active ? "neutral" : "accent"
-                                    compact: true
-                                    enabled: root.servicesUnlocked && !StartupService.busy
-                                    onClicked: StartupService.runServiceAction(svcCard.modelData.unit, svcCard.modelData.active ? "stop" : "start")
-                                },
-                                ActionButton {
-                                    visible: !!svcCard.modelData.active || !!svcCard.modelData.failed
-                                    text: "Restart"
-                                    compact: true
-                                    enabled: root.servicesUnlocked && !StartupService.busy
-                                    onClicked: StartupService.runServiceAction(svcCard.modelData.unit, "restart")
-                                },
-                                ActionButton {
-                                    visible: svcCard.modelData.unit_file_state === "enabled" || svcCard.modelData.unit_file_state === "disabled"
-                                    text: svcCard.modelData.enabled ? "Disable" : "Enable"
-                                    compact: true
-                                    enabled: root.servicesUnlocked && !StartupService.busy
-                                    onClicked: StartupService.runServiceAction(svcCard.modelData.unit, svcCard.modelData.enabled ? "disable" : "enable")
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        }
+                            required property int index
+                            readonly property bool isActive: !!svcRow.modelData.active
+                            readonly property bool isFailed: !!svcRow.modelData.failed
+                            readonly property string unitName: String(svcRow.modelData.unit || "")
+                            readonly property string unitDesc: String(svcRow.modelData.description || "")
+                            readonly property bool showDesc: unitDesc.length > 0 && unitDesc !== unitName
+                            readonly property string fileState: String(svcRow.modelData.unit_file_state || "")
+                            readonly property bool canToggleEnable: fileState === "enabled" || fileState === "disabled"
+                            readonly property bool compactRow: width < 520
 
-        // ---------------- Tab 3: Hyprland exec-once ----------------
-        Column {
-            visible: root.activeSubTab === "exec_once"
-            width: viewport.innerWidth
-            spacing: Deck.space12
+                            width: servicesList.width
+                            height: showDesc ? 54 : 42
 
-            EmptyState {
-                visible: !StartupService.loading && root.filteredExecOnce.length === 0
-                width: parent.width
-                height: 180
-                icon: "󰆍"
-                title: "No exec-once commands found"
-                message: "Hyprland startup commands from ~/.config/hypr/ appear here."
-            }
-
-            SectionCard {
-                visible: root.filteredExecOnce.length > 0
-                width: parent.width
-                cardPadding: viewport.cardPadding
-                spacing: Deck.space8
-                title: "Hyprland exec-once Commands (" + root.filteredExecOnce.length + ")"
-                subtitle: "Read-only summary of startup commands defined in your Hyprland config."
-
-                Repeater {
-                    model: root.filteredExecOnce
-                    delegate: DeviceCard {
-                        id: execCard
-                        required property var modelData
-                        width: parent.width
-                        cardPadding: Deck.space12
-                        nested: true
-                        inlineBadges: true
-                        title: String(execCard.modelData.command || "")
-                        badges: [
-                            {
-                                text: String(execCard.modelData.source || "hyprland"),
-                                textColor: Deck.muted,
-                                bgColor: Deck.elevated
+                            // Hairline divider between rows (skip above first row)
+                            Rectangle {
+                                visible: svcRow.index > 0
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 1
+                                color: Deck.alpha(Deck.muted, 0.1)
                             }
-                        ]
+
+                            // Subtle row hover surface
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.topMargin: svcRow.index > 0 ? 2 : 0
+                                anchors.bottomMargin: 1
+                                radius: Deck.radiusSmall
+                                color: rowHover.containsMouse
+                                    ? Deck.alpha(Deck.elevated, 0.75)
+                                    : (svcRow.isFailed ? Deck.alpha(Deck.critical, 0.06) : "transparent")
+
+                                Behavior on color { ColorAnimation { duration: 100 } }
+                            }
+
+                            MouseArea {
+                                id: rowHover
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.NoButton
+                            }
+
+                            Item {
+                                id: svcRowContent
+                                anchors.fill: parent
+                                anchors.leftMargin: Deck.space8
+                                anchors.rightMargin: Deck.space8
+                                readonly property bool allowSpread: true
+
+                                // Status dot
+                                Rectangle {
+                                    id: statusDot
+                                    width: 7
+                                    height: 7
+                                    radius: 4
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: svcRow.isFailed
+                                        ? Deck.critical
+                                        : (svcRow.isActive ? Deck.accent : Deck.alpha(Deck.muted, 0.35))
+                                }
+
+                                // Right-aligned state + compact icon controls
+                                Row {
+                                    id: svcRightCluster
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: Deck.space12
+
+                                    Text {
+                                        visible: !svcRow.compactRow && (svcRow.isFailed || svcRow.fileState.length > 0)
+                                        objectName: "elideOk"
+                                        width: 64
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        horizontalAlignment: Text.AlignRight
+                                        text: svcRow.isFailed ? "failed" : svcRow.fileState
+                                        font.family: Deck.monoFontFamily
+                                        font.pixelSize: Deck.fontSizeSmall
+                                        font.weight: (svcRow.isFailed || svcRow.fileState === "enabled") ? Font.Medium : Font.Normal
+                                        color: svcRow.isFailed
+                                            ? Deck.critical
+                                            : (svcRow.fileState === "enabled" ? Deck.accent : Deck.alpha(Deck.muted, 0.75))
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Row {
+                                        id: svcActionBtns
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: Deck.space4
+                                        opacity: root.servicesUnlocked ? 1.0 : 0.32
+
+                                        Behavior on opacity { NumberAnimation { duration: 120 } }
+
+                                        IconButton {
+                                            implicitWidth: 28
+                                            implicitHeight: 28
+                                            iconPixelSize: 14
+                                            variant: svcRow.isActive ? "subtle" : "accent"
+                                            iconText: svcRow.isActive ? "󰓛" : "󰐊"
+                                            tooltipText: root.servicesUnlocked
+                                                ? (svcRow.isActive ? "Stop service" : "Start service")
+                                                : "Turn on Advanced to control services"
+                                            enabled: root.servicesUnlocked && !StartupService.busy
+                                            onClicked: StartupService.runServiceAction(svcRow.unitName, svcRow.isActive ? "stop" : "start")
+                                        }
+
+                                        Item {
+                                            width: 28
+                                            height: 28
+
+                                            IconButton {
+                                                visible: svcRow.isActive || svcRow.isFailed
+                                                anchors.fill: parent
+                                                implicitWidth: 28
+                                                implicitHeight: 28
+                                                iconPixelSize: 14
+                                                variant: "subtle"
+                                                iconText: "󰑐"
+                                                tooltipText: root.servicesUnlocked
+                                                    ? "Restart service"
+                                                    : "Turn on Advanced to control services"
+                                                enabled: root.servicesUnlocked && !StartupService.busy
+                                                onClicked: StartupService.runServiceAction(svcRow.unitName, "restart")
+                                            }
+                                        }
+
+                                        Item {
+                                            width: 28
+                                            height: 28
+
+                                            IconButton {
+                                                visible: svcRow.canToggleEnable
+                                                anchors.fill: parent
+                                                implicitWidth: 28
+                                                implicitHeight: 28
+                                                iconPixelSize: 14
+                                                variant: svcRow.modelData.enabled ? "accent" : "subtle"
+                                                iconText: svcRow.modelData.enabled ? "󰄴" : "󰄰"
+                                                tooltipText: root.servicesUnlocked
+                                                    ? (svcRow.modelData.enabled ? "Disable at login" : "Enable at login")
+                                                    : "Turn on Advanced to control services"
+                                                enabled: root.servicesUnlocked && !StartupService.busy
+                                                onClicked: StartupService.runServiceAction(svcRow.unitName, svcRow.modelData.enabled ? "disable" : "enable")
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Service name + single-line description
+                                Column {
+                                    anchors.left: statusDot.right
+                                    anchors.leftMargin: Deck.space12
+                                    anchors.right: svcRightCluster.left
+                                    anchors.rightMargin: Deck.space12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+
+                                    Text {
+                                        objectName: "elideOk"
+                                        width: parent.width
+                                        text: svcRow.unitName
+                                        font.family: Deck.fontFamily
+                                        font.pixelSize: Deck.fontSize
+                                        font.weight: Font.Medium
+                                        color: svcRow.isFailed ? Deck.critical : Deck.fg
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        visible: svcRow.showDesc
+                                        objectName: "elideOk"
+                                        width: parent.width
+                                        text: svcRow.unitDesc
+                                        font.family: Deck.smallFontFamily
+                                        font.pixelSize: Deck.fontSizeSmall
+                                        color: Deck.muted
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

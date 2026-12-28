@@ -203,7 +203,7 @@ Item {
         header: PageHeader {
             icon: "󰀻"
             title: "Apps & Startup"
-            subtitle: "Default applications, autostart entries, systemd user services, and Hyprland exec-once."
+            subtitle: "Default applications, autostart entries, and systemd user services."
 
             IconButton {
                 iconText: "󰑐"
@@ -223,8 +223,7 @@ Item {
             tabs: [
                 { id: "default_apps", label: "Default Apps" },
                 { id: "autostart",    label: "Autostart" },
-                { id: "services",     label: "User Services" },
-                { id: "exec_once",    label: "Hyprland exec-once" }
+                { id: "services",     label: "User Services" }
             ]
             activeTab: "default_apps"
             onTabSelected: function(tabId) {

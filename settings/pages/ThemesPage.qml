@@ -12,15 +12,13 @@ Item {
     }
 
     property bool expandConflicts: false
-    property string activeSubTab: "wallpaper" // "wallpaper" | "desktop" | "qt" | "consistency"
+    property bool conflictsDismissed: false
+    property string activeSubTab: "wallpaper" // "wallpaper" | "desktop" | "qt"
 
     readonly property var subTabs: [
         { id: "wallpaper",   label: "Wallpaper" },
         { id: "desktop",     label: "Desktop Themes" },
-        { id: "qt",          label: "Qt6ct" },
-        { id: "consistency", label: ThemesService.conflicts.length > 0
-            ? ("Consistency (" + ThemesService.conflicts.length + ")")
-            : "Consistency" }
+        { id: "qt",          label: "Qt6ct" }
     ]
 
     function _iconDropdownModel() {
@@ -90,7 +88,7 @@ Item {
         header: PageHeader {
             icon: "󰏘"
             title: "Themes"
-            subtitle: "Wallpaper, GTK, icons, cursor, Qt6ct, and consistency checks."
+            subtitle: "Wallpaper, GTK, icons, cursor, and Qt6ct settings."
 
             ActionButton {
                 text: "Revert to previous"
@@ -164,92 +162,139 @@ Item {
             onTabSelected: function(tabId) { root.activeSubTab = tabId; }
         }
 
-        EmptyState {
-            visible: root.activeSubTab === "consistency" && ThemesService.conflicts.length === 0
+        // Compact inline consistency banner (only on Desktop Themes / Qt6ct when conflicts exist)
+        Rectangle {
+            visible: (root.activeSubTab === "desktop" || root.activeSubTab === "qt")
+                && ThemesService.conflicts.length > 0
+                && !root.conflictsDismissed
             width: viewport.innerWidth
-            height: 180
-            icon: "󰄬"
-            title: "No theme conflicts"
-            message: "GTK, icon, cursor, and Qt6ct settings look consistent."
-        }
+            height: conflictBannerCol.implicitHeight + 20
+            radius: Deck.radiusSmall
+            color: Deck.alpha(Deck.warning, 0.1)
+            border.width: 1
+            border.color: Deck.alpha(Deck.warning, 0.35)
 
-        // Consistency & Conflicts Panel
-        SectionCard {
-            visible: root.activeSubTab === "consistency" && ThemesService.conflicts.length > 0
-            width: viewport.innerWidth
-            cardPadding: Deck.space16
-            spacing: Deck.space8
-            title: "Consistency & Conflicts (" + ThemesService.conflicts.length + ")"
+            Column {
+                id: conflictBannerCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 10
+                spacing: Deck.space8
 
-            headerAction: ActionButton {
-                text: root.expandConflicts ? "Hide hints" : "Fix hints"
-                compact: true
-                variant: root.expandConflicts ? "accent" : "neutral"
-                onClicked: root.expandConflicts = !root.expandConflicts
-            }
-
-            Repeater {
-                model: ThemesService.conflicts
-                delegate: Rectangle {
-                    id: confCard
-                    required property var modelData
+                Item {
                     width: parent.width
-                    height: confCol.implicitHeight + 20
-                    radius: Deck.radiusSmall
-                    color: Deck.alpha(Deck.bg, 0.35)
-                    border.width: 1
-                    border.color: confCard.modelData.severity === "warning"
-                        ? Deck.alpha(Deck.warning, 0.5)
-                        : Deck.alpha(Deck.muted, 0.25)
+                    height: Math.max(conflictSummaryTxt.implicitHeight, conflictBannerActions.implicitHeight)
+                    readonly property bool allowSpread: true
 
-                    Column {
-                        id: confCol
-                        anchors.left: parent.left
+                    Row {
+                        id: conflictBannerActions
                         anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 10
-                        spacing: 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Deck.space4
 
-                        Text {
-                            objectName: root.expandConflicts ? "" : "elideOk"
-                            text: String(confCard.modelData.explanation || "")
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            font.weight: Font.DemiBold
-                            color: confCard.modelData.severity === "warning" ? Deck.warning : Deck.fg
-                            width: parent.width
-                            elide: root.expandConflicts ? Text.ElideNone : Text.ElideRight
-                            maximumLineCount: root.expandConflicts ? 10 : 1
-                            wrapMode: root.expandConflicts ? Text.WordWrap : Text.NoWrap
+                        ActionButton {
+                            text: root.expandConflicts ? "Hide" : "Details"
+                            compact: true
+                            variant: root.expandConflicts ? "accent" : "neutral"
+                            onClicked: root.expandConflicts = !root.expandConflicts
                         }
 
-                        Text {
-                            visible: root.expandConflicts && String(confCard.modelData.fix_hint || "").length > 0
-                            text: String(confCard.modelData.fix_hint || "")
-                            font.family: Deck.fontFamily
-                            font.pixelSize: 11
-                            color: Deck.muted
-                            width: parent.width
-                            wrapMode: Text.WordWrap
+                        IconButton {
+                            iconText: "󰅖"
+                            variant: "subtle"
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            iconPixelSize: 13
+                            tooltipText: "Dismiss notice"
+                            onClicked: root.conflictsDismissed = true
                         }
+                    }
 
-                        Rectangle {
-                            visible: root.expandConflicts && !!(confCard.modelData.copy_text && String(confCard.modelData.copy_text).length > 0)
+                    Text {
+                        id: conflictSummaryTxt
+                        objectName: "elideOk"
+                        anchors.left: parent.left
+                        anchors.right: conflictBannerActions.left
+                        anchors.rightMargin: Deck.space8
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: ThemesService.conflicts.length === 1
+                            ? String(ThemesService.conflicts[0].explanation || "1 theme consistency notice.")
+                            : (ThemesService.conflicts.length + " theme consistency notices detected.")
+                        font.family: Deck.fontFamily
+                        font.pixelSize: Deck.fontSizeSmall
+                        font.weight: Font.Medium
+                        color: Deck.warning
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Column {
+                    visible: root.expandConflicts
+                    width: parent.width
+                    spacing: Deck.space8
+
+                    Repeater {
+                        model: ThemesService.conflicts
+                        delegate: Rectangle {
+                            id: confCard
+                            required property var modelData
                             width: parent.width
-                            height: 28
-                            radius: 4
-                            color: Deck.elevated
+                            height: confCol.implicitHeight + 16
+                            radius: Deck.radiusSmall
+                            color: Deck.alpha(Deck.bg, 0.45)
+                            border.width: 1
+                            border.color: confCard.modelData.severity === "warning"
+                                ? Deck.alpha(Deck.warning, 0.45)
+                                : Deck.alpha(Deck.muted, 0.25)
 
-                            TextInput {
-                                anchors.fill: parent
-                                anchors.margins: 6
-                                readOnly: true
-                                selectByMouse: true
-                                text: String(confCard.modelData.copy_text || "")
-                                font.family: Deck.monoFontFamily
-                                font.pixelSize: Deck.monoFontSize
-                                color: Deck.fg
-                                clip: true
+                            Column {
+                                id: confCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 8
+                                spacing: 4
+
+                                Text {
+                                    text: String(confCard.modelData.explanation || "")
+                                    font.family: Deck.fontFamily
+                                    font.pixelSize: Deck.fontSizeSmall
+                                    font.weight: Font.DemiBold
+                                    color: confCard.modelData.severity === "warning" ? Deck.warning : Deck.fg
+                                    width: parent.width
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Text {
+                                    visible: String(confCard.modelData.fix_hint || "").length > 0
+                                    text: String(confCard.modelData.fix_hint || "")
+                                    font.family: Deck.fontFamily
+                                    font.pixelSize: 11
+                                    color: Deck.muted
+                                    width: parent.width
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Rectangle {
+                                    visible: !!(confCard.modelData.copy_text && String(confCard.modelData.copy_text).length > 0)
+                                    width: parent.width
+                                    height: 28
+                                    radius: 4
+                                    color: Deck.elevated
+
+                                    TextInput {
+                                        anchors.fill: parent
+                                        anchors.margins: 6
+                                        readOnly: true
+                                        selectByMouse: true
+                                        text: String(confCard.modelData.copy_text || "")
+                                        font.family: Deck.monoFontFamily
+                                        font.pixelSize: Deck.monoFontSize
+                                        color: Deck.fg
+                                        clip: true
+                                    }
+                                }
                             }
                         }
                     }
@@ -403,6 +448,7 @@ Item {
                 Item {
                     width: parent.width
                     height: 24
+                    readonly property bool allowSpread: true
 
                     Row {
                         id: activeWallMetaRow
@@ -419,6 +465,8 @@ Item {
                             font.pixelSize: Deck.fontSizeSmall
                             color: Deck.alpha(Deck.muted, 0.85)
                             rightPadding: Deck.space4
+                            onVisibleChanged: activeWallMetaRow.forceLayout()
+                            onTextChanged: activeWallMetaRow.forceLayout()
                         }
 
                         IconButton {
@@ -463,13 +511,14 @@ Item {
                 }
             }
 
-            // Compact true-ratio wallpaper preview (left-aligned, uncropped, clickable)
+            // Centered true-ratio wallpaper preview (uncropped, clickable)
             Rectangle {
                 id: wallPreviewBox
                 visible: wallpaperSourceCard.hasActiveWallpaper || ThemesService.wallFxPreviewPhase !== "idle"
+                anchors.horizontalCenter: parent.horizontalCenter
 
-                readonly property real maxPreviewW: Math.min(parent.width, 360)
-                readonly property real maxPreviewH: 200
+                readonly property real maxPreviewW: Math.min(parent.width, 480)
+                readonly property real maxPreviewH: 260
                 readonly property int natW: wallPreviewImg.status === Image.Ready ? wallPreviewImg.implicitWidth : 0
                 readonly property int natH: wallPreviewImg.status === Image.Ready ? wallPreviewImg.implicitHeight : 0
                 readonly property real fitScale: (natW > 0 && natH > 0)

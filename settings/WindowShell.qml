@@ -514,32 +514,17 @@ FloatingWindow {
                             }
                         }
 
-                        Column {
+                        Text {
                             visible: !win.compactRail
+                            objectName: "elideOk"
                             width: Math.max(0, parent.width - 46)
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 2
-
-                            Text {
-                                objectName: "elideOk"
-                                width: parent.width
-                                text: AppInfo.appDisplayName
-                                font.family: Deck.headingFontFamily
-                                font.pixelSize: Deck.fontSizeLarge
-                                font.weight: Font.Bold
-                                color: Deck.fg
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                objectName: "elideOk"
-                                width: parent.width
-                                text: AppInfo.subtitle
-                                font.family: Deck.smallFontFamily
-                                font.pixelSize: Deck.fontSizeSmall
-                                color: Deck.muted
-                                elide: Text.ElideRight
-                            }
+                            text: AppInfo.appDisplayName
+                            font.family: Deck.headingFontFamily
+                            font.pixelSize: Deck.fontSizeLarge
+                            font.weight: Font.Bold
+                            color: Deck.fg
+                            elide: Text.ElideRight
                         }
                     }
 

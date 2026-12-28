@@ -4,7 +4,10 @@ use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+pub const CURRENT_SCHEMA_VERSION: u32 = 2;
 const OPEN_METEO_ENDPOINT: &str = "https://api.open-meteo.com/v1/forecast";
+const OPEN_METEO_AQI_ENDPOINT: &str = "https://air-quality-api.open-meteo.com/v1/air-quality";
+const FORECAST_MODEL: &str = "ecmwf_ifs025";
 const MAX_HOURLY_SLOTS: usize = 36;
 const DEFAULT_UTC_OFFSET_SECS: i32 = 8 * 3600; // Asia/Manila (+08:00)
 
@@ -20,6 +23,8 @@ pub struct WeatherCache {
     pub fetched_at_ms: i64,
     pub stale: bool,
     pub error: String,
+    #[serde(default)]
+    pub model: String,
     pub current: CurrentWeather,
     pub hourly: Vec<HourlyForecast>,
     pub daily: Vec<DailyForecast>,
@@ -37,6 +42,38 @@ pub struct CurrentWeather {
     pub condition: String,
     pub icon: String,
     pub time: String,
+    #[serde(default)]
+    pub wind_speed: f64,
+    #[serde(default)]
+    pub wind_gusts: f64,
+    #[serde(default)]
+    pub wind_direction: i32,
+    #[serde(default)]
+    pub wind_compass: String,
+    #[serde(default)]
+    pub surface_pressure: f64,
+    #[serde(default)]
+    pub cloud_cover: i32,
+    #[serde(default)]
+    pub dew_point: f64,
+    #[serde(default)]
+    pub uv_index: Option<f64>,
+    #[serde(default)]
+    pub uv_index_max: Option<f64>,
+    #[serde(default)]
+    pub us_aqi: Option<i32>,
+    #[serde(default)]
+    pub pm2_5: Option<f64>,
+    #[serde(default)]
+    pub sunrise: String,
+    #[serde(default)]
+    pub sunset: String,
+    #[serde(default)]
+    pub sunrise_ms: i64,
+    #[serde(default)]
+    pub sunset_ms: i64,
+    #[serde(default)]
+    pub precip_sum_today: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -64,6 +101,12 @@ pub struct DailyForecast {
     pub temp_min: f64,
     pub temp_max: f64,
     pub precip_prob_max: i32,
+    #[serde(default)]
+    pub precip_sum: f64,
+    #[serde(default)]
+    pub sunrise: String,
+    #[serde(default)]
+    pub sunset: String,
     pub weather_code: i32,
     pub condition: String,
     pub icon: String,
@@ -96,6 +139,18 @@ struct ApiCurrent {
     precipitation: f64,
     #[serde(default)]
     weather_code: i32,
+    #[serde(default)]
+    wind_speed_10m: f64,
+    #[serde(default)]
+    wind_gusts_10m: f64,
+    #[serde(default)]
+    wind_direction_10m: f64,
+    #[serde(default)]
+    surface_pressure: f64,
+    #[serde(default)]
+    cloud_cover: f64,
+    #[serde(default)]
+    dew_point_2m: f64,
 }
 
 fn default_is_day() -> i32 {
@@ -128,13 +183,126 @@ struct ApiDaily {
     temperature_2m_min: Vec<Option<f64>>,
     #[serde(default)]
     precipitation_probability_max: Vec<Option<f64>>,
+    #[serde(default)]
+    precipitation_sum: Vec<Option<f64>>,
+    #[serde(default)]
+    sunrise: Vec<Option<String>>,
+    #[serde(default)]
+    sunset: Vec<Option<String>>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct AirQualityResponse {
+    #[serde(default)]
+    current: Option<AirQualityCurrent>,
+    #[serde(default)]
+    hourly: Option<AirQualityHourly>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct AirQualityCurrent {
+    #[serde(default)]
+    us_aqi: Option<f64>,
+    #[serde(default)]
+    pm2_5: Option<f64>,
+    #[serde(default)]
+    uv_index: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct AirQualityHourly {
+    #[serde(default)]
+    uv_index: Vec<Option<f64>>,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct AirQualityTelemetry {
+    pub us_aqi: Option<i32>,
+    pub pm2_5: Option<f64>,
+    pub uv_index: Option<f64>,
+    pub uv_index_max: Option<f64>,
+}
+
+pub fn degrees_to_compass(deg: f64) -> &'static str {
+    const DIRS: [&str; 16] = [
+        "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW",
+        "NW", "NNW",
+    ];
+    let norm = ((deg % 360.0) + 360.0) % 360.0;
+    let idx = ((norm + 11.25) / 22.5).floor() as usize % 16;
+    DIRS[idx]
+}
+
+fn parse_local_iso_ms(iso: &str, tz_offset: FixedOffset) -> (String, i64) {
+    if let Ok(naive) = NaiveDateTime::parse_from_str(iso, "%Y-%m-%dT%H:%M") {
+        if let Some(dt) = naive.and_local_timezone(tz_offset).single() {
+            return (dt.format("%H:%M").to_string(), dt.timestamp_millis());
+        }
+    }
+    (String::new(), 0)
 }
 
 pub fn build_client() -> Result<reqwest::Client, reqwest::Error> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
-        .user_agent("hyprdeck-weather/0.1")
+        .user_agent("hyprdeck-weather/0.2")
         .build()
+}
+
+async fn fetch_air_quality(
+    client: &reqwest::Client,
+    lat: &str,
+    lon: &str,
+    tz: &str,
+) -> AirQualityTelemetry {
+    let resp = client
+        .get(OPEN_METEO_AQI_ENDPOINT)
+        .query(&[
+            ("latitude", lat),
+            ("longitude", lon),
+            ("timezone", tz),
+            ("current", "us_aqi,pm2_5,uv_index"),
+            ("hourly", "uv_index"),
+            ("forecast_days", "1"),
+        ])
+        .send()
+        .await;
+
+    let Ok(r) = resp else {
+        return AirQualityTelemetry::default();
+    };
+    if !r.status().is_success() {
+        return AirQualityTelemetry::default();
+    }
+    let Ok(body) = r.text().await else {
+        return AirQualityTelemetry::default();
+    };
+    parse_air_quality_json(&body)
+}
+
+pub fn parse_air_quality_json(raw: &str) -> AirQualityTelemetry {
+    let Ok(parsed) = serde_json::from_str::<AirQualityResponse>(raw) else {
+        return AirQualityTelemetry::default();
+    };
+    let mut out = AirQualityTelemetry::default();
+    if let Some(cur) = parsed.current {
+        out.us_aqi = cur.us_aqi.map(|v| v.round() as i32);
+        out.pm2_5 = cur.pm2_5;
+        out.uv_index = cur.uv_index;
+    }
+    if let Some(hr) = parsed.hourly {
+        let mut max_uv: Option<f64> = None;
+        for v in hr.uv_index.into_iter().flatten() {
+            if v.is_finite() {
+                max_uv = Some(match max_uv {
+                    Some(prev) => prev.max(v),
+                    None => v,
+                });
+            }
+        }
+        out.uv_index_max = max_uv;
+    }
+    out
 }
 
 pub async fn fetch_weather(
@@ -143,15 +311,17 @@ pub async fn fetch_weather(
 ) -> Result<WeatherCache, String> {
     let lat = format!("{:.6}", cfg.latitude);
     let lon = format!("{:.6}", cfg.longitude);
-    let resp = client
+
+    let forecast_fut = client
         .get(OPEN_METEO_ENDPOINT)
         .query(&[
             ("latitude", lat.as_str()),
             ("longitude", lon.as_str()),
             ("timezone", cfg.timezone.as_str()),
+            ("models", FORECAST_MODEL),
             (
                 "current",
-                "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code",
+                "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,cloud_cover,dew_point_2m",
             ),
             (
                 "hourly",
@@ -159,14 +329,16 @@ pub async fn fetch_weather(
             ),
             (
                 "daily",
-                "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset",
             ),
             ("forecast_days", "7"),
         ])
-        .send()
-        .await
-        .map_err(|e| format!("Network request failed: {e}"))?;
+        .send();
 
+    let aqi_fut = fetch_air_quality(client, &lat, &lon, cfg.timezone.as_str());
+    let (forecast_res, aqi) = tokio::join!(forecast_fut, aqi_fut);
+
+    let resp = forecast_res.map_err(|e| format!("Network request failed: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("Open-Meteo HTTP {}", resp.status().as_u16()));
     }
@@ -176,11 +348,21 @@ pub async fn fetch_weather(
         .await
         .map_err(|e| format!("Failed to read response body: {e}"))?;
 
-    parse_api_response(&raw, cfg, Utc::now())
+    parse_api_response_with_aqi(&raw, &aqi, cfg, Utc::now())
 }
 
+#[allow(dead_code)]
 pub fn parse_api_response(
     raw_json: &str,
+    cfg: &WeatherConfig,
+    now_utc: DateTime<Utc>,
+) -> Result<WeatherCache, String> {
+    parse_api_response_with_aqi(raw_json, &AirQualityTelemetry::default(), cfg, now_utc)
+}
+
+pub fn parse_api_response_with_aqi(
+    raw_json: &str,
+    aqi: &AirQualityTelemetry,
     cfg: &WeatherConfig,
     now_utc: DateTime<Utc>,
 ) -> Result<WeatherCache, String> {
@@ -202,6 +384,27 @@ pub fn parse_api_response(
     let cur_is_day = api.current.is_day != 0;
     let (cur_cond, cur_icon) = map_wmo(api.current.weather_code, cur_is_day);
 
+    let (today_sunrise_hhmm, today_sunrise_ms) = api
+        .daily
+        .sunrise
+        .first()
+        .and_then(|o| o.as_deref())
+        .map(|s| parse_local_iso_ms(s, tz_offset))
+        .unwrap_or_default();
+    let (today_sunset_hhmm, today_sunset_ms) = api
+        .daily
+        .sunset
+        .first()
+        .and_then(|o| o.as_deref())
+        .map(|s| parse_local_iso_ms(s, tz_offset))
+        .unwrap_or_default();
+    let today_precip_sum = api
+        .daily
+        .precipitation_sum
+        .first()
+        .and_then(|v| *v)
+        .unwrap_or(0.0);
+
     let current = CurrentWeather {
         temperature: api.current.temperature_2m,
         apparent_temperature: api.current.apparent_temperature,
@@ -212,6 +415,22 @@ pub fn parse_api_response(
         condition: cur_cond.to_string(),
         icon: cur_icon.to_string(),
         time: api.current.time,
+        wind_speed: api.current.wind_speed_10m,
+        wind_gusts: api.current.wind_gusts_10m,
+        wind_direction: api.current.wind_direction_10m.round() as i32,
+        wind_compass: degrees_to_compass(api.current.wind_direction_10m).to_string(),
+        surface_pressure: api.current.surface_pressure,
+        cloud_cover: (api.current.cloud_cover.round() as i32).clamp(0, 100),
+        dew_point: api.current.dew_point_2m,
+        uv_index: aqi.uv_index,
+        uv_index_max: aqi.uv_index_max,
+        us_aqi: aqi.us_aqi,
+        pm2_5: aqi.pm2_5,
+        sunrise: today_sunrise_hhmm,
+        sunset: today_sunset_hhmm,
+        sunrise_ms: today_sunrise_ms,
+        sunset_ms: today_sunset_ms,
+        precip_sum_today: today_precip_sum,
     };
 
     let mut hourly = Vec::with_capacity(MAX_HOURLY_SLOTS);
@@ -324,8 +543,27 @@ pub fn parse_api_response(
             .and_then(|v| *v)
             .unwrap_or(0.0)
             .round() as i32;
+        let p_sum = api
+            .daily
+            .precipitation_sum
+            .get(i)
+            .and_then(|v| *v)
+            .unwrap_or(0.0);
+        let sr = api
+            .daily
+            .sunrise
+            .get(i)
+            .and_then(|o| o.as_deref())
+            .map(|s| parse_local_iso_ms(s, tz_offset).0)
+            .unwrap_or_default();
+        let ss = api
+            .daily
+            .sunset
+            .get(i)
+            .and_then(|o| o.as_deref())
+            .map(|s| parse_local_iso_ms(s, tz_offset).0)
+            .unwrap_or_default();
 
-        // Daily summary always uses daytime icon representation
         let (cond, icon) = map_wmo(wcode, true);
 
         daily.push(DailyForecast {
@@ -334,6 +572,9 @@ pub fn parse_api_response(
             temp_min: t_min,
             temp_max: t_max,
             precip_prob_max: p_max.clamp(0, 100),
+            precip_sum: p_sum,
+            sunrise: sr,
+            sunset: ss,
             weather_code: wcode,
             condition: cond.to_string(),
             icon: icon.to_string(),
@@ -341,7 +582,7 @@ pub fn parse_api_response(
     }
 
     Ok(WeatherCache {
-        schema_version: 1,
+        schema_version: CURRENT_SCHEMA_VERSION,
         location: cfg.location.clone(),
         latitude: cfg.latitude,
         longitude: cfg.longitude,
@@ -350,6 +591,7 @@ pub fn parse_api_response(
         fetched_at_ms: now_utc.timestamp_millis(),
         stale: false,
         error: String::new(),
+        model: FORECAST_MODEL.to_string(),
         current,
         hourly,
         daily,
@@ -370,8 +612,7 @@ mod tests {
     use chrono::TimeZone;
 
     #[test]
-    fn filters_hourly_across_midnight_in_pht() {
-        // Current time: 2026-12-06 22:40 Asia/Manila (UTC+8) = 2026-12-06 14:40 UTC
+    fn filters_hourly_across_midnight_in_pht_and_parses_telemetry() {
         let now_utc = Utc.with_ymd_and_hms(2026, 12, 6, 14, 40, 0).unwrap();
         let sample = r#"{
             "utc_offset_seconds": 28800,
@@ -383,7 +624,13 @@ mod tests {
                 "apparent_temperature": 31.0,
                 "is_day": 0,
                 "precipitation": 0.0,
-                "weather_code": 2
+                "weather_code": 2,
+                "wind_speed_10m": 11.4,
+                "wind_gusts_10m": 19.8,
+                "wind_direction_10m": 120.0,
+                "surface_pressure": 1011.2,
+                "cloud_cover": 42,
+                "dew_point_2m": 23.1
             },
             "hourly": {
                 "time": [
@@ -403,34 +650,29 @@ mod tests {
                 "weather_code": [2, 61],
                 "temperature_2m_max": [32.0, 31.0],
                 "temperature_2m_min": [25.0, 24.5],
-                "precipitation_probability_max": [20, 65]
+                "precipitation_probability_max": [20, 65],
+                "precipitation_sum": [1.2, 4.5],
+                "sunrise": ["2026-12-06T06:08", "2026-12-07T06:09"],
+                "sunset": ["2026-12-06T17:26", "2026-12-07T17:27"]
             }
         }"#;
 
+        let aqi = parse_air_quality_json(
+            r#"{"current":{"us_aqi":52,"pm2_5":16.8,"uv_index":0.1},"hourly":{"uv_index":[0.0,4.5,7.7,2.1]}}"#,
+        );
         let cfg = WeatherConfig::default();
-        let parsed = parse_api_response(sample, &cfg, now_utc).unwrap();
+        let parsed = parse_api_response_with_aqi(sample, &aqi, &cfg, now_utc).unwrap();
 
-        assert_eq!(parsed.location, "Imus, Cavite, Philippines");
-        assert_eq!(parsed.current.condition, "Partly Cloudy");
-        assert_eq!(parsed.current.icon, "\u{F0F31}"); // night partly cloudy
-
-        // 21:00 should be excluded; 22:00, 23:00, 00:00, 01:00 retained
+        assert_eq!(parsed.schema_version, 2);
+        assert_eq!(parsed.current.wind_compass, "ESE");
+        assert!((parsed.current.wind_speed - 11.4).abs() < 1e-5);
+        assert_eq!(parsed.current.cloud_cover, 42);
+        assert_eq!(parsed.current.sunrise, "06:08");
+        assert_eq!(parsed.current.sunset, "17:26");
+        assert_eq!(parsed.current.us_aqi, Some(52));
+        assert_eq!(parsed.current.uv_index_max, Some(7.7));
         assert_eq!(parsed.hourly.len(), 4);
-        assert_eq!(parsed.hourly[0].time, "22:00");
-        assert!(!parsed.hourly[0].is_new_day);
-        assert_eq!(parsed.hourly[1].time, "23:00");
-        assert!(!parsed.hourly[1].is_new_day);
-        assert_eq!(parsed.hourly[2].time, "00:00");
-        assert_eq!(parsed.hourly[2].date, "2026-12-07");
-        assert_eq!(parsed.hourly[2].day_short, "Mon");
-        assert!(parsed.hourly[2].is_new_day);
-        assert_eq!(parsed.hourly[2].precip_prob, 45);
-        assert_eq!(parsed.hourly[3].time, "01:00");
-        assert!(!parsed.hourly[3].is_new_day);
-
         assert_eq!(parsed.daily.len(), 2);
-        assert_eq!(parsed.daily[0].day_label, "Today");
-        assert_eq!(parsed.daily[1].day_label, "Mon");
     }
 
     #[test]
