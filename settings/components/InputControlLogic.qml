@@ -179,6 +179,199 @@ QtObject {
         return out;
     }
 
+    function quickRemapGroupDefs() {
+        return [
+            {
+                group: "caps",
+                title: "Caps Lock",
+                description: "Remap the Caps Lock key.",
+                defaultLabel: "Default",
+                presets: [
+                    { label: "Backspace", value: "caps:backspace" },
+                    { label: "Escape", value: "caps:escape" },
+                    { label: "Swap with Escape", value: "caps:swapescape" },
+                    { label: "Ctrl", value: "caps:ctrl_modifier" },
+                    { label: "Disabled", value: "caps:none" }
+                ]
+            },
+            {
+                group: "ctrl",
+                title: "Ctrl Position",
+                description: "Swap or move the Control key.",
+                defaultLabel: "Default",
+                presets: [
+                    { label: "Swap Ctrl & Caps Lock", value: "ctrl:swapcaps" },
+                    { label: "Caps Lock as Ctrl", value: "ctrl:nocaps" },
+                    { label: "Swap Left Alt & Ctrl", value: "ctrl:swap_lalt_lctl" },
+                    { label: "Swap Left Super & Ctrl", value: "ctrl:swap_lwin_lctl" }
+                ]
+            },
+            {
+                group: "grp",
+                title: "Switch Layout",
+                description: "Shortcut to switch keyboard layouts.",
+                defaultLabel: "None",
+                presets: [
+                    { label: "Alt + Shift", value: "grp:alt_shift_toggle" },
+                    { label: "Ctrl + Shift", value: "grp:ctrl_shift_toggle" },
+                    { label: "Super + Space", value: "grp:win_space_toggle" },
+                    { label: "Alt + Space", value: "grp:alt_space_toggle" },
+                    { label: "Caps Lock", value: "grp:caps_toggle" }
+                ]
+            },
+            {
+                group: "compose",
+                title: "Compose Key",
+                description: "Key for accented and special characters.",
+                defaultLabel: "None",
+                presets: [
+                    { label: "Right Alt", value: "compose:ralt" },
+                    { label: "Menu", value: "compose:menu" },
+                    { label: "Right Ctrl", value: "compose:rctrl" },
+                    { label: "Right Super", value: "compose:rwin" },
+                    { label: "Caps Lock", value: "compose:caps" }
+                ]
+            }
+        ];
+    }
+
+    function findXkbGroup(groups, groupId) {
+        var list = groups || [];
+        var target = String(groupId || "");
+        for (var i = 0; i < list.length; i++) {
+            var g = list[i];
+            if (g && String(g.group || "") === target) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    function xkbDropdownModel(groupObj, defaultLabel, presets, currentActive) {
+        var out = [{ label: String(defaultLabel || "Default"), value: "" }];
+        if (!groupObj) return out;
+        var codeSet = _groupOptionCodeSet(groupObj);
+        var added = ({});
+        var presetList = presets || [];
+        if (presetList.length > 0) {
+            for (var p = 0; p < presetList.length; p++) {
+                var item = presetList[p];
+                if (item && item.value && codeSet[String(item.value)]) {
+                    out.push({ label: String(item.label || item.value), value: String(item.value) });
+                    added[String(item.value)] = true;
+                }
+            }
+            var cur = String(currentActive || "").trim();
+            if (cur.length > 0 && codeSet[cur] && !added[cur]) {
+                out.push({ label: xkbOptionLabel([groupObj], cur), value: cur });
+            }
+            return out;
+        }
+        var opts = groupObj.options || [];
+        for (var i = 0; i < opts.length; i++) {
+            var o = opts[i];
+            if (!o || !o.code) continue;
+            var code = String(o.code);
+            var desc = String(o.description || code);
+            out.push({ label: desc, value: code });
+        }
+        return out;
+    }
+
+    function _groupOptionCodeSet(groupObj) {
+        var set = ({});
+        if (!groupObj) return set;
+        var opts = groupObj.options || [];
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i] && opts[i].code) {
+                set[String(opts[i].code)] = true;
+            }
+        }
+        return set;
+    }
+
+    function activeOptionForGroup(activeOptions, groupObj) {
+        var cur = activeOptions || [];
+        var codeSet = _groupOptionCodeSet(groupObj);
+        for (var i = 0; i < cur.length; i++) {
+            var c = String(cur[i] || "").trim();
+            if (c.length > 0 && codeSet[c]) {
+                return c;
+            }
+        }
+        return "";
+    }
+
+    function setGroupOption(activeOptions, groupObj, newCode) {
+        var cur = activeOptions || [];
+        var codeSet = _groupOptionCodeSet(groupObj);
+        var next = [];
+        for (var i = 0; i < cur.length; i++) {
+            var c = String(cur[i] || "").trim();
+            if (c.length > 0 && !codeSet[c]) {
+                next.push(c);
+            }
+        }
+        var target = String(newCode || "").trim();
+        if (target.length > 0) {
+            next.push(target);
+        }
+        return next;
+    }
+
+    function xkbOptionLabel(groups, code) {
+        var target = String(code || "").trim();
+        if (target.length === 0) return "";
+        var list = groups || [];
+        for (var i = 0; i < list.length; i++) {
+            var opts = (list[i] && list[i].options) ? list[i].options : [];
+            for (var j = 0; j < opts.length; j++) {
+                if (opts[j] && String(opts[j].code || "") === target) {
+                    return String(opts[j].description || target);
+                }
+            }
+        }
+        return target;
+    }
+
+    function otherXkbGroups(groups) {
+        var list = groups || [];
+        var quick = quickRemapGroupDefs();
+        var quickSet = ({});
+        for (var i = 0; i < quick.length; i++) {
+            quickSet[quick[i].group] = true;
+        }
+        var out = [];
+        for (var j = 0; j < list.length; j++) {
+            var g = list[j];
+            if (g && !quickSet[String(g.group || "")]) {
+                out.push(g);
+            }
+        }
+        return out;
+    }
+
+    function otherActiveXkbOptions(activeOptions, groups) {
+        var cur = activeOptions || [];
+        var quick = quickRemapGroupDefs();
+        var quickActive = ({});
+        for (var i = 0; i < quick.length; i++) {
+            var g = findXkbGroup(groups, quick[i].group);
+            var activeInGroup = activeOptionForGroup(cur, g);
+            if (activeInGroup.length > 0) {
+                quickActive[activeInGroup] = true;
+            }
+        }
+        var out = [];
+        for (var j = 0; j < cur.length; j++) {
+            var c = String(cur[j] || "").trim();
+            if (c.length > 0 && !quickActive[c]) {
+                out.push({ code: c, label: xkbOptionLabel(groups, c) });
+            }
+        }
+        return out;
+    }
+
     function filterXkbOptionGroups(groups, query) {
         var list = groups || [];
         var q = String(query || "").trim().toLowerCase();

@@ -2,7 +2,7 @@
 
 **System Settings & Control Center for Hyprland** — built with Quickshell (QtQuick / QML) and a compiled Rust workspace backend (`hyprdeck-cli`, `hyprdeck-qs-helper`, `hyprdeck-weather`).
 
-HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck-settings`) for configuring Hyprland visuals, displays, input devices, audio, networking, Bluetooth, themes, power, default applications, keyboard shortcuts, and config backups, alongside **Keybind Studio** (`./scripts/hyprdeck-window`) and the **Popup HUD** (`./scripts/hyprdeck-popup`) for inspecting, recording, and safely editing `hyprland.lua` / `hyprland.conf` bindings.
+HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck-settings`) for configuring Hyprland visuals, displays, input devices, audio, networking, Bluetooth, themes, power, default applications, keyboard shortcuts, and config backups, alongside **Keybind Studio** (`./scripts/hyprdeck-window`), the **Floating Keybind Cheatsheet** (`./scripts/hyprdeck-cheatsheet`), and the **Popup HUD** (`./scripts/hyprdeck-popup`) for inspecting, recording, and safely editing `hyprland.lua` / `hyprland.conf` bindings.
 
 ---
 
@@ -13,7 +13,7 @@ HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck
 #### Hyprland Customization
 - **Appearance** — Interactive **Hyprland Live Preview Card** synced to the live wallpaper (with interactive Open, Close, and Resize controls), grouped 2-column compact boolean (`BoolToggleChip`) and enum (`EnumOptionChip`) cards, live `hyprctl eval` preview, staged writes to `hks-overrides.lua`, and wallpaper-accented **Reset to Defaults**.
 - **Desktop Behavior** — Window management, gaps/layout/tiling, focus, and animations arranged in grouped 2-column compact cards with live `hyprctl eval` preview and per-section reset.
-- **Quickshell** — Live bar preview (`QuickshellPreviewCard`), Calendar & Clock preview, preset/profile save & load (`quickshell-profiles.json`), visual `PlacementPicker` for bar docking (`top` / `bottom` / `left` / `right`), clipboard drawer placement (`bottom-left` / `bottom-center` / `bottom-right`), native Quickshell notification placement & edge-border hiding, and clock/calendar/Open-Meteo weather/media/tray controls.
+- **Quickshell** — Live bar preview (`QuickshellPreviewCard`), Calendar & Clock preview, preset/profile save & load (`quickshell-profiles.json`), visual `PlacementPicker` for bar docking (`top` / `bottom` / `left` / `right`), clipboard drawer placement (`bottom-left` / `bottom-center` / `bottom-right`), native Quickshell notification placement & edge-border hiding, YouTube preview cache size/pinned-clip reporting & cleanup, and clock/calendar/Open-Meteo weather/media/tray controls.
 - **Keyboard Shortcuts** — Embedded Keybind Studio with 5 tabs (`All Keybindings`, `Conflicts`, `Disabled`, `Backups`, `Studio Settings`), smart collapsible **2-column app & category group cards** (*Spectacle & Screenshots*, *Quickshell & OSD*, *Media Playback*, *Brightness Controls*, *App Launchers*, *Window Management*, *Workspaces*, *System & Session*, *Mouse Actions*, plus auto-promoted apps with 3+ shortcuts) using chevron expand buttons, auto-expand on search/filter with **Expand All / Collapse All**, a 2-column compact shortcut grid that hides raw commands until click-to-expand, wallpaper-accented keycaps, and human-friendly labels for laptop `Fn` / `XF86` keys.
 
 #### Hardware & System Controls
@@ -32,8 +32,9 @@ HyprDeck provides a unified **System Settings** application (`./scripts/hyprdeck
 - **Backups** — Snapshot browser grouped by config file, unified diff viewer, safe restore with pre-restore snapshots, automatic rollback on reload failure, and one-click **Undo**.
 - **System Info** — Hardware, OS/kernel, Hyprland, Quickshell, memory/disk summary, and one-click Copy All.
 
-### Keybind Studio & Popup HUD (`./scripts/hyprdeck-window`, `./scripts/hyprdeck-popup`)
+### Keybind Studio, Cheatsheet & Popup HUD (`./scripts/hyprdeck-window`, `./scripts/hyprdeck-cheatsheet`, `./scripts/hyprdeck-popup`)
 
+- **Floating Keybind Cheatsheet (`./scripts/hyprdeck-cheatsheet`)** — Centered frosted floating overlay (`toggle` / `--open` / `--daemon`) grouping live keybindings via `ShortcutGrouping.js` for instant lookup.
 - Dual-language parser (`hyprland.lua` and `hyprland.conf`) with live `hyprctl binds -j` oracle verification.
 - Conflict/duplicate detection, human-readable descriptions with persistent sidecar overrides (`~/.config/hyprdeck/descriptions.json`), interactive keybind recorder, and responsive compact/two-line/column rows.
 
@@ -87,6 +88,9 @@ Compiles `hyprdeck-cli`, `qs-helper` (`hyprdeck-qs-helper`), and `weather-daemon
 # Keybind Studio (floating window)
 ./scripts/hyprdeck-window
 
+# Floating Keybind Cheatsheet (toggle / --open / --daemon)
+./scripts/hyprdeck-cheatsheet
+
 # Keybind Popup HUD (Wayland layershell)
 ./scripts/hyprdeck-popup
 ```
@@ -130,11 +134,11 @@ hyprdeck-cli migrate-data --json
 
 ```text
 settings/       HyprDeck Settings QML app (pages, services, components, tests)
-frontend/       Keybind Studio, Popup HUD, shared Deck theme, and responsive UI primitives
+frontend/       Keybind Studio, Floating Cheatsheet, Popup HUD, shared Deck theme, and responsive UI primitives
 crates/         Rust workspace crates (hyprdeck-core, hyprdeck-settings, hyprdeck-keybinds, hyprdeck-cli)
 weather-daemon/ Rust Open-Meteo background polling & caching daemon (hyprdeck-weather)
 qs-helper/      Rust unified CLI helper for Quickshell & Settings JSON/media/clipboard (hyprdeck-qs-helper)
-scripts/        Launchers (hyprdeck-settings, hyprdeck-window, hyprdeck-popup), Rust installer & guards
+scripts/        Launchers (hyprdeck-settings, hyprdeck-window, hyprdeck-cheatsheet, hyprdeck-popup), Rust installer & guards
 shared/         JSON schemas (bindings.schema.json)
 tests/          Shared fixtures for Rust integration tests
 docs/           Runbook, roadmap, legacy compatibility inventory, and architecture notes

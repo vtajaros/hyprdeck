@@ -522,10 +522,8 @@ Singleton {
     }
 
     function clearYtPreviewCache() {
-        var cacheDir = (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews";
-        Quickshell.execDetached(["sh", "-c", "rm -f \"$1\"/*.webp \"$1\"/*.gif \"$1\"/*.skip \"$1\"/*.lock 2>/dev/null || true", "sh", cacheDir]);
-        root.ytCacheSizeText = "0 B (0 clips)";
-        root.statusMessage = "YouTube preview cache cleared.";
+        if (ytCacheClearProc.running) return;
+        ytCacheClearProc.running = true;
     }
 
     function refreshYtCacheSize() {
@@ -568,18 +566,42 @@ Singleton {
     }
 
     Process {
-        id: ytCacheSizeProc
+        id: ytCacheClearProc
         readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews"
         command: [
             "sh", "-c",
-            "d=\"$1\"; if [ ! -d \"$d\" ]; then echo '0 B (0 clips)'; exit 0; fi; " +
-            "bytes=$(du -sb \"$d\" 2>/dev/null | cut -f1); " +
-            "clips=$(ls -1 \"$d\"/*.webp \"$d\"/*.gif 2>/dev/null | wc -l); " +
-            "awk -v b=\"${bytes:-0}\" -v c=\"${clips:-0}\" 'BEGIN { " +
-            "if (b >= 1048576) printf \"%.1f MB (%d clips)\\n\", b/1048576, c; " +
-            "else if (b >= 1024) printf \"%.0f KB (%d clips)\\n\", b/1024, c; " +
-            "else printf \"%d B (%d clips)\\n\", b, c; }'",
-            "sh", ytCacheSizeProc.cacheDir
+            "rm -f \"$1\"/*.webp \"$1\"/*.gif \"$1\"/*.skip \"$1\"/*.sec \"$1\"/*.lock 2>/dev/null || true",
+            "sh", ytCacheClearProc.cacheDir
+        ]
+        onExited: {
+            root.statusMessage = "YouTube preview cache cleared.";
+            root.refreshYtCacheSize();
+        }
+    }
+
+    Process {
+        id: ytCacheSizeProc
+        readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews"
+        readonly property string pinManifest: (Quickshell.env("XDG_CONFIG_HOME") || (root.homeDir + "/.config")) + "/quickshell/data/yt-pinned.json"
+        command: [
+            "sh", "-c",
+            "d=\"$1\"; m=\"$2\"; " +
+            "bytes=0; clips=0; " +
+            "if [ -d \"$d\" ]; then " +
+            "  bytes=$(du -sb \"$d\" 2>/dev/null | cut -f1); " +
+            "  clips=$(ls -1 \"$d\"/*.webp \"$d\"/*.gif 2>/dev/null | wc -l); " +
+            "fi; " +
+            "pinned=0; " +
+            "if [ -s \"$m\" ] && command -v jq >/dev/null 2>&1; then " +
+            "  pinned=$(jq -r 'if type == \"object\" then length else 0 end' \"$m\" 2>/dev/null || echo 0); " +
+            "fi; " +
+            "awk -v b=\"${bytes:-0}\" -v c=\"${clips:-0}\" -v p=\"${pinned:-0}\" 'BEGIN { " +
+            "if (b >= 1048576) sz = sprintf(\"%.1f MB (%d clips)\", b/1048576, c); " +
+            "else if (b >= 1024) sz = sprintf(\"%.0f KB (%d clips)\", b/1024, c); " +
+            "else sz = sprintf(\"%d B (%d clips)\", b, c); " +
+            "if (p > 0) printf \"%s · %d pinned\\n\", sz, p; " +
+            "else printf \"%s\\n\", sz; }'",
+            "sh", ytCacheSizeProc.cacheDir, ytCacheSizeProc.pinManifest
         ]
         stdout: StdioCollector { id: ytCacheOut; waitForEnd: true }
         onExited: (code) => {

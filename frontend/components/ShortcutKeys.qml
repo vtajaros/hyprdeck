@@ -22,7 +22,7 @@ Item {
         if (typeof root.parts === "string") {
             return KeybindData.parseShortcutString(root.parts);
         }
-        if (Array.isArray(root.parts)) {
+        if (typeof root.parts === "object" && typeof root.parts.length === "number") {
             var res = [];
             for (var i = 0; i < root.parts.length; i++) {
                 var k = root.parts[i];

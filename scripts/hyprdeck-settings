@@ -115,6 +115,11 @@ start_instance() {
     else
         hyprdeck_env_unset_pair START_HIDDEN
     fi
+    if [ -n "$TARGET_PAGE" ]; then
+        hyprdeck_env_export_pair SETTINGS_PAGE "$TARGET_PAGE"
+    else
+        hyprdeck_env_unset_pair SETTINGS_PAGE
+    fi
     setsid quickshell -p "$SETTINGS_DIR" "${PASSTHROUGH_ARGS[@]}" \
         >>"$LOG_FILE" 2>&1 </dev/null &
 }

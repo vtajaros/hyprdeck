@@ -11,8 +11,7 @@ Item {
     property string activeTab: "mouse" // "mouse" | "touchpad" | "gestures" | "keyboard" | "devices"
     property bool showVirtualDevices: false
     property bool xkbExpanded: false
-    property bool xkbShowAllGroups: false
-    property string xkbQuery: ""
+    property string xkbExtraGroup: ""
 
     InputControlLogic {
         id: inputLogic
@@ -82,6 +81,50 @@ Item {
             next.push(optId);
         }
         InputService.setOptionDraft("input.kb_options", next.join(","));
+    }
+
+    function _setXkbGroupOption(groupObj, newCode) {
+        var next = inputLogic.setGroupOption(_activeXkbOptions(), groupObj, newCode);
+        InputService.setOptionDraft("input.kb_options", next.join(","));
+    }
+
+    function _xkbExtraCategoryModel() {
+        var groups = InputService.xkb.option_groups || [];
+        var out = [];
+        for (var i = 0; i < groups.length; i++) {
+            var g = groups[i];
+            if (!g) continue;
+            var gid = String(g.group || "");
+            out.push({ label: String(g.description || gid), value: gid });
+        }
+        return out;
+    }
+
+    function _selectedExtraXkbGroupObj() {
+        var groups = InputService.xkb.option_groups || [];
+        if (groups.length === 0) return null;
+        if (root.xkbExtraGroup.length > 0) {
+            var found = inputLogic.findXkbGroup(groups, root.xkbExtraGroup);
+            if (found) return found;
+        }
+        return groups[0];
+    }
+
+    function _xkbExtraOptionModel() {
+        var grp = _selectedExtraXkbGroupObj();
+        if (!grp) return [];
+        var opts = grp.options || [];
+        var active = _activeXkbOptions();
+        var out = [];
+        for (var i = 0; i < opts.length; i++) {
+            var o = opts[i];
+            if (!o || !o.code) continue;
+            var code = String(o.code);
+            var desc = String(o.description || code);
+            var isOn = active.indexOf(code) !== -1;
+            out.push({ label: (isOn ? "✓ " : "") + desc, value: code });
+        }
+        return out;
     }
 
     function _groupOptions(groupName, excludeIds) {
@@ -532,6 +575,55 @@ Item {
                 }
             }
 
+            // Key Remapping (common XKB remaps as clean searchable dropdowns)
+            SectionCard {
+                id: kbRemapCard
+                visible: (InputService.xkb.option_groups || []).length > 0
+                width: parent.width
+                cardPadding: viewport.cardPadding
+                spacing: 2
+                title: "Key Remapping"
+                subtitle: "Common key remaps powered by XKB."
+
+                Repeater {
+                    model: inputLogic.quickRemapGroupDefs()
+                    delegate: ControlRow {
+                        id: remapRow
+                        required property var modelData
+                        required property int index
+                        readonly property var groupObj: inputLogic.findXkbGroup(InputService.xkb.option_groups || [], modelData.group)
+                        readonly property string currentOpt: inputLogic.activeOptionForGroup(root._activeXkbOptions(), groupObj)
+
+                        visible: groupObj !== null
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: index > 0
+                        cardPadding: 4
+                        title: modelData.title
+                        description: modelData.description
+                        highlighted: currentOpt.length > 0
+                        controlsNaturalWidthOverride: 240
+
+                        DropdownSelect {
+                            width: remapRow.stacked ? remapRow.contentInnerWidth : 240
+                            dropdownWidth: 240
+                            searchable: false
+                            maxVisibleItems: 8
+                            model: inputLogic.xkbDropdownModel(
+                                remapRow.groupObj,
+                                remapRow.modelData.defaultLabel,
+                                remapRow.modelData.presets,
+                                remapRow.currentOpt
+                            )
+                            currentValue: remapRow.currentOpt
+                            onActivated: function(val) {
+                                root._setXkbGroupOption(remapRow.groupObj, val);
+                            }
+                        }
+                    }
+                }
+            }
+
             // Remaining Keyboard catalog options
             InputOptionCard {
                 id: kbRepeatCard
@@ -543,13 +635,18 @@ Item {
                 resetToLive: true
             }
 
-            // Collapsed-by-default Advanced: XKB Options
+            // Collapsed-by-default More XKB Options (compact category + option pickers)
             SectionCard {
-                visible: (InputService.xkb.option_groups || []).length > 0
+                id: kbExtraXkbCard
+                readonly property var extraActive: inputLogic.otherActiveXkbOptions(root._activeXkbOptions(), InputService.xkb.option_groups || [])
+                visible: inputLogic.otherXkbGroups(InputService.xkb.option_groups || []).length > 0
                 width: parent.width
-                cardPadding: Deck.space12
+                cardPadding: viewport.cardPadding
                 spacing: Deck.space8
-                title: "Advanced: XKB options (" + root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "").length + " selected)"
+                title: extraActive.length > 0
+                    ? ("More XKB Options (" + extraActive.length + " active)")
+                    : "More XKB Options"
+                subtitle: "Additional XKB rules beyond the common remaps above."
 
                 headerAction: ActionButton {
                     text: root.xkbExpanded ? "Hide" : "Show"
@@ -563,14 +660,14 @@ Item {
                     width: parent.width
                     spacing: Deck.space8
 
-                    // Selected row
+                    // Active extra options as removable chips
                     Column {
                         width: parent.width
                         spacing: 4
-                        visible: root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "").length > 0
+                        visible: kbExtraXkbCard.extraActive.length > 0
 
                         Text {
-                            text: "Selected"
+                            text: "Active"
                             font.family: Deck.fontFamily
                             font.pixelSize: Deck.fontSizeSmall
                             font.weight: Font.Medium
@@ -584,104 +681,67 @@ Item {
                             spacing: 6
 
                             Repeater {
-                                model: root._parseCsv(InputService.effectiveOptionValue("input.kb_options") || "")
+                                model: kbExtraXkbCard.extraActive
                                 delegate: ActionButton {
-                                    required property string modelData
-                                    text: modelData + " ✕"
+                                    required property var modelData
+                                    text: String(modelData.label || modelData.code) + " ✕"
                                     compact: true
                                     width: Math.min(implicitWidth, xkbCol.width)
                                     variant: "accent"
-                                    onClicked: root._toggleXkbOption(modelData, [])
+                                    onClicked: root._toggleXkbOption(String(modelData.code || ""), [])
                                 }
                             }
                         }
                     }
 
-                    // Search + Common/All toggle
-                    Flow {
-                        readonly property bool stacked: xkbCol.width < 380
-                        width: xkbCol.width
-                        spacing: Deck.space8
+                    ControlRow {
+                        id: extraCatRow
+                        width: parent.width
+                        showCardChrome: false
+                        cardPadding: 4
+                        title: "Category"
+                        description: "Choose an XKB option group to browse."
+                        controlsNaturalWidthOverride: 280
 
-                        TextField {
-                            id: xkbSearchField
-                            width: (parent.stacked || !xkbAllBtn.visible)
-                                ? xkbCol.width
-                                : Math.max(120, xkbCol.width - xkbAllBtn.width - Deck.space8)
-                            height: 28
-                            placeholderText: "Search XKB options..."
-                            placeholderTextColor: Deck.alpha(Deck.muted, 0.6)
-                            font.family: Deck.fontFamily
-                            font.pixelSize: Deck.fontSizeSmall
-                            color: Deck.fg
-                            verticalAlignment: TextInput.AlignVCenter
-                            selectByMouse: true
-                            selectionColor: Deck.alpha(Deck.accent, 0.35)
-                            selectedTextColor: Deck.fg
-                            leftPadding: 8
-                            rightPadding: 8
-                            text: root.xkbQuery
-                            onTextChanged: root.xkbQuery = text
-                            background: Rectangle {
-                                radius: Deck.radiusSmall
-                                color: Deck.bg
-                                border.width: 1
-                                border.color: parent.activeFocus ? Deck.accent : Deck.alpha(Deck.muted, 0.3)
+                        DropdownSelect {
+                            width: extraCatRow.stacked ? extraCatRow.contentInnerWidth : 280
+                            dropdownWidth: 280
+                            searchable: true
+                            searchPlaceholder: "Search categories..."
+                            maxVisibleItems: 8
+                            model: root._xkbExtraCategoryModel()
+                            currentValue: {
+                                var g = root._selectedExtraXkbGroupObj();
+                                return g ? String(g.group || "") : "";
                             }
-                        }
-
-                        ActionButton {
-                            id: xkbAllBtn
-                            visible: root.xkbQuery.trim().length === 0
-                            text: root.xkbShowAllGroups ? "Common only" : "All groups"
-                            compact: true
-                            variant: root.xkbShowAllGroups ? "accent" : "neutral"
-                            onClicked: root.xkbShowAllGroups = !root.xkbShowAllGroups
+                            onActivated: function(val) {
+                                root.xkbExtraGroup = val;
+                            }
                         }
                     }
 
-                    Repeater {
-                        model: {
-                            var groups = InputService.xkb.option_groups || [];
-                            if (root.xkbQuery.trim().length > 0) {
-                                return inputLogic.filterXkbOptionGroups(groups, root.xkbQuery);
-                            }
-                            return root.xkbShowAllGroups ? groups : inputLogic.commonXkbGroups(groups);
-                        }
-                        delegate: Column {
-                            required property var modelData
-                            width: xkbCol.width
-                            spacing: 4
+                    ControlRow {
+                        id: extraOptRow
+                        width: parent.width
+                        showCardChrome: false
+                        showDivider: true
+                        cardPadding: 4
+                        title: "Toggle option"
+                        description: "Select an option to enable or disable it."
+                        controlsNaturalWidthOverride: 280
 
-                            Text {
-                                width: parent.width
-                                text: modelData.description || modelData.group || ""
-                                font.family: Deck.fontFamily
-                                font.pixelSize: Deck.fontSizeSmall
-                                font.weight: Font.Medium
-                                color: Deck.accent
-                                wrapMode: Text.WordWrap
-                            }
-
-                            ChipFlow {
-                                id: xkbFlow
-                                width: parent.width
-                                layoutClass: viewport.layoutClass
-                                layoutShort: viewport.layoutShort
-                                spacing: 6
-
-                                Repeater {
-                                    model: modelData.options || []
-                                    delegate: ActionButton {
-                                        required property var modelData
-                                        readonly property string optCode: String(modelData.code || "")
-                                        readonly property string optLabel: String(modelData.description || modelData.code || "")
-                                        text: optLabel
-                                        compact: true
-                                        width: Math.min(implicitWidth, xkbFlow.width)
-                                        variant: root._hasXkbOption(optCode) ? "accent" : "neutral"
-                                        onClicked: root._toggleXkbOption(optCode, [])
-                                    }
+                        DropdownSelect {
+                            width: extraOptRow.stacked ? extraOptRow.contentInnerWidth : 280
+                            dropdownWidth: 280
+                            searchable: true
+                            searchPlaceholder: "Search options..."
+                            maxVisibleItems: 8
+                            placeholder: "Choose an option to toggle..."
+                            model: root._xkbExtraOptionModel()
+                            currentValue: ""
+                            onActivated: function(val) {
+                                if (String(val || "").length > 0) {
+                                    root._toggleXkbOption(val, []);
                                 }
                             }
                         }

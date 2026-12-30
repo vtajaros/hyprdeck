@@ -335,6 +335,9 @@ FloatingWindow {
 
     function navigate(pageId) {
         if (pageId) {
+            if (globalSearch.text.length > 0) {
+                globalSearch.text = "";
+            }
             win.currentPage = String(pageId);
         }
     }

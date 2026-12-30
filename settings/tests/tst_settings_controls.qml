@@ -413,6 +413,55 @@ TestCase {
         compare(filtered[0].options[0].code, "caps:escape");
     }
 
+    function test_input_xkb_quick_remap_helpers() {
+        var groups = [
+            { group: "caps", description: "Caps Lock behavior", options: [
+                { code: "caps:backspace", description: "Make Caps Lock an additional Backspace" },
+                { code: "caps:escape", description: "Make Caps Lock an additional Esc" }
+            ] },
+            { group: "ctrl", description: "Ctrl position", options: [
+                { code: "ctrl:nocaps", description: "Caps Lock as Ctrl" }
+            ] },
+            { group: "terminate", description: "Key sequence to kill the X server", options: [
+                { code: "terminate:ctrl_alt_bksp", description: "Ctrl+Alt+Backspace" }
+            ] }
+        ];
+
+        var capsGrp = inputLogic.findXkbGroup(groups, "caps");
+        verify(capsGrp !== null);
+
+        var capsDef = inputLogic.quickRemapGroupDefs()[0];
+        var model = inputLogic.xkbDropdownModel(capsGrp, capsDef.defaultLabel, capsDef.presets, "");
+        compare(model.length, 3);
+        compare(model[0].value, "");
+        compare(model[0].label, "Default");
+        compare(model[1].value, "caps:backspace");
+        compare(model[1].label, "Backspace");
+        compare(model[2].value, "caps:escape");
+        compare(model[2].label, "Escape");
+
+        var active = ["caps:escape", "terminate:ctrl_alt_bksp"];
+        compare(inputLogic.activeOptionForGroup(active, capsGrp), "caps:escape");
+
+        // Replacing caps option keeps unrelated options intact
+        var replaced = inputLogic.setGroupOption(active, capsGrp, "caps:backspace");
+        compare(replaced.join(","), "terminate:ctrl_alt_bksp,caps:backspace");
+
+        // Setting default ("") clears only the caps group
+        var cleared = inputLogic.setGroupOption(replaced, capsGrp, "");
+        compare(cleared.join(","), "terminate:ctrl_alt_bksp");
+
+        // Other groups & other active options
+        var others = inputLogic.otherXkbGroups(groups);
+        compare(others.length, 1);
+        compare(others[0].group, "terminate");
+
+        var extraActive = inputLogic.otherActiveXkbOptions(replaced, groups);
+        compare(extraActive.length, 1);
+        compare(extraActive[0].code, "terminate:ctrl_alt_bksp");
+        compare(extraActive[0].label, "Ctrl+Alt+Backspace");
+    }
+
     function test_audio_partition_active_and_inactive() {
         var devs = [
             { name: "sink1", is_default: true, running_state: "SUSPENDED" },
