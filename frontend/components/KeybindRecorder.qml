@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 import "../theme"
 import "../services"
 import "keymap.js" as KeyMap

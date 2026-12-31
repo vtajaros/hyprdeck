@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Quickshell
 import "../theme"
 import "../services"
 import "../components"
@@ -51,7 +50,7 @@ Item {
     function formatSource(file, line) {
         if (!file) return "-";
         var path = String(file);
-        var home = Quickshell.env("HOME") || "";
+        var home = Deck.homeDir;
         if (home && path.startsWith(home)) {
             path = "~" + path.slice(home.length);
         }

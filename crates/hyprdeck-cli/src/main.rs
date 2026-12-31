@@ -125,6 +125,20 @@ enum Commands {
         #[command(subcommand)]
         sub: SettingsCommands,
     },
+    /// Dispatch Quickshell / Settings helper subcommands (same as invoking via hyprdeck-qs-helper symlink)
+    #[command(name = "qs-helper")]
+    QsHelper {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Exit 0 if a Hyprland client with exact title and class is currently mapped, else 1
+    #[command(name = "window-mapped")]
+    WindowMapped {
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        class: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -561,7 +575,57 @@ fn emit_ok_json(val: &Value) -> i32 {
     }
 }
 
+fn is_qs_helper_argv0(argv0: &str) -> bool {
+    let base = std::path::Path::new(argv0)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(argv0);
+    base == "hyprdeck-qs-helper" || base == "qs-helper"
+}
+
+fn is_window_mapped_in_json(clients_json: &str, title: &str, class: &str) -> bool {
+    let Ok(Value::Array(clients)) = serde_json::from_str::<Value>(clients_json) else {
+        return false;
+    };
+    clients.iter().any(|item| {
+        let Some(obj) = item.as_object() else {
+            return false;
+        };
+        obj.get("title").and_then(|v| v.as_str()) == Some(title)
+            && obj.get("class").and_then(|v| v.as_str()) == Some(class)
+            && obj.get("mapped").and_then(|v| v.as_bool()).unwrap_or(true)
+    })
+}
+
+fn check_window_mapped(title: &str, class: &str) -> i32 {
+    let Ok(out) = std::process::Command::new("hyprctl")
+        .args(["clients", "-j"])
+        .output()
+    else {
+        return 1;
+    };
+    if !out.status.success() {
+        return 1;
+    }
+    let raw = String::from_utf8_lossy(&out.stdout);
+    if is_window_mapped_in_json(&raw, title, class) {
+        0
+    } else {
+        1
+    }
+}
+
 fn main() -> ExitCode {
+    let raw_args: Vec<String> = std::env::args().collect();
+    if raw_args
+        .first()
+        .map(|s| is_qs_helper_argv0(s))
+        .unwrap_or(false)
+    {
+        let code = hyprdeck_qs_helper::run(&raw_args[1..]);
+        return ExitCode::from((code & 0xff) as u8);
+    }
+
     let cli = Cli::parse();
     let env = EnvMap::from_system();
 
@@ -1251,7 +1315,37 @@ fn main() -> ExitCode {
                 )),
             },
         },
+        Commands::QsHelper { args } => hyprdeck_qs_helper::run(&args),
+        Commands::WindowMapped { title, class } => check_window_mapped(&title, &class),
     };
 
     ExitCode::from((code & 0xff) as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_qs_helper_multicall_argv0() {
+        assert!(is_qs_helper_argv0("hyprdeck-qs-helper"));
+        assert!(is_qs_helper_argv0("/home/u/.config/quickshell/scripts/hyprdeck-qs-helper"));
+        assert!(is_qs_helper_argv0("qs-helper"));
+        assert!(!is_qs_helper_argv0("hyprdeck-cli"));
+        assert!(!is_qs_helper_argv0("/usr/bin/hyprdeck-cli"));
+    }
+
+    #[test]
+    fn checks_window_mapped_from_hyprctl_clients_json() {
+        let sample = r#"[
+            {"title": "HyprDeck Settings", "class": "org.quickshell", "mapped": true},
+            {"title": "Hidden Deck", "class": "org.quickshell", "mapped": false},
+            {"title": "Terminal", "class": "kitty"}
+        ]"#;
+        assert!(is_window_mapped_in_json(sample, "HyprDeck Settings", "org.quickshell"));
+        assert!(!is_window_mapped_in_json(sample, "Hidden Deck", "org.quickshell"));
+        assert!(is_window_mapped_in_json(sample, "Terminal", "kitty"));
+        assert!(!is_window_mapped_in_json(sample, "Missing", "org.quickshell"));
+        assert!(!is_window_mapped_in_json("not json", "HyprDeck Settings", "org.quickshell"));
+    }
 }

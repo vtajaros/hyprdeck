@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
-import Quickshell
 import Quickshell.Io
 import "../theme"
 import "../shared_components"
@@ -50,13 +49,13 @@ Rectangle {
     readonly property bool hasActiveProfile: activeProfileId !== "" && activeProfileName !== ""
 
     function hyprOptVal(optId, fallback) {
-        var opt = SettingsService.optionById(optId);
-        var drafts = SettingsService.drafts;
+        let opt = SettingsService.findOption(optId);
+        let drafts = SettingsService.draftValues;
         if (drafts && drafts.hasOwnProperty(optId)) {
             return drafts[optId];
         }
         if (opt) {
-            var eff = SettingsService.effectiveValue(opt);
+            let eff = SettingsService.effectiveValue(opt);
             if (eff !== undefined && eff !== null) return eff;
         }
         return fallback;
@@ -75,7 +74,7 @@ Rectangle {
     readonly property real hyprActiveOpacity: _clampReal(hyprOptVal("decoration.active_opacity", 1.0), 0.1, 1.0)
     readonly property real hyprInactiveOpacity: _clampReal(hyprOptVal("decoration.inactive_opacity", 0.96), 0.1, 1.0)
 
-    readonly property string wallpaperPathFile: (Quickshell.env("HOME") || "/home/delata") + "/.cache/current_wallpaper_path"
+    readonly property string wallpaperPathFile: Deck.cacheDir + "/current_wallpaper_path"
     property string _wallTarget: ""
     property bool saveProfileOpen: false
     property string profileNameDraft: ""
@@ -244,7 +243,7 @@ Rectangle {
                     Layout.alignment: Qt.AlignVCenter
                     Layout.fillWidth: true
                     Layout.minimumWidth: 100
-                    height: 28
+                    Layout.preferredHeight: 28
                     radius: Deck.radiusSmall
                     color: Deck.bg
                     border.width: 1

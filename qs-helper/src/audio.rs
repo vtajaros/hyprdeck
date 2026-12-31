@@ -304,7 +304,7 @@ fn find_dev<'a>(state: &'a AudioState, is_sink: bool, name: &str) -> Option<&'a 
     list.iter().find(|d| d.name == name)
 }
 
-fn find_stream<'a>(state: &'a AudioState, index: i64) -> Option<&'a AudioStream> {
+fn find_stream(state: &AudioState, index: i64) -> Option<&AudioStream> {
     state.streams.iter().find(|s| s.index == index)
 }
 

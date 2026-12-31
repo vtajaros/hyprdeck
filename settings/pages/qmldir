@@ -13,3 +13,5 @@ DefaultAppsPage 1.0 DefaultAppsPage.qml
 QuickshellPage 1.0 QuickshellPage.qml
 StartupPage 1.0 StartupPage.qml
 DateTimePage 1.0 DateTimePage.qml
+SearchResultsPage 1.0 SearchResultsPage.qml
+UserPage 1.0 UserPage.qml

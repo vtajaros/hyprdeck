@@ -7,7 +7,7 @@ import "../theme"
 Singleton {
     id: root
 
-    readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string rootPath: Deck.rootPath
     readonly property bool debugMode: Deck.env("SETTINGS_DEBUG") === "1"
     readonly property string debugConfigDir: debugMode ? (Deck.env("SETTINGS_CONFIG_DIR") || "") : ""
     readonly property string debugReloadMode: debugMode ? (Deck.env("SETTINGS_RELOAD_MODE") || "") : ""
@@ -24,6 +24,13 @@ Singleton {
     property bool includeInstalled: false
     property bool overridesPresent: false
     property string overridesSha256: "absent"
+    signal overridesFileChanged(string newSha256)
+
+    function syncOverridesSha256(sha) {
+        if (sha && String(sha).length > 0) {
+            root.overridesSha256 = String(sha);
+        }
+    }
     property bool loading: false
     property bool busy: false
     property string error: ""
@@ -204,6 +211,7 @@ Singleton {
                 root.includeInstalled = !!data.include_installed;
                 root.overridesPresent = !!data.overrides_present;
                 root.overridesSha256 = data.overrides_sha256 || "absent";
+                root.overridesFileChanged(root.overridesSha256);
                 if (data.outputs_error) {
                     root.error = String(data.outputs_error);
                 }
@@ -257,6 +265,11 @@ Singleton {
                     return;
                 }
                 if (data.applied) {
+                    var nextSha = String(data.sha_after || (data.transaction && data.transaction.sha_after) || "");
+                    if (nextSha.length > 0) {
+                        root.overridesSha256 = nextSha;
+                        root.overridesFileChanged(nextSha);
+                    }
                     root.deadlineEpoch = Number(data.deadline_epoch || (Date.now() / 1000.0 + root.debugTimeoutSeconds));
                     root.remainingSeconds = Math.max(1, Math.ceil(root.deadlineEpoch - (Date.now() / 1000.0)));
                     root.countdownActive = true;

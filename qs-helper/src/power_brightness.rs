@@ -1,10 +1,9 @@
-use crate::util::{env_hyprdeck, home_dir, run_cmd_timeout, run_cmd_timeout_full};
+use crate::util::{run_cmd_timeout, run_cmd_timeout_full};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
 use std::env;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -736,35 +735,13 @@ fn read_turbo_enabled(sysfs_root: &Path) -> Option<bool> {
     })
 }
 
-fn resolve_power_helper_path(repo_root_override: Option<&Path>) -> PathBuf {
-    let sys_helper = Path::new("/usr/lib/hyprdeck/hks-power-helper");
-    if let Ok(meta) = fs::metadata(sys_helper) {
-        if meta.is_file() && meta.uid() == 0 && (meta.mode() & 0o022) == 0 {
-            return sys_helper.to_path_buf();
-        }
-    }
-    let root = repo_root_override
-        .map(PathBuf::from)
-        .or_else(|| env_hyprdeck("ROOT").map(PathBuf::from))
-        .unwrap_or_else(|| home_dir().join("Shared/Projects/hyprdeck"));
-    root.join("scripts/hks-power-helper")
+fn resolve_priv_helper_or_err() -> Result<String, String> {
+    hyprdeck_core::priv_helper::resolve_priv_helper()
+        .map(|p| p.to_string_lossy().to_string())
 }
 
-fn sysfs_and_root_from_args(args: &[String]) -> (PathBuf, Option<PathBuf>) {
-    let sysfs_root = PathBuf::from(
-        env::var("HYPRDECK_POWER_SYSFS_ROOT").unwrap_or_else(|_| "/sys".to_string()),
-    );
-    let mut root_override: Option<PathBuf> = None;
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == "--root" && i + 1 < args.len() {
-            root_override = Some(PathBuf::from(&args[i + 1]));
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-    (sysfs_root, root_override)
+fn sysfs_from_args() -> PathBuf {
+    PathBuf::from(env::var("HYPRDECK_POWER_SYSFS_ROOT").unwrap_or_else(|_| "/sys".to_string()))
 }
 
 fn emit_power_json(v: serde_json::Value, ok: bool) -> i32 {
@@ -780,7 +757,7 @@ fn op_epp(args: &[String]) -> i32 {
     if clean.is_empty() {
         return emit_power_json(json!({"ok": false, "before": null, "after": null, "error": "EPP preference must be a non-empty string."}), false);
     }
-    let (sysfs_root, root_override) = sysfs_and_root_from_args(&args[1..]);
+    let sysfs_root = sysfs_from_args();
     let cpu_before = probe_cpu(&sysfs_root);
     if !cpu_before.available {
         return emit_power_json(json!({"ok": false, "before": null, "after": null, "error": "CPU cpufreq / EPP is unavailable on this system."}), false);
@@ -790,8 +767,10 @@ fn op_epp(args: &[String]) -> i32 {
     }
 
     let before_per_cpu = read_per_cpu_epp(&sysfs_root);
-    let helper = resolve_power_helper_path(root_override.as_deref());
-    let helper_s = helper.to_string_lossy().to_string();
+    let helper_s = match resolve_priv_helper_or_err() {
+        Ok(h) => h,
+        Err(msg) => return emit_power_json(json!({"ok": false, "before": cpu_before, "after": null, "error": msg}), false),
+    };
     let (rc, _, err, timed_out) = run_cmd_timeout_full(
         "pkexec",
         &[&helper_s, "epp", clean],
@@ -841,15 +820,17 @@ fn op_turbo(args: &[String]) -> i32 {
         "off" | "0" | "false" => false,
         other => return emit_power_json(json!({"ok": false, "before": null, "after": null, "error": format!("Invalid turbo mode: {other}")}), false),
     };
-    let (sysfs_root, root_override) = sysfs_and_root_from_args(&args[1..]);
+    let sysfs_root = sysfs_from_args();
     let cpu_before = probe_cpu(&sysfs_root);
     if !cpu_before.available || cpu_before.turbo_enabled.is_none() {
         return emit_power_json(json!({"ok": false, "before": null, "after": null, "error": "intel_pstate/no_turbo is unavailable on this system."}), false);
     }
 
     let mode_str = if enabled { "on" } else { "off" };
-    let helper = resolve_power_helper_path(root_override.as_deref());
-    let helper_s = helper.to_string_lossy().to_string();
+    let helper_s = match resolve_priv_helper_or_err() {
+        Ok(h) => h,
+        Err(msg) => return emit_power_json(json!({"ok": false, "before": cpu_before, "after": null, "error": msg}), false),
+    };
     let (rc, _, err, timed_out) = run_cmd_timeout_full(
         "pkexec",
         &[&helper_s, "turbo", mode_str],
@@ -897,10 +878,12 @@ fn op_lid(args: &[String]) -> i32 {
     if !matches!(clean, "suspend" | "lock" | "ignore") {
         return emit_power_json(json!({"ok": false, "before": null, "after": null, "error": format!("Lid action must be one of suspend, lock, ignore; got '{clean}'.")}), false);
     }
-    let (sysfs_root, root_override) = sysfs_and_root_from_args(&args[1..]);
+    let sysfs_root = sysfs_from_args();
     let before = probe_lid_sleep(&sysfs_root);
-    let helper = resolve_power_helper_path(root_override.as_deref());
-    let helper_s = helper.to_string_lossy().to_string();
+    let helper_s = match resolve_priv_helper_or_err() {
+        Ok(h) => h,
+        Err(msg) => return emit_power_json(json!({"ok": false, "before": before, "after": null, "error": msg}), false),
+    };
     let (rc, _, err, timed_out) = run_cmd_timeout_full(
         "pkexec",
         &[&helper_s, "lid", clean],

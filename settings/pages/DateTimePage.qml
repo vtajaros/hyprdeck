@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import "../theme"
 import "../shared_components"
 import "../services"
@@ -179,9 +178,9 @@ Item {
                 badgeBgColor: DateTimeService.ntpSynced ? Deck.alpha(Deck.accent, 0.16) : Deck.elevated
 
                 ToggleSwitch {
-                    checked: DateTimeService.ntpEnabled
+                    checked: DateTimeService.effectiveNtpEnabled
                     enabled: DateTimeService.available && !DateTimeService.busy
-                    onToggled: DateTimeService.setNtpEnabled(!DateTimeService.ntpEnabled)
+                    onToggled: DateTimeService.setDraftNtpEnabled(!DateTimeService.effectiveNtpEnabled)
                 }
             }
         }
@@ -210,13 +209,11 @@ Item {
                     searchPlaceholder: "Search timezone (e.g. Asia/Manila)..."
                     maxVisibleItems: 8
                     model: root.timezoneItems
-                    currentValue: DateTimeService.timezone
+                    currentValue: DateTimeService.effectiveTimezone
                     placeholder: "Select timezone..."
                     enabled: DateTimeService.available && root.timezoneItems.length > 0 && !DateTimeService.busy
                     onActivated: function(val) {
-                        if (val !== DateTimeService.timezone) {
-                            DateTimeService.setTimezone(val);
-                        }
+                        DateTimeService.setDraftTimezone(val);
                     }
                 }
             }
@@ -238,13 +235,11 @@ Item {
                     dropdownWidth: 260
                     width: 260
                     model: root.localeItems
-                    currentValue: DateTimeService.locale
+                    currentValue: DateTimeService.effectiveLocale
                     placeholder: "Select locale..."
                     enabled: DateTimeService.available && root.localeItems.length > 0 && !DateTimeService.busy
                     onActivated: function(val) {
-                        if (val !== DateTimeService.locale) {
-                            DateTimeService.setLocale(val);
-                        }
+                        DateTimeService.setDraftLocale(val);
                     }
                 }
             }

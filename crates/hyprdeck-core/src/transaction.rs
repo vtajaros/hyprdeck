@@ -4,7 +4,7 @@ use crate::backups::{create_backup, restore_backup_record, BackupRecord};
 use crate::constants::{OVERRIDES_FILENAME, SHA256_ABSENT};
 use crate::diff::generate_unified_diff;
 use crate::env::{normalize_abspath, EnvMap};
-use crate::fs_safe::{atomic_write_bytes, sha256_bytes, sha256_file};
+use crate::fs_safe::{atomic_write_bytes, sha256_bytes, sha256_file, FlockGuard};
 use crate::include_block::{insert_include, remove_include};
 use crate::live_cmd::run_reload_and_check;
 use crate::verify::{stage_candidate_config, verify_with_hyprland, VerifyResult};
@@ -72,6 +72,19 @@ pub fn apply_managed_change(opts: &ManagedChangeOpts<'_>) -> TransactionResult {
             format!("Invalid reload_mode: {:?}", opts.reload_mode),
         );
     }
+
+    // Serialize concurrent writers to the same managed target so SHA256 check + write is atomic.
+    let _target_lock = if !opts.dry_run {
+        let key = sha256_bytes(abs_target.to_string_lossy().as_bytes());
+        let lock_path = opts
+            .env
+            .resolve_data_app_dir()
+            .join("locks")
+            .join(format!("tx-{}.lock", &key[..16]));
+        FlockGuard::lock_exclusive(&lock_path, false).ok()
+    } else {
+        None
+    };
 
     if abs_target.exists() && !abs_target.is_file() {
         return TransactionResult::err(
@@ -247,11 +260,9 @@ pub fn apply_managed_change(opts: &ManagedChangeOpts<'_>) -> TransactionResult {
                     rolled_back = true;
                     let _ = run_reload_and_check(opts.reload_mode);
                 }
-            } else if !existed {
-                if fs::remove_file(&abs_target).is_ok() {
-                    rolled_back = true;
-                    let _ = run_reload_and_check(opts.reload_mode);
-                }
+            } else if !existed && fs::remove_file(&abs_target).is_ok() {
+                rolled_back = true;
+                let _ = run_reload_and_check(opts.reload_mode);
             }
             return TransactionResult {
                 applied: false,

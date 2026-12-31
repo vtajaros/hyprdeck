@@ -7,7 +7,7 @@ import "../theme"
 Singleton {
     id: root
 
-    readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string rootPath: Deck.rootPath
     readonly property bool debugMode: Deck.env("SETTINGS_DEBUG") === "1"
     readonly property string debugConfigDir: debugMode ? (Deck.env("SETTINGS_CONFIG_DIR") || "") : ""
     readonly property string debugReloadMode: debugMode ? (Deck.env("SETTINGS_RELOAD_MODE") || "") : ""
@@ -37,6 +37,28 @@ Singleton {
             statusClearTimer.stop();
         }
     }
+
+    signal overridesFileChanged(string newSha256)
+
+    function syncOverridesSha256(sha) {
+        if (sha && String(sha).length > 0) {
+            root.overridesSha256 = String(sha);
+        }
+    }
+
+    function _dirtyHasSection(targetSection) {
+        var ids = Object.keys(root.draftValues || {}).concat(Object.keys(root.pendingResets || {}));
+        for (var i = 0; i < ids.length; i++) {
+            var opt = root.findOption(ids[i]);
+            if (opt && String(opt.section || "") === targetSection) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    readonly property bool hasAppearanceChanges: root._dirtyHasSection("appearance")
+    readonly property bool hasDesktopChanges: root._dirtyHasSection("desktop")
 
     readonly property bool hasUnsavedChanges: {
         return Object.keys(draftValues).length > 0 || Object.keys(pendingResets).length > 0;
@@ -242,6 +264,7 @@ Singleton {
                 root.includeInstalled = !!data.include_installed;
                 root.overridesPresent = !!data.overrides_present;
                 root.overridesSha256 = data.overrides_sha256 || "absent";
+                root.overridesFileChanged(root.overridesSha256);
             } catch (e) {
                 root.error = "Failed to parse settings state: " + e.message;
             }
@@ -297,6 +320,11 @@ Singleton {
                     return;
                 }
                 if (data.applied) {
+                    var nextSha = String(data.sha_after || (data.transaction && data.transaction.sha_after) || "");
+                    if (nextSha.length > 0) {
+                        root.overridesSha256 = nextSha;
+                        root.overridesFileChanged(nextSha);
+                    }
                     root.draftValues = ({});
                     root.pendingResets = ({});
                     root.statusMessage = "Saved & reloaded.";

@@ -18,39 +18,7 @@ Item {
         { id: "sleep",   label: "Lid & Sleep" }
     ]
 
-    property int draftDimMin: 5
-    property int draftLockMin: 10
-    property int draftDpmsMin: 15
-    property bool draftsDirty: false
-
-    function syncDraftsFromState() {
-        var listeners = (PowerService.hypridle && PowerService.hypridle.listeners) ? PowerService.hypridle.listeners : [];
-        for (var i = 0; i < listeners.length; i++) {
-            var l = listeners[i];
-            if (!l) continue;
-            if (l.role === "dim") root.draftDimMin = pwrLogic.secToMin(l.timeout);
-            else if (l.role === "lock") root.draftLockMin = pwrLogic.secToMin(l.timeout);
-            else if (l.role === "dpms") root.draftDpmsMin = pwrLogic.secToMin(l.timeout);
-        }
-        root.draftsDirty = false;
-    }
-
-    readonly property string idleValidationErr: pwrLogic.validateIdleOrder(
-        pwrLogic.minToSec(draftDimMin),
-        pwrLogic.minToSec(draftLockMin),
-        pwrLogic.minToSec(draftDpmsMin)
-    )
-
-    Connections {
-        target: PowerService
-        function onHypridleChanged() {
-            if (!root.draftsDirty) {
-                root.syncDraftsFromState();
-            }
-        }
-    }
-
-    Component.onCompleted: root.syncDraftsFromState()
+    readonly property string idleValidationErr: PowerService.idleValidationError
 
     PageViewport {
         id: viewport
@@ -386,29 +354,6 @@ Item {
             spacing: Deck.space12
             title: "Screen Idle (hypridle: " + (PowerService.hypridle.running ? "running" : "stopped") + ")"
 
-            headerAction: [
-                ActionButton {
-                    text: "Revert"
-                    compact: true
-                    enabled: root.draftsDirty && !PowerService.busy
-                    onClicked: root.syncDraftsFromState()
-                },
-                ActionButton {
-                    text: "Apply"
-                    variant: "accent"
-                    compact: true
-                    enabled: root.draftsDirty && root.idleValidationErr.length === 0 && !PowerService.busy
-                    onClicked: {
-                        root.draftsDirty = false;
-                        PowerService.setIdleTimeouts(
-                            pwrLogic.minToSec(root.draftDimMin),
-                            pwrLogic.minToSec(root.draftLockMin),
-                            pwrLogic.minToSec(root.draftDpmsMin)
-                        );
-                    }
-                }
-            ]
-
             // Dim stepper
             ControlRow {
                 width: parent.width
@@ -422,8 +367,8 @@ Item {
                     text: "-"
                     compact: true
                     implicitWidth: 30
-                    enabled: root.draftDimMin > 1
-                    onClicked: { root.draftDimMin--; root.draftsDirty = true; }
+                    enabled: PowerService.draftDimMin > 1
+                    onClicked: PowerService.setDraftIdle(PowerService.draftDimMin - 1, PowerService.draftLockMin, PowerService.draftDpmsMin)
                 }
 
                 Rectangle {
@@ -436,7 +381,7 @@ Item {
 
                     Text {
                         anchors.centerIn: parent
-                        text: root.draftDimMin + " min"
+                        text: PowerService.draftDimMin + " min"
                         font.family: Deck.monoFontFamily
                         font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
@@ -447,8 +392,8 @@ Item {
                     text: "+"
                     compact: true
                     implicitWidth: 30
-                    enabled: root.draftDimMin < 1440
-                    onClicked: { root.draftDimMin++; root.draftsDirty = true; }
+                    enabled: PowerService.draftDimMin < 1440
+                    onClicked: PowerService.setDraftIdle(PowerService.draftDimMin + 1, PowerService.draftLockMin, PowerService.draftDpmsMin)
                 }
             }
 
@@ -465,8 +410,8 @@ Item {
                     text: "-"
                     compact: true
                     implicitWidth: 30
-                    enabled: root.draftLockMin > 1
-                    onClicked: { root.draftLockMin--; root.draftsDirty = true; }
+                    enabled: PowerService.draftLockMin > 1
+                    onClicked: PowerService.setDraftIdle(PowerService.draftDimMin, PowerService.draftLockMin - 1, PowerService.draftDpmsMin)
                 }
 
                 Rectangle {
@@ -479,7 +424,7 @@ Item {
 
                     Text {
                         anchors.centerIn: parent
-                        text: root.draftLockMin + " min"
+                        text: PowerService.draftLockMin + " min"
                         font.family: Deck.monoFontFamily
                         font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
@@ -490,8 +435,8 @@ Item {
                     text: "+"
                     compact: true
                     implicitWidth: 30
-                    enabled: root.draftLockMin < 1440
-                    onClicked: { root.draftLockMin++; root.draftsDirty = true; }
+                    enabled: PowerService.draftLockMin < 1440
+                    onClicked: PowerService.setDraftIdle(PowerService.draftDimMin, PowerService.draftLockMin + 1, PowerService.draftDpmsMin)
                 }
             }
 
@@ -508,8 +453,8 @@ Item {
                     text: "-"
                     compact: true
                     implicitWidth: 30
-                    enabled: root.draftDpmsMin > 1
-                    onClicked: { root.draftDpmsMin--; root.draftsDirty = true; }
+                    enabled: PowerService.draftDpmsMin > 1
+                    onClicked: PowerService.setDraftIdle(PowerService.draftDimMin, PowerService.draftLockMin, PowerService.draftDpmsMin - 1)
                 }
 
                 Rectangle {
@@ -522,7 +467,7 @@ Item {
 
                     Text {
                         anchors.centerIn: parent
-                        text: root.draftDpmsMin + " min"
+                        text: PowerService.draftDpmsMin + " min"
                         font.family: Deck.monoFontFamily
                         font.pixelSize: Deck.monoFontSize
                         color: Deck.fg
@@ -533,8 +478,8 @@ Item {
                     text: "+"
                     compact: true
                     implicitWidth: 30
-                    enabled: root.draftDpmsMin < 1440
-                    onClicked: { root.draftDpmsMin++; root.draftsDirty = true; }
+                    enabled: PowerService.draftDpmsMin < 1440
+                    onClicked: PowerService.setDraftIdle(PowerService.draftDimMin, PowerService.draftLockMin, PowerService.draftDpmsMin + 1)
                 }
             }
 
@@ -579,13 +524,11 @@ Item {
 
                 DropdownSelect {
                     model: pwrLogic.lidActionOptions()
-                    currentValue: String(PowerService.lidSleep.handle_lid_switch || "suspend")
+                    currentValue: PowerService.effectiveLidAction
                     enabled: !PowerService.busy
                     dropdownWidth: Math.min(170, lidActionRow.stacked ? lidActionRow.contentInnerWidth : 170)
-                    onActivated: function(val, lbl) {
-                        if (val !== String(PowerService.lidSleep.handle_lid_switch || "suspend")) {
-                            PowerService.setLidAction(val);
-                        }
+                    onActivated: function(val) {
+                        PowerService.setDraftLidAction(val);
                     }
                 }
             }

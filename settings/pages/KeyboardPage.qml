@@ -3,7 +3,6 @@ import QtQuick.Controls.Basic
 import "../theme"
 import "../shared_components"
 import "../components"
-import "../services"
 import "../keybind_studio/pages" as StudioPages
 import "../keybind_studio/services" as StudioServices
 import "../keybind_studio/components" as StudioComponents

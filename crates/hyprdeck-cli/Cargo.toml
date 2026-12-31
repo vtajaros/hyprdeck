@@ -12,5 +12,6 @@ path = "src/main.rs"
 clap = { version = "4", features = ["derive"] }
 hyprdeck-core = { path = "../hyprdeck-core" }
 hyprdeck-keybinds = { path = "../hyprdeck-keybinds" }
+hyprdeck-qs-helper = { path = "../../qs-helper" }
 hyprdeck-settings = { path = "../hyprdeck-settings" }
 serde_json = "1"

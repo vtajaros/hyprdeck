@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Quickshell
 import "../theme"
 import "../services"
 
@@ -36,7 +35,7 @@ Rectangle {
     readonly property string displaySource: {
         if (!root.bindData || !root.bindData.source_file) return "";
         var path = root.bindData.source_file;
-        var home = Quickshell.env("HOME") || "";
+        var home = Deck.homeDir;
         if (home && path.startsWith(home)) {
             path = "~" + path.slice(home.length);
         }

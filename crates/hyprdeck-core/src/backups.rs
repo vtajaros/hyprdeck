@@ -175,7 +175,7 @@ pub fn backup_sidecar_file(sidecar_path: &Path, backup_dir: &Path) -> Result<Opt
                 Some((mtime, p))
             })
             .collect();
-        entries.sort_by(|a, b| b.0.cmp(&a.0));
+        entries.sort_by_key(|a| std::cmp::Reverse(a.0));
         for (_, old) in entries.into_iter().skip(20) {
             let _ = fs::remove_file(old);
         }

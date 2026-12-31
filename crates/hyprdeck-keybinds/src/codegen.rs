@@ -21,10 +21,10 @@ pub fn validate_required_args(dispatcher: &str, args: Option<&str>) -> Result<()
     if clean.is_empty() || clean.contains('(') {
         return Ok(());
     }
-    if REQUIRE_ARGS_DISPATCHERS.contains(&clean.to_lowercase().as_str()) {
-        if args.map(|s| s.trim().is_empty()).unwrap_or(true) {
-            return Err(format!("Dispatcher '{clean}' requires non-empty arguments"));
-        }
+    if REQUIRE_ARGS_DISPATCHERS.contains(&clean.to_lowercase().as_str())
+        && args.map(|s| s.trim().is_empty()).unwrap_or(true)
+    {
+        return Err(format!("Dispatcher '{clean}' requires non-empty arguments"));
     }
     Ok(())
 }
@@ -58,10 +58,10 @@ pub fn validate_code_tokens(dispatcher: &str, args: Option<&str>) -> Result<(), 
             _ => {}
         }
     }
-    if sq % 2 != 0 {
+    if !sq.is_multiple_of(2) {
         return Err(format!("Unbalanced single quotes in code: {combined:?}"));
     }
-    if dq % 2 != 0 {
+    if !dq.is_multiple_of(2) {
         return Err(format!("Unbalanced double quotes in code: {combined:?}"));
     }
 
@@ -99,10 +99,8 @@ pub fn validate_code_tokens(dispatcher: &str, args: Option<&str>) -> Result<(), 
                     return Err(format!("Unbalanced bracket ']' in code: {combined:?}"));
                 }
             }
-            '}' => {
-                if stack.pop() != Some('{') {
-                    return Err(format!("Unbalanced bracket '}}' in code: {combined:?}"));
-                }
+            '}' if stack.pop() != Some('{') => {
+                return Err(format!("Unbalanced bracket '}}' in code: {combined:?}"));
             }
             _ => {}
         }

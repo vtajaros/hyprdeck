@@ -8,7 +8,7 @@ import "../theme"
 Singleton {
     id: root
 
-    readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string rootPath: Deck.rootPath
     readonly property bool debugMode: Deck.env("SETTINGS_DEBUG") === "1"
 
     property bool available: false

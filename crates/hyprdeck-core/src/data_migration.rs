@@ -1,4 +1,4 @@
-//! Atomic XDG data/config migration (`hks` -> `hyprdeck`).
+//! Atomic XDG data/config migration (hks -> hyprdeck).
 
 use crate::constants::{
     ACTIVE_GUARD_FILENAME, LEGACY_STATE_DIR_NAME, REVERT_GUARD_SUBDIR, STATE_DIR_NAME,
@@ -111,7 +111,8 @@ pub fn migrate_data(apply: bool, env: &EnvMap) -> Value {
 
     let mut pairs = Vec::new();
     let mut undo_commands = Vec::new();
-    let mut to_migrate: Vec<(&str, PathBuf, PathBuf, bool, BTreeMap<String, String>)> = Vec::new();
+    type MigrationItem<'a> = (&'a str, PathBuf, PathBuf, bool, BTreeMap<String, String>);
+    let mut to_migrate: Vec<MigrationItem<'_>> = Vec::new();
 
     // Phase 1: validate ALL candidate pairs before performing any filesystem mutation.
     for (kind, old_p, new_p) in candidates {

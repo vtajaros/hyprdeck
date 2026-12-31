@@ -59,7 +59,16 @@ fi
 if [ -n "$QMLLINT" ]; then
     QML_FILES=($(find frontend settings -name "*.qml" | sort))
     echo "Found ${#QML_FILES[@]} QML files."
-    "$QMLLINT" "${QML_FILES[@]}"
+    QMLLINT_OUT="$("$QMLLINT" --max-warnings 0 "${QML_FILES[@]}" 2>&1)" || {
+        echo "$QMLLINT_OUT" >&2
+        echo "qmllint FAILED with errors or warnings." >&2
+        exit 1
+    }
+    if [ -n "$QMLLINT_OUT" ]; then
+        echo "$QMLLINT_OUT" >&2
+        echo "qmllint FAILED: unexpected diagnostics." >&2
+        exit 1
+    fi
     echo "qmllint passed with 0 errors/warnings."
 else
     echo "WARNING: qmllint not found at /usr/lib/qt6/bin/qmllint or in PATH; QML static analysis SKIPPED!" >&2

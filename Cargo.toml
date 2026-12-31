@@ -5,6 +5,7 @@ members = [
     "crates/hyprdeck-keybinds",
     "crates/hyprdeck-settings",
     "crates/hyprdeck-cli",
+    "crates/hyprdeck-priv-helper",
     "qs-helper",
     "weather-daemon",
 ]

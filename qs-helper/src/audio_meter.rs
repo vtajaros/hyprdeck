@@ -122,8 +122,8 @@ impl MeterWorker {
                 }
                 let mut sum_sq: f64 = 0.0;
                 let mut count: usize = 0;
-                for frame in buf.chunks_exact(4) {
-                    let s = f32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
+                for frame in buf.as_chunks::<4>().0 {
+                    let s = f32::from_le_bytes(*frame);
                     if s.is_finite() {
                         let d = s as f64;
                         sum_sq += d * d;
@@ -264,9 +264,9 @@ pub fn cmd_audio_meter(args: &[String]) -> i32 {
                 let mut map = workers_disc.lock().unwrap();
                 map.retain(|k, w| desired.contains(k) && w.is_alive());
                 for key in desired {
-                    if !map.contains_key(&key) {
-                        if let Some(w) = MeterWorker::spawn(&key, start) {
-                            map.insert(key, w);
+                    if let std::collections::hash_map::Entry::Vacant(e) = map.entry(key) {
+                        if let Some(w) = MeterWorker::spawn(e.key(), start) {
+                            e.insert(w);
                         }
                     }
                 }

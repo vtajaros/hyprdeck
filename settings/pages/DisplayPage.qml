@@ -45,25 +45,6 @@ Item {
                 enabled: !DisplayService.busy && !DisplayService.countdownActive
                 onClicked: DisplayService.reload()
             }
-
-            ActionButton {
-                text: "Discard"
-                compact: true
-                visible: DisplayService.hasDraftChanges
-                enabled: !DisplayService.busy && !DisplayService.countdownActive
-                onClicked: DisplayService.discardDrafts()
-            }
-
-            ActionButton {
-                text: DisplayService.busy ? "Applying..." : "Apply"
-                variant: "accent"
-                compact: true
-                enabled: DisplayService.hasDraftChanges
-                    && !DisplayService.busy
-                    && !DisplayService.countdownActive
-                    && DisplayService.includeInstalled
-                onClicked: DisplayService.applyChanges(null)
-            }
         }
 
         // Inline include-missing warning

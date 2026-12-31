@@ -159,14 +159,16 @@ fn is_hidden_type(t: &str) -> bool {
     t == "loopback" || t == "wifi-p2p"
 }
 
-fn parse_device_show(raw: &str) -> HashMap<String, (String, String, Vec<String>, String, Option<i64>)> {
+type DeviceShowDetails = (String, String, Vec<String>, String, Option<i64>);
+
+fn parse_device_show(raw: &str) -> HashMap<String, DeviceShowDetails> {
     let mut details = HashMap::new();
     let mut cur: HashMap<String, String> = HashMap::new();
     let mut dns: Vec<String> = Vec::new();
 
     let flush = |cur: &mut HashMap<String, String>,
                  dns: &mut Vec<String>,
-                 details: &mut HashMap<String, (String, String, Vec<String>, String, Option<i64>)>| {
+                 details: &mut HashMap<String, DeviceShowDetails>| {
         if let Some(dev_name) = cur.get("GENERAL.DEVICE").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
             let ip4_addr = cur
                 .get("IP4.ADDRESS[1]")

@@ -1,13 +1,12 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 import Quickshell.Io
 import "../theme"
 
 QtObject {
     id: root
 
-    readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string rootPath: Deck.rootPath
 
     property var backups: []
     property bool loading: false

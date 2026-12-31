@@ -30,6 +30,7 @@ pub struct ConfirmFlowResult {
     pub transaction: Option<TransactionResult>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn apply_sections_with_confirm_flow(
     section_updates: &[(&str, &str)],
     config_dir: &Path,

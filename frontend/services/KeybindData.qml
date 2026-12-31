@@ -29,7 +29,7 @@ Singleton {
         return false;
     }
 
-    readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string rootPath: Deck.rootPath
     readonly property string fixturePath: Deck.env("FIXTURE") || ""
 
     FileView {

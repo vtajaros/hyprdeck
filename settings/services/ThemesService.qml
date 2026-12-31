@@ -7,8 +7,8 @@ import "../theme"
 Singleton {
     id: root
 
-    readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
-    readonly property string homeDir: Quickshell.env("HOME") || "/home/delata"
+    readonly property string rootPath: Deck.rootPath
+    readonly property string homeDir: Deck.homeDir
     readonly property string wallpaperDirConfigPath: homeDir + "/.config/hyprdeck/wallpaper-dir"
     readonly property string wallFxConfigPath: homeDir + "/.config/quickshell/data/wallpaper-fx-settings.json"
     readonly property string wallFxShaderUrl: "file://" + homeDir + "/.config/quickshell/shaders/wallpaper-fx.v17.frag.qsb"
@@ -206,7 +206,6 @@ Singleton {
 
     // Dynamic (wallpaper-accent) icon themes: single-accent themes only
     property var dynamicCandidates: []
-    readonly property string _dynScript: String(Qt.resolvedUrl("../scripts/icons_dynamic.py")).replace("file://", "")
 
     function refreshDynamicCandidates() {
         dynListProc.running = false;
@@ -216,13 +215,13 @@ Singleton {
     function setDynamicIcons(name, on) {
         if (dynOpProc.running) return;
         root.busy = true;
-        dynOpProc.command = ["python3", root._dynScript, on ? "add" : "remove", String(name)];
+        dynOpProc.command = [Deck.helperBin, "themes", "dynamic-icons", on ? "add" : "remove", String(name)];
         dynOpProc.running = true;
     }
 
     Process {
         id: dynListProc
-        command: ["python3", root._dynScript, "list", "--json"]
+        command: [Deck.helperBin, "themes", "dynamic-icons", "list", "--json"]
         stdout: StdioCollector { id: dynListOut; waitForEnd: true }
         onExited: {
             try { root.dynamicCandidates = JSON.parse((dynListOut.text || "").trim() || "[]"); }
@@ -245,7 +244,6 @@ Singleton {
     // Theme previews (sample icons / cursor renders)
     property var iconPreview: []
     property var cursorPreview: []
-    readonly property string _previewScript: String(Qt.resolvedUrl("../scripts/theme_preview.py")).replace("file://", "")
     readonly property string _iconThemeName: String(icons.gsettings_theme || icons.gtk3_theme || "")
     readonly property string _cursorThemeName: String(cursor.gsettings_theme || "")
     readonly property int _cursorSizePx: Math.round(Number(cursor.size || 24))
@@ -271,7 +269,7 @@ Singleton {
     Process {
         id: iconPreviewProc
         property string theme: ""
-        command: ["python3", root._previewScript, "icons", iconPreviewProc.theme]
+        command: [Deck.helperBin, "themes", "preview", "icons", iconPreviewProc.theme]
         stdout: StdioCollector { id: iconPreviewOut; waitForEnd: true }
         onExited: {
             try { root.iconPreview = JSON.parse((iconPreviewOut.text || "").trim() || "[]"); }
@@ -283,7 +281,7 @@ Singleton {
         id: cursorPreviewProc
         property string theme: ""
         property int size: 24
-        command: ["python3", root._previewScript, "cursor", cursorPreviewProc.theme, String(cursorPreviewProc.size)]
+        command: [Deck.helperBin, "themes", "preview", "cursor", cursorPreviewProc.theme, String(cursorPreviewProc.size)]
         stdout: StdioCollector { id: cursorPreviewOut; waitForEnd: true }
         onExited: {
             try { root.cursorPreview = JSON.parse((cursorPreviewOut.text || "").trim() || "[]"); }

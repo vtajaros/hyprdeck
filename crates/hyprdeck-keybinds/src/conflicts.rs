@@ -113,6 +113,7 @@ fn split_mod_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"[,+\s]+").unwrap())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn check_candidate_conflict(
     binds: &[BindRecord],
     disabled_binds: &[DisabledBindRecord],

@@ -561,16 +561,19 @@ pub fn validate_display_changes(
                 continue;
             }
         };
-        if !disabled && mode_raw != "preferred" && mode_raw != "highres" && mode_raw != "highrr" {
-            if !info.available_modes.is_empty() {
-                if let Some(canon) = mode_matches_available(&mode_raw, &info.available_modes) {
-                    mode_raw = canon;
-                } else {
-                    errors.push(format!(
-                        "Output {name:?}: mode {mode_raw:?} is not in available modes."
-                    ));
-                    continue;
-                }
+        if !disabled
+            && mode_raw != "preferred"
+            && mode_raw != "highres"
+            && mode_raw != "highrr"
+            && !info.available_modes.is_empty()
+        {
+            if let Some(canon) = mode_matches_available(&mode_raw, &info.available_modes) {
+                mode_raw = canon;
+            } else {
+                errors.push(format!(
+                    "Output {name:?}: mode {mode_raw:?} is not in available modes."
+                ));
+                continue;
             }
         }
 
@@ -778,6 +781,7 @@ pub fn render_monitors_section(rules: &[MonitorRuleSpec]) -> Result<String, Stri
     Ok(lines.join("\n"))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn apply_display_changes(
     changes: &Value,
     config_dir: &Path,

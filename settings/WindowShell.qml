@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import "theme"
 import "shared_components"
-import "components"
 import "pages"
 import "services"
 import "keybind_studio/services" as StudioServices
@@ -29,36 +28,241 @@ FloatingWindow {
         && !win.visible
         && !win.reopening
         && !win.anyUnsavedChanges
-        && !SettingsService.busy
-        && !QuickshellService.busy
+        && !win.anySaveBusy
         && !DisplayService.countdownActive
         && !InputService.countdownActive
     property bool reopening: false
     property bool unsavedPromptOpen: false
     property bool _quitAfterDiscard: false
+    property bool _quitAfterSave: false
     property string currentPage: Deck.env("SETTINGS_PAGE") || "appearance"
     property string pendingSubTab: ""
 
-    function navigateToSubPage(pageId, subTab) {
-        win.pendingSubTab = String(subTab || "");
-        win.currentPage = String(pageId || "appearance");
-        win._ensureServiceForPage(win.currentPage, false);
-        var pg = win.pageItemById(win.currentPage);
+    function _applyPendingSubTab(pg) {
         if (pg && win.pendingSubTab.length > 0 && pg.hasOwnProperty("activeSubTab")) {
             pg.activeSubTab = win.pendingSubTab;
             win.pendingSubTab = "";
         }
     }
-    readonly property bool anyUnsavedChanges: SettingsService.hasUnsavedChanges || QuickshellService.hasUnsavedChanges || Deck.hasUnsavedTypography
-    readonly property string activeStatusMessage: SettingsService.statusMessage.length > 0
-        ? SettingsService.statusMessage
-        : QuickshellService.statusMessage
+
+    function navigateToSubPage(pageId, subTab) {
+        win.pendingSubTab = String(subTab || "");
+        win.currentPage = String(pageId || "appearance");
+        win._markVisited(win.currentPage);
+        win._ensureServiceForPage(win.currentPage, false);
+        win._applyPendingSubTab(win.pageItemById(win.currentPage));
+    }
+    readonly property var dirtySectionLabels: {
+        let out = [];
+        if (SettingsService.hasUnsavedChanges) {
+            if (SettingsService.hasAppearanceChanges) out.push("Appearance");
+            if (SettingsService.hasDesktopChanges) out.push("Desktop");
+            if (!SettingsService.hasAppearanceChanges && !SettingsService.hasDesktopChanges) out.push("Appearance");
+        }
+        if (QuickshellService.hasUnsavedChanges) out.push("Quickshell");
+        if (Deck.hasUnsavedTypography) out.push("Fonts");
+        if (DisplayService.hasDraftChanges) out.push("Display");
+        if (InputService.hasDraftChanges) out.push("Input");
+        if (PowerService.hasUnsavedChanges) out.push("Power");
+        if (DateTimeService.hasUnsavedChanges) out.push("Date & Time");
+        if (UserService.hasUnsavedChanges) out.push("User");
+        return out;
+    }
+    readonly property bool anyUnsavedChanges: win.dirtySectionLabels.length > 0
+    readonly property bool anyLivePreviewActive: SettingsService.hasUnsavedChanges || QuickshellService.hasUnsavedChanges
+    readonly property bool anyRevertGuardPending: DisplayService.hasDraftChanges || InputService.hasDraftChanges
+    readonly property bool anyCountdownActive: DisplayService.countdownActive || InputService.countdownActive
+    property var _saveQueue: []
+    property bool _saveQueueRunning: false
+    readonly property bool servicesBusy: SettingsService.busy
+        || QuickshellService.busy
+        || Deck.typographySaving
+        || DisplayService.busy
+        || InputService.busy
+        || PowerService.busy
+        || DateTimeService.busy
+        || UserService.busy
+    readonly property bool anySaveBusy: win.servicesBusy || win._saveQueueRunning
+    readonly property bool canSaveAll: !win.anySaveBusy
+        && !win.anyCountdownActive
+        && (!SettingsService.hasUnsavedChanges || SettingsService.includeInstalled)
+        && (!DisplayService.hasDraftChanges || DisplayService.includeInstalled)
+        && (!InputService.hasDraftChanges || InputService.includeInstalled)
+        && (!PowerService.idleDraftsDirty || PowerService.idleValidationError.length === 0)
+        && (!UserService.hasUnsavedChanges || UserService.hostnameValidationError.length === 0)
+    readonly property string unsavedSummaryText: {
+        if (win.dirtySectionLabels.length === 0) return "";
+        let suffix = win.anyLivePreviewActive ? " (live preview active)" : "";
+        return "Unsaved changes in " + win.dirtySectionLabels.join(", ") + suffix + ".";
+    }
+    readonly property string saveButtonLabel: win.anySaveBusy
+        ? "Saving..."
+        : (win.anyRevertGuardPending ? "Apply (15s guard)" : "Save changes")
+    readonly property string activeStatusMessage: {
+        if (SettingsService.statusMessage.length > 0) return SettingsService.statusMessage;
+        if (QuickshellService.statusMessage.length > 0) return QuickshellService.statusMessage;
+        if (UserService.statusMessage.length > 0) return UserService.statusMessage;
+        if (DateTimeService.statusMessage.length > 0) return DateTimeService.statusMessage;
+        if (PowerService.statusMessage.length > 0) return PowerService.statusMessage;
+        return "";
+    }
+
+    function _broadcastOverridesSha256(sha) {
+        if (!sha || String(sha).length === 0) return;
+        SettingsService.syncOverridesSha256(sha);
+        DisplayService.syncOverridesSha256(sha);
+        InputService.syncOverridesSha256(sha);
+    }
+
+    Connections {
+        target: SettingsService
+        function onOverridesFileChanged(sha) { win._broadcastOverridesSha256(sha); }
+    }
+    Connections {
+        target: DisplayService
+        function onOverridesFileChanged(sha) { win._broadcastOverridesSha256(sha); }
+    }
+    Connections {
+        target: InputService
+        function onOverridesFileChanged(sha) { win._broadcastOverridesSha256(sha); }
+    }
+
+    function discardAllChanges() {
+        win._saveQueue = [];
+        win._saveQueueRunning = false;
+        let hadAsync = false;
+        if (SettingsService.hasUnsavedChanges) { SettingsService.discard(); hadAsync = true; }
+        if (QuickshellService.hasUnsavedChanges) { QuickshellService.discard(); hadAsync = true; }
+        if (Deck.hasUnsavedTypography) Deck.discardTypography();
+        if (DisplayService.hasDraftChanges) DisplayService.discardDrafts();
+        if (InputService.hasDraftChanges) InputService.discardDrafts();
+        if (PowerService.hasUnsavedChanges) PowerService.discard();
+        if (DateTimeService.hasUnsavedChanges) DateTimeService.discard();
+        if (UserService.hasUnsavedChanges) UserService.discard();
+        return hadAsync;
+    }
+
+    function _runNextSaveStage() {
+        if (!win._saveQueueRunning) return;
+        if (win.servicesBusy) return;
+        if (win.anyCountdownActive) {
+            // Pause remaining stages while a 15s revert guard is active so watchdogs never collide.
+            win._saveQueue = [];
+            win._saveQueueRunning = false;
+            win._maybeCompleteDeferredQuit();
+            return;
+        }
+        while (win._saveQueue.length > 0) {
+            let stage = win._saveQueue[0];
+            win._saveQueue = win._saveQueue.slice(1);
+            if (stage === "typography" && Deck.hasUnsavedTypography) {
+                Deck.commitTypography();
+                if (win.servicesBusy) return;
+            } else if (stage === "quickshell" && QuickshellService.hasUnsavedChanges) {
+                QuickshellService.save();
+                if (win.servicesBusy) return;
+            } else if (stage === "settings" && SettingsService.hasUnsavedChanges) {
+                SettingsService.save();
+                if (win.servicesBusy) return;
+            } else if (stage === "user" && UserService.hasUnsavedChanges) {
+                UserService.save();
+                if (win.servicesBusy) return;
+            } else if (stage === "datetime" && DateTimeService.hasUnsavedChanges) {
+                DateTimeService.save();
+                if (win.servicesBusy) return;
+            } else if (stage === "power" && PowerService.hasUnsavedChanges) {
+                PowerService.save();
+                if (win.servicesBusy) return;
+            } else if (stage === "display" && DisplayService.hasDraftChanges) {
+                DisplayService.applyChanges(null);
+                if (win.servicesBusy) return;
+            } else if (stage === "input" && InputService.hasDraftChanges) {
+                InputService.applyChanges(null);
+                if (win.servicesBusy) return;
+            }
+        }
+        win._saveQueueRunning = false;
+        win._maybeCompleteDeferredQuit();
+    }
+
+    onServicesBusyChanged: {
+        if (!win.servicesBusy && win._saveQueueRunning) {
+            Qt.callLater(win._runNextSaveStage);
+        }
+    }
+
+    function saveAllChanges(closeAfter) {
+        if (!win.canSaveAll || !win.anyUnsavedChanges) return;
+        win.unsavedPromptOpen = false;
+        if (closeAfter) win._quitAfterSave = true;
+        let q = [];
+        if (Deck.hasUnsavedTypography) q.push("typography");
+        if (QuickshellService.hasUnsavedChanges) q.push("quickshell");
+        if (SettingsService.hasUnsavedChanges) q.push("settings");
+        if (UserService.hasUnsavedChanges) q.push("user");
+        if (DateTimeService.hasUnsavedChanges) q.push("datetime");
+        if (PowerService.hasUnsavedChanges) q.push("power");
+        if (DisplayService.hasDraftChanges) q.push("display");
+        if (InputService.hasDraftChanges) q.push("input");
+        win._saveQueue = q;
+        win._saveQueueRunning = true;
+        win._runNextSaveStage();
+    }
     readonly property bool _preloadAllServices: Deck.env("SETTINGS_DEBUG") === "1"
     property var _serviceLoaded: ({})
+    property var _visitedPages: ({})
+    readonly property bool searchActive: globalSearch.text.trim().length > 0
+
+    function _markVisited(pageId) {
+        let pid = String(pageId || "appearance");
+        if (win._visitedPages[pid]) return;
+        Qt.callLater(function() {
+            if (win._visitedPages[pid]) return;
+            let next = Object.assign({}, win._visitedPages);
+            next[pid] = true;
+            win._visitedPages = next;
+        });
+    }
+
+    function _isPageActive(pageId) {
+        return !!win._visitedPages[pageId] || win.currentPage === pageId;
+    }
+
+    readonly property var sidebarModel: [
+        {
+            group: "Desktop",
+            items: [
+                { id: "appearance", icon: "󰃟", label: "Appearance", matches: ["appearance", "desktop"] },
+                { id: "themes",     icon: "󰏘", label: "Themes",     matches: ["themes"] },
+                { id: "quickshell", icon: "󱔓", label: "Quickshell", matches: ["quickshell"] }
+            ]
+        },
+        {
+            group: "Hardware & Network",
+            items: [
+                { id: "display",   icon: "󰍹", label: "Display",   matches: ["display"] },
+                { id: "input",     icon: "󰌌", label: "Input",     matches: ["input"] },
+                { id: "audio",     icon: "󰕾", label: "Audio",     matches: ["audio"] },
+                { id: "network",   icon: "󰖩", label: "Network",   matches: ["network"] },
+                { id: "bluetooth", icon: "󰂯", label: "Bluetooth", matches: ["bluetooth"] },
+                { id: "power",     icon: "󰁹", label: "Power",     matches: ["power"] }
+            ]
+        },
+        {
+            group: "System",
+            items: [
+                { id: "user",     icon: "󰀄", label: "User",               matches: ["user"] },
+                { id: "apps",     icon: "󰀻", label: "Apps & Startup",     matches: ["apps", "startup"] },
+                { id: "keyboard", icon: "󰘳", label: "Keyboard Shortcuts", matches: ["keyboard"] },
+                { id: "sysinfo",  icon: "󰋼", label: "System",             matches: ["sysinfo", "datetime", "backups"] }
+            ]
+        }
+    ]
     readonly property var inputPageRef: inputPageLoader.item
     readonly property var _networkPage: networkPageLoader.item
     readonly property var _defaultAppsPage: defaultAppsPageLoader.item
     readonly property var _backupsPage: backupsPageLoader.item
+    readonly property var _userPage: userPageLoader.item
     property alias globalSearchRef: globalSearch
     property alias rootSurfaceRef: rootSurface
     property string lastGrabStatus: ""
@@ -94,48 +298,42 @@ FloatingWindow {
         win.railTipText = label;
     }
 
+    function _pageLoaderById(pageId) {
+        let map = {
+            "quickshell": quickshellPageLoader,
+            "display": displayPageLoader,
+            "input": inputPageLoader,
+            "audio": audioPageLoader,
+            "bluetooth": bluetoothPageLoader,
+            "network": networkPageLoader,
+            "themes": themesPageLoader,
+            "power": powerPageLoader,
+            "apps": defaultAppsPageLoader,
+            "startup": startupPageLoader,
+            "datetime": dateTimePageLoader,
+            "sysinfo": systemPageLoader,
+            "keyboard": keyboardPageLoader,
+            "backups": backupsPageLoader,
+            "user": userPageLoader
+        };
+        return map[String(pageId || "")] || null;
+    }
+
     function activePageItem() {
-        if (globalSearch.text.trim().length > 0) return optionsPage;
-        if (win.currentPage === "appearance" || win.currentPage === "desktop") return optionsPage;
-        if (win.currentPage === "quickshell") return quickshellPageLoader.item;
-        if (win.currentPage === "display") return displayPageLoader.item;
-        if (win.currentPage === "input") return inputPageLoader.item;
-        if (win.currentPage === "audio") return audioPageLoader.item;
-        if (win.currentPage === "bluetooth") return bluetoothPageLoader.item;
-        if (win.currentPage === "network") return networkPageLoader.item;
-        if (win.currentPage === "themes") return themesPageLoader.item;
-        if (win.currentPage === "power") return powerPageLoader.item;
-        if (win.currentPage === "apps") return defaultAppsPageLoader.item;
-        if (win.currentPage === "startup") return startupPageLoader.item;
-        if (win.currentPage === "datetime") return dateTimePageLoader.item;
-        if (win.currentPage === "sysinfo") return systemPageLoader.item;
-        if (win.currentPage === "keyboard") return keyboardPageLoader.item;
-        if (win.currentPage === "backups") return backupsPageLoader.item;
-        return optionsPage;
+        if (win.searchActive) return searchResultsPage;
+        return win.pageItemById(win.currentPage) || optionsPage;
     }
 
     function pageItemById(pageId) {
-        if (pageId === "appearance" || pageId === "desktop") return optionsPage;
-        if (pageId === "quickshell") return quickshellPageLoader.item;
-        if (pageId === "display") return displayPageLoader.item;
-        if (pageId === "input") return inputPageLoader.item;
-        if (pageId === "audio") return audioPageLoader.item;
-        if (pageId === "bluetooth") return bluetoothPageLoader.item;
-        if (pageId === "network") return networkPageLoader.item;
-        if (pageId === "themes") return themesPageLoader.item;
-        if (pageId === "power") return powerPageLoader.item;
-        if (pageId === "apps") return defaultAppsPageLoader.item;
-        if (pageId === "startup") return startupPageLoader.item;
-        if (pageId === "datetime") return dateTimePageLoader.item;
-        if (pageId === "sysinfo") return systemPageLoader.item;
-        if (pageId === "keyboard") return keyboardPageLoader.item;
-        if (pageId === "backups") return backupsPageLoader.item;
-        return null;
+        let pid = String(pageId || "");
+        if (pid === "appearance" || pid === "desktop") return optionsPage;
+        let loader = win._pageLoaderById(pid);
+        return loader ? loader.item : null;
     }
 
     function _ensureServiceForPage(pageId, forceRefresh) {
-        var pid = String(pageId || "appearance");
-        var firstTime = !win._serviceLoaded[pid];
+        let pid = String(pageId || "appearance");
+        let firstTime = !win._serviceLoaded[pid];
         if (!firstTime && !forceRefresh) {
             return;
         }
@@ -144,83 +342,36 @@ FloatingWindow {
             nextMap[pid] = true;
             win._serviceLoaded = nextMap;
         }
-        if (pid === "appearance" || pid === "desktop") {
-            if (!SettingsService.loading && !SettingsService.hasUnsavedChanges) {
-                SettingsService.reload();
-            }
-        } else if (pid === "quickshell") {
-            if (!QuickshellService.loading && !QuickshellService.hasUnsavedChanges) {
-                QuickshellService.reload();
-            }
-        } else if (pid === "display") {
-            if (!DisplayService.loading && !DisplayService.hasDraftChanges && !DisplayService.countdownActive) {
-                DisplayService.reload();
-            }
-        } else if (pid === "input") {
-            if (!InputService.loading && !InputService.hasDraftChanges && !InputService.countdownActive) {
-                InputService.reload();
-            }
-        } else if (pid === "audio") {
-            if (!AudioService.loading && !AudioService.busy) {
-                AudioService.reload(!firstTime);
-            }
-        } else if (pid === "bluetooth") {
-            if (!BluetoothService.loading && !BluetoothService.busy) {
-                BluetoothService.reload(!firstTime);
-            }
-        } else if (pid === "network") {
-            if (!NetworkService.loading && !NetworkService.busy) {
-                NetworkService.reload(!firstTime);
-            }
-        } else if (pid === "themes") {
-            if (!ThemesService.loading && !ThemesService.busy) {
-                ThemesService.reload(!firstTime);
-            }
-        } else if (pid === "power") {
-            if (!PowerService.loading && !PowerService.busy) {
-                PowerService.reload(!firstTime);
-            }
-        } else if (pid === "apps") {
-            if (!DefaultAppsService.loading && !DefaultAppsService.busy) {
-                DefaultAppsService.reload();
-            }
-        } else if (pid === "startup") {
-            if (!StartupService.loading && !StartupService.busy) {
-                StartupService.reload();
-            }
-        } else if (pid === "datetime") {
-            if (!DateTimeService.loading && !DateTimeService.busy) {
-                DateTimeService.reload();
-            }
-        } else if (pid === "sysinfo") {
-            if (!SystemService.loading) {
-                SystemService.reload();
-            }
-        } else if (pid === "keyboard") {
-            if (!KeyboardService.loading && !KeyboardService.busy) {
-                KeyboardService.reload();
-            }
-        } else if (pid === "backups") {
-            if (!BackupsService.loading && !BackupsService.busy) {
-                BackupsService.reload();
-            }
-        }
+        let reloaders = {
+            "appearance": function() { if (!SettingsService.loading && !SettingsService.hasUnsavedChanges) SettingsService.reload(); },
+            "desktop":    function() { if (!SettingsService.loading && !SettingsService.hasUnsavedChanges) SettingsService.reload(); },
+            "quickshell": function() { if (!QuickshellService.loading && !QuickshellService.hasUnsavedChanges) QuickshellService.reload(); },
+            "display":    function() { if (!DisplayService.loading && !DisplayService.hasDraftChanges && !DisplayService.countdownActive) DisplayService.reload(); },
+            "input":      function() { if (!InputService.loading && !InputService.hasDraftChanges && !InputService.countdownActive) InputService.reload(); },
+            "audio":      function() { if (!AudioService.loading && !AudioService.busy) AudioService.reload(!firstTime); },
+            "bluetooth":  function() { if (!BluetoothService.loading && !BluetoothService.busy) BluetoothService.reload(!firstTime); },
+            "network":    function() { if (!NetworkService.loading && !NetworkService.busy) NetworkService.reload(!firstTime); },
+            "themes":     function() { if (!ThemesService.loading && !ThemesService.busy) ThemesService.reload(!firstTime); },
+            "power":      function() { if (!PowerService.loading && !PowerService.busy) PowerService.reload(!firstTime); },
+            "apps":       function() { if (!DefaultAppsService.loading && !DefaultAppsService.busy) DefaultAppsService.reload(); },
+            "startup":    function() { if (!StartupService.loading && !StartupService.busy) StartupService.reload(); },
+            "datetime":   function() { if (!DateTimeService.loading && !DateTimeService.busy) DateTimeService.reload(); },
+            "sysinfo":    function() { if (!SystemService.loading) SystemService.reload(); },
+            "keyboard":   function() { if (!KeyboardService.loading && !KeyboardService.busy) KeyboardService.reload(); },
+            "backups":    function() { if (!BackupsService.loading && !BackupsService.busy) BackupsService.reload(); },
+            "user":       function() { if (!UserService.loading && !UserService.busy) UserService.reload(); }
+        };
+        let fn = reloaders[pid];
+        if (fn) fn();
     }
 
     onClosed: {
         if (win.reopening) {
             return;
         }
-        if (SettingsService.hasUnsavedChanges) {
-            SettingsService.discard();
-        }
-        if (QuickshellService.hasUnsavedChanges) {
-            QuickshellService.discard();
-        }
-        if (Deck.hasUnsavedTypography) {
-            Deck.discardTypography();
-        }
+        win.discardAllChanges();
         win.unsavedPromptOpen = false;
+        win._quitAfterSave = false;
         if (win.keepAlive) {
             win.visible = false;
         }
@@ -236,6 +387,7 @@ FloatingWindow {
         if (win.currentPage !== "bluetooth") {
             BluetoothService.stopScanIfActive();
         }
+        win._markVisited(win.currentPage);
         win._ensureServiceForPage(win.currentPage, false);
     }
 
@@ -275,23 +427,28 @@ FloatingWindow {
         if (win._quitAfterDiscard && !SettingsService.busy && !QuickshellService.busy) {
             win._quitAfterDiscard = false;
             _performClose();
+            return;
+        }
+        if (win._quitAfterSave && !win.anySaveBusy) {
+            if (!win.anyUnsavedChanges && !DisplayService.countdownActive && !InputService.countdownActive) {
+                win._quitAfterSave = false;
+                _performClose();
+            } else {
+                // Keep window open if a save failed or a 15s revert-guard confirmation is active
+                win._quitAfterSave = false;
+            }
         }
     }
 
-    Connections {
-        target: SettingsService
-        function onBusyChanged() { win._maybeCompleteDeferredQuit(); }
-    }
-
-    Connections {
-        target: QuickshellService
-        function onBusyChanged() { win._maybeCompleteDeferredQuit(); }
-    }
+    onAnySaveBusyChanged: win._maybeCompleteDeferredQuit()
 
     function _performClose() {
         reopenTimer.stop();
         win.reopening = false;
         win.unsavedPromptOpen = false;
+        win._quitAfterSave = false;
+        win._saveQueue = [];
+        win._saveQueueRunning = false;
         if (win.keepAlive) {
             win.visible = false;
         } else {
@@ -304,18 +461,7 @@ FloatingWindow {
             win.unsavedPromptOpen = true;
             return;
         }
-        var discardedAsync = false;
-        if (SettingsService.hasUnsavedChanges) {
-            SettingsService.discard();
-            discardedAsync = true;
-        }
-        if (QuickshellService.hasUnsavedChanges) {
-            QuickshellService.discard();
-            discardedAsync = true;
-        }
-        if (Deck.hasUnsavedTypography) {
-            Deck.discardTypography();
-        }
+        let discardedAsync = win.discardAllChanges();
         if (!win.keepAlive && (discardedAsync || SettingsService.busy || QuickshellService.busy)) {
             win.unsavedPromptOpen = false;
             win._quitAfterDiscard = true;
@@ -357,12 +503,15 @@ FloatingWindow {
             || StudioServices.EditService.dialogOpen
             || optionsPage.fontPickerOpen
             || !!(win._networkPage && win._networkPage.joinPromptOpen)
+            || !!(win._userPage && win._userPage.passwordModalOpen)
         focusItem: rootSurface.Window.activeFocusItem
     }
 
     Component.onCompleted: {
+        win._markVisited(win.currentPage);
         SettingsService.reload();
         QuickshellService.reload();
+        UserService.reload();
         if (win._preloadAllServices) {
             DisplayService.reload();
             InputService.reload();
@@ -372,14 +521,17 @@ FloatingWindow {
             ThemesService.reload(false);
             PowerService.reload(false);
             DefaultAppsService.reload();
+            StartupService.reload();
+            DateTimeService.reload();
             BackupsService.reload();
             KeyboardService.reload();
             SystemService.reload();
             win._serviceLoaded = ({
                 "appearance": true, "desktop": true, "quickshell": true, "display": true,
                 "input": true, "audio": true, "bluetooth": true, "network": true,
-                "themes": true, "power": true, "apps": true, "keyboard": true,
-                "backups": true, "sysinfo": true
+                "themes": true, "power": true, "apps": true, "startup": true,
+                "datetime": true, "keyboard": true, "backups": true, "sysinfo": true,
+                "user": true
             });
         } else {
             win._ensureServiceForPage(win.currentPage, false);
@@ -456,6 +608,10 @@ FloatingWindow {
                 return;
             }
             if (win.currentPage === "backups" && win._backupsPage && win._backupsPage.handleEscape()) {
+                event.accepted = true;
+                return;
+            }
+            if (win.currentPage === "user" && win._userPage && win._userPage.handleEscape()) {
                 event.accepted = true;
                 return;
             }
@@ -621,198 +777,39 @@ FloatingWindow {
                             }
                         }
 
-                        // Group 1: Desktop
-                        SidebarGroupHeader { title: "Desktop"; firstGroup: true }
+                        Repeater {
+                            model: win.sidebarModel
+                            delegate: Column {
+                                id: groupCol
+                                required property var modelData
+                                required property int index
+                                width: navCol.width
+                                spacing: 4
 
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰃟"
-                            text: "Appearance"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: (win.currentPage === "appearance" || win.currentPage === "desktop") && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "appearance";
-                            }
-                        }
+                                SidebarGroupHeader {
+                                    title: String(groupCol.modelData.group || "")
+                                    firstGroup: groupCol.index === 0
+                                }
 
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰏘"
-                            text: "Themes"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "themes" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "themes";
-                                ThemesService.reload(false);
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󱔓"
-                            text: "Quickshell"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "quickshell" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "quickshell";
-                            }
-                        }
-
-                        // Group 2: Hardware & Network
-                        SidebarGroupHeader { title: "Hardware & Network" }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰍹"
-                            text: "Display"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "display" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "display";
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰌌"
-                            text: "Input"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "input" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "input";
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰕾"
-                            text: "Audio"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "audio" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "audio";
-                                AudioService.reload(false);
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰖩"
-                            text: "Network"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "network" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "network";
-                                NetworkService.reload(false);
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰂯"
-                            text: "Bluetooth"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "bluetooth" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "bluetooth";
-                                BluetoothService.reload(false);
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰁹"
-                            text: "Power"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "power" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "power";
-                                PowerService.reload(false);
-                            }
-                        }
-
-                        // Group 3: System
-                        SidebarGroupHeader { title: "System" }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰀻"
-                            text: "Apps & Startup"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: (win.currentPage === "apps" || win.currentPage === "startup") && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "apps";
-                                DefaultAppsService.reload();
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰌌"
-                            text: "Keyboard Shortcuts"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: win.currentPage === "keyboard" && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "keyboard";
-                            }
-                        }
-
-                        SidebarItem {
-                            width: parent.width
-                            icon: "󰋼"
-                            text: "System"
-                            compactRail: win.compactRail
-                            showRailTooltip: false
-                            active: (win.currentPage === "sysinfo" || win.currentPage === "datetime" || win.currentPage === "backups") && globalSearch.text.trim().length === 0
-                            onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
-                            onClicked: {
-                                globalSearch.text = "";
-                                win.railSearchExpanded = false;
-                                win.currentPage = "sysinfo";
+                                Repeater {
+                                    model: groupCol.modelData.items || []
+                                    delegate: SidebarItem {
+                                        id: navBtn
+                                        required property var modelData
+                                        width: groupCol.width
+                                        icon: String(navBtn.modelData.icon || "")
+                                        text: String(navBtn.modelData.label || "")
+                                        compactRail: win.compactRail
+                                        showRailTooltip: false
+                                        active: !win.searchActive && (navBtn.modelData.matches || []).indexOf(win.currentPage) !== -1
+                                        onRailHoverState: function(h, lbl, src) { win._updateRailTip(h, lbl, src); }
+                                        onClicked: {
+                                            globalSearch.text = "";
+                                            win.railSearchExpanded = false;
+                                            win.currentPage = String(navBtn.modelData.id || "appearance");
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -825,30 +822,43 @@ FloatingWindow {
                 width: parent.width - sidebarRect.width
                 height: parent.height
 
+                SearchResultsPage {
+                    id: searchResultsPage
+                    anchors.fill: parent
+                    visible: win.searchActive
+                    query: globalSearch.text
+                    onOpenResult: function(pageId, subTab) {
+                        globalSearch.text = "";
+                        win.railSearchExpanded = false;
+                        win.navigateToSubPage(pageId, subTab);
+                    }
+                }
+
                 OptionsPage {
                     id: optionsPage
                     anchors.fill: parent
-                    visible: globalSearch.text.trim().length > 0 || win.currentPage === "appearance" || win.currentPage === "desktop"
+                    visible: !win.searchActive && (win.currentPage === "appearance" || win.currentPage === "desktop")
                     section: win.currentPage === "desktop" ? "desktop" : "appearance"
                     pageTitle: win.currentPage === "desktop" ? "Desktop Behavior" : "Appearance"
-                    searchQuery: globalSearch.text
+                    searchQuery: ""
                 }
 
                 Loader {
                     id: quickshellPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "quickshell"
-                    visible: active
+                    active: win._isPageActive("quickshell")
+                    visible: !win.searchActive && win.currentPage === "quickshell"
                     source: "pages/QuickshellPage.qml"
+                    onLoaded: win._applyPendingSubTab(item)
                 }
 
                 Loader {
                     id: displayPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "display"
-                    visible: active
+                    active: win._isPageActive("display")
+                    visible: !win.searchActive && win.currentPage === "display"
                     source: "pages/DisplayPage.qml"
                 }
 
@@ -856,17 +866,18 @@ FloatingWindow {
                     id: inputPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "input"
-                    visible: active
+                    active: win._isPageActive("input")
+                    visible: !win.searchActive && win.currentPage === "input"
                     source: "pages/InputPage.qml"
+                    onLoaded: win._applyPendingSubTab(item)
                 }
 
                 Loader {
                     id: audioPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "audio"
-                    visible: active
+                    active: win._isPageActive("audio")
+                    visible: !win.searchActive && win.currentPage === "audio"
                     source: "pages/AudioPage.qml"
                 }
 
@@ -874,8 +885,8 @@ FloatingWindow {
                     id: bluetoothPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "bluetooth"
-                    visible: active
+                    active: win._isPageActive("bluetooth")
+                    visible: !win.searchActive && win.currentPage === "bluetooth"
                     source: "pages/BluetoothPage.qml"
                 }
 
@@ -883,26 +894,28 @@ FloatingWindow {
                     id: networkPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "network"
-                    visible: active
+                    active: win._isPageActive("network")
+                    visible: !win.searchActive && win.currentPage === "network"
                     source: "pages/NetworkPage.qml"
+                    onLoaded: win._applyPendingSubTab(item)
                 }
 
                 Loader {
                     id: themesPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "themes"
-                    visible: active
+                    active: win._isPageActive("themes")
+                    visible: !win.searchActive && win.currentPage === "themes"
                     source: "pages/ThemesPage.qml"
+                    onLoaded: win._applyPendingSubTab(item)
                 }
 
                 Loader {
                     id: powerPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "power"
-                    visible: active
+                    active: win._isPageActive("power")
+                    visible: !win.searchActive && win.currentPage === "power"
                     source: "pages/PowerPage.qml"
                 }
 
@@ -910,8 +923,8 @@ FloatingWindow {
                     id: defaultAppsPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "apps"
-                    visible: active
+                    active: win._isPageActive("apps")
+                    visible: !win.searchActive && win.currentPage === "apps"
                     source: "pages/DefaultAppsPage.qml"
                 }
 
@@ -925,15 +938,10 @@ FloatingWindow {
                     id: startupPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "startup"
-                    visible: active
+                    active: win._isPageActive("startup")
+                    visible: !win.searchActive && win.currentPage === "startup"
                     source: "pages/StartupPage.qml"
-                    onLoaded: {
-                        if (item && win.pendingSubTab.length > 0 && item.hasOwnProperty("activeSubTab")) {
-                            item.activeSubTab = win.pendingSubTab;
-                            win.pendingSubTab = "";
-                        }
-                    }
+                    onLoaded: win._applyPendingSubTab(item)
                 }
 
                 Connections {
@@ -946,8 +954,8 @@ FloatingWindow {
                     id: dateTimePageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "datetime"
-                    visible: active
+                    active: win._isPageActive("datetime")
+                    visible: !win.searchActive && win.currentPage === "datetime"
                     source: "pages/DateTimePage.qml"
                 }
 
@@ -961,15 +969,10 @@ FloatingWindow {
                     id: systemPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "sysinfo"
-                    visible: active
+                    active: win._isPageActive("sysinfo")
+                    visible: !win.searchActive && win.currentPage === "sysinfo"
                     source: "pages/SystemPage.qml"
-                    onLoaded: {
-                        if (item && win.pendingSubTab.length > 0 && item.hasOwnProperty("activeSubTab")) {
-                            item.activeSubTab = win.pendingSubTab;
-                            win.pendingSubTab = "";
-                        }
-                    }
+                    onLoaded: win._applyPendingSubTab(item)
                 }
 
                 Connections {
@@ -982,8 +985,8 @@ FloatingWindow {
                     id: keyboardPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "keyboard"
-                    visible: active
+                    active: win._isPageActive("keyboard")
+                    visible: !win.searchActive && win.currentPage === "keyboard"
                     source: "pages/KeyboardPage.qml"
                 }
 
@@ -991,8 +994,8 @@ FloatingWindow {
                     id: backupsPageLoader
                     anchors.fill: parent
                     asynchronous: false
-                    active: globalSearch.text.trim().length === 0 && win.currentPage === "backups"
-                    visible: active
+                    active: win._isPageActive("backups")
+                    visible: !win.searchActive && win.currentPage === "backups"
                     source: "pages/BackupsPage.qml"
                 }
 
@@ -1000,6 +1003,15 @@ FloatingWindow {
                     target: backupsPageLoader.item
                     ignoreUnknownSignals: true
                     function onNavigateRequested(pageId, subTab) { win.navigateToSubPage(pageId, subTab); }
+                }
+
+                Loader {
+                    id: userPageLoader
+                    anchors.fill: parent
+                    asynchronous: false
+                    active: win._isPageActive("user")
+                    visible: !win.searchActive && win.currentPage === "user"
+                    source: "pages/UserPage.qml"
                 }
             }
         }
@@ -1009,11 +1021,11 @@ FloatingWindow {
             id: globalSearch
             z: 40
             visible: !win.compactRail || win.railSearchExpanded || text.length > 0
-            x: win.compactRail ? (sidebarRect.width + Deck.space8) : (sidebarRect.x + Deck.space12)
-            y: Deck.space12 + brandRow.height + Deck.space12
+            x: win.compactRail ? (sidebarRect.width + Deck.space8) : (sidebarRect.x + Deck.space16)
+            y: Deck.space16 + brandRow.height + Deck.space16
             width: win.compactRail
                 ? Math.min(280, Math.max(180, rootSurface.width - sidebarRect.width - Deck.space16))
-                : (sidebarRect.width - Deck.space12 * 2)
+                : (sidebarRect.width - Deck.space16 * 2)
             height: 34
             placeholder: "Search settings..."
         }
@@ -1084,7 +1096,7 @@ FloatingWindow {
                     width: unsavedInner.stacked
                         ? unsavedInner.width
                         : Math.max(0, unsavedInner.width - unsavedInner.actionsNaturalW - Deck.space12)
-                    text: "You have unsaved changes (live preview active)."
+                    text: win.unsavedSummaryText
                     font.family: Deck.smallFontFamily
                     font.pixelSize: Deck.fontSizeSmall
                     color: Deck.warning
@@ -1104,25 +1116,17 @@ FloatingWindow {
                         id: discardBtn
                         text: "Discard"
                         compact: true
-                        enabled: !SettingsService.busy && !QuickshellService.busy
-                        onClicked: {
-                            if (SettingsService.hasUnsavedChanges) SettingsService.discard();
-                            if (QuickshellService.hasUnsavedChanges) QuickshellService.discard();
-                            if (Deck.hasUnsavedTypography) Deck.discardTypography();
-                        }
+                        enabled: !win.anySaveBusy && !win.anyCountdownActive
+                        onClicked: win.discardAllChanges()
                     }
 
                     ActionButton {
                         id: saveBtn
-                        text: (SettingsService.busy || QuickshellService.busy) ? "Saving..." : "Save"
+                        text: win.saveButtonLabel
                         variant: "accent"
                         compact: true
-                        enabled: !SettingsService.busy && !QuickshellService.busy && (!SettingsService.hasUnsavedChanges || SettingsService.includeInstalled)
-                        onClicked: {
-                            if (SettingsService.hasUnsavedChanges) SettingsService.save();
-                            if (QuickshellService.hasUnsavedChanges) QuickshellService.save();
-                            if (Deck.hasUnsavedTypography) Deck.commitTypography();
-                        }
+                        enabled: win.canSaveAll
+                        onClicked: win.saveAllChanges(false)
                     }
                 }
             }
@@ -1135,19 +1139,10 @@ FloatingWindow {
             property string lastText: ""
 
             Connections {
-                target: SettingsService
-                function onStatusMessageChanged() {
-                    if (SettingsService.statusMessage.length > 0) {
-                        statusToast.lastText = SettingsService.statusMessage;
-                    }
-                }
-            }
-
-            Connections {
-                target: QuickshellService
-                function onStatusMessageChanged() {
-                    if (QuickshellService.statusMessage.length > 0) {
-                        statusToast.lastText = QuickshellService.statusMessage;
+                target: win
+                function onActiveStatusMessageChanged() {
+                    if (win.activeStatusMessage.length > 0) {
+                        statusToast.lastText = win.activeStatusMessage;
                     }
                 }
             }
@@ -1203,6 +1198,9 @@ FloatingWindow {
                 onClicked: {
                     SettingsService.statusMessage = "";
                     QuickshellService.statusMessage = "";
+                    UserService.statusMessage = "";
+                    DateTimeService.statusMessage = "";
+                    PowerService.statusMessage = "";
                 }
             }
         }
@@ -1218,7 +1216,7 @@ FloatingWindow {
 
             Rectangle {
                 anchors.centerIn: parent
-                width: Math.min(420, parent.width - Deck.space24)
+                width: Math.min(460, parent.width - Deck.space24)
                 height: promptCol.implicitHeight + 36
                 radius: Deck.radius
                 color: Deck.surface
@@ -1243,7 +1241,7 @@ FloatingWindow {
 
                     Text {
                         width: parent.width
-                        text: "Discard live preview changes and close, or keep editing?"
+                        text: win.unsavedSummaryText + " Save before closing, discard them, or keep editing?"
                         font.family: Deck.fontFamily
                         font.pixelSize: Deck.fontSizeSmall
                         color: Deck.muted
@@ -1254,6 +1252,14 @@ FloatingWindow {
                         width: parent.width
                         layoutDirection: Qt.RightToLeft
                         spacing: 8
+
+                        ActionButton {
+                            text: win.anyRevertGuardPending ? "Apply & Keep Open" : "Save & Close"
+                            variant: "accent"
+                            compact: true
+                            enabled: win.canSaveAll
+                            onClicked: win.saveAllChanges(!win.anyRevertGuardPending)
+                        }
 
                         ActionButton {
                             text: "Discard & Close"

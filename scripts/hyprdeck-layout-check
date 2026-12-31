@@ -42,6 +42,7 @@ PAGE_EXPECTED_MAX_WIDTH = {
     "themes": 740,
     "power": 740,
     "sysinfo": 740,
+    "user": 740,
     "bluetooth": 840,
     "network": 840,
     "keyboard": 1020,
@@ -78,6 +79,7 @@ SETTINGS_PROBES = (
     ("power", "sleep", False, False, "power:sleep"),
     ("apps", "", False, False, "apps"),
     ("sysinfo", "", False, False, "sysinfo"),
+    ("user", "", False, False, "user"),
     ("keyboard", "", False, False, "keyboard"),
     ("backups", "", False, False, "backups"),
 )

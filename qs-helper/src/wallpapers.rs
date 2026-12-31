@@ -184,7 +184,8 @@ fn color_distance_sq(a: (u8, u8, u8), b: (u8, u8, u8)) -> i32 {
 }
 
 fn select_palette_colors(raw_hexes: &[String], fallback_accent: &str) -> Vec<String> {
-    let mut scored: Vec<(f32, f32, (u8, u8, u8), String)> = Vec::new();
+    type ScoredColor = (f32, f32, (u8, u8, u8), String);
+    let mut scored: Vec<ScoredColor> = Vec::new();
     let mut seen_rgb: HashSet<(u8, u8, u8)> = HashSet::new();
 
     for raw in raw_hexes {

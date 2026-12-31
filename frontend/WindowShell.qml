@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import "theme"
 import "services"
@@ -203,9 +202,8 @@ FloatingWindow {
                     // App Brand Header
                     Row {
                         spacing: 10
-                        anchors.horizontalCenter: win.compactRail ? parent.horizontalCenter : undefined
-                        anchors.left: win.compactRail ? undefined : parent.left
-                        anchors.right: win.compactRail ? undefined : parent.right
+                        width: win.compactRail ? 32 : parent.width
+                        x: win.compactRail ? Math.round((parent.width - width) / 2) : 0
 
                         Rectangle {
                             width: 32

@@ -626,8 +626,10 @@ pub fn cmd_themes(args: &[String]) -> i32 {
     match sub {
         "state" => cmd_themes_state(),
         "wallpaper-open" => cmd_wallpaper_open(),
+        "dynamic-icons" => crate::theme_extras::cmd_dynamic_icons(&args[1..]),
+        "preview" => crate::theme_extras::cmd_theme_preview(&args[1..]),
         _ => {
-            eprintln!("Usage: hyprdeck-qs-helper themes <state|wallpaper-open>");
+            eprintln!("Usage: hyprdeck-qs-helper themes <state|wallpaper-open|dynamic-icons|preview>");
             2
         }
     }

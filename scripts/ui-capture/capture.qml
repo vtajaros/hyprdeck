@@ -27,7 +27,7 @@ Window {
         z: 90
     }
 
-    readonly property string rootDir: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string rootDir: Deck.rootPath
 
     Timer {
         id: stepTimer

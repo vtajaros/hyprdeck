@@ -7,8 +7,8 @@ import "../theme"
 Singleton {
     id: root
 
-    readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
-    readonly property string qsDataDir: (Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")) + "/quickshell/data"
+    readonly property string homeDir: Deck.homeDir
+    readonly property string qsDataDir: Deck.configDir + "/quickshell/data"
     readonly property string qsSettingsPath: qsDataDir + "/quickshell-settings.json"
     readonly property string profilesPath: qsDataDir + "/quickshell-profiles.json"
     readonly property string calSettingsPath: qsDataDir + "/calendar-settings.json"
@@ -567,7 +567,7 @@ Singleton {
 
     Process {
         id: ytCacheClearProc
-        readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews"
+        readonly property string cacheDir: Deck.cacheDir + "/quickshell/yt-previews"
         command: [
             "sh", "-c",
             "rm -f \"$1\"/*.webp \"$1\"/*.gif \"$1\"/*.skip \"$1\"/*.sec \"$1\"/*.lock 2>/dev/null || true",
@@ -581,8 +581,8 @@ Singleton {
 
     Process {
         id: ytCacheSizeProc
-        readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (root.homeDir + "/.cache")) + "/quickshell/yt-previews"
-        readonly property string pinManifest: (Quickshell.env("XDG_CONFIG_HOME") || (root.homeDir + "/.config")) + "/quickshell/data/yt-pinned.json"
+        readonly property string cacheDir: Deck.cacheDir + "/quickshell/yt-previews"
+        readonly property string pinManifest: Deck.configDir + "/quickshell/data/yt-pinned.json"
         command: [
             "sh", "-c",
             "d=\"$1\"; m=\"$2\"; " +

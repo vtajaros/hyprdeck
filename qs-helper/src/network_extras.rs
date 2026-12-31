@@ -2,7 +2,7 @@ use crate::network_ops::{sanitize_error_pub, validate_uuid};
 use crate::network_state::{
     probe_network_state, run_nmcli, split_nmcli_terse_line, NetConnection, NetDevice,
 };
-use crate::util::{atomic_write_bytes, run_cmd_timeout, xdg_state_home};
+use crate::util::{atomic_write_bytes, run_cmd_timeout, wait_child_with_timeout, xdg_state_home};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -527,8 +527,86 @@ pub(crate) fn base64_encode(input: &[u8]) -> String {
     out
 }
 
+fn build_hotspot_psk_edit_script(password: &str) -> String {
+    format!("set wifi-sec.key-mgmt wpa-psk\nset wifi-sec.psk {password}\nsave persistent\nquit\n")
+}
+
+fn nmcli_edit_output_has_error(stdout: &str, stderr: &str) -> Option<String> {
+    for src in [stderr, stdout] {
+        for line in src.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("Error:") || trimmed.starts_with("Error ") {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn set_hotspot_psk_via_stdin(uuid: &str, password: &str) -> Result<(), String> {
+    use std::io::Write;
+
+    let mut child = Command::new("nmcli")
+        .args(["connection", "edit", "uuid", uuid])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to launch nmcli connection editor: {e}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let mut script = build_hotspot_psk_edit_script(password).into_bytes();
+        let write_res = stdin.write_all(&script);
+        script.fill(0);
+        write_res.map_err(|e| {
+            sanitize_error_pub(&format!("Failed writing hotspot PSK to nmcli: {e}"), password)
+        })?;
+    }
+
+    let out_handle = child.stdout.take().map(|mut s| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = s.read_to_end(&mut buf);
+            buf
+        })
+    });
+    let err_handle = child.stderr.take().map(|mut s| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = s.read_to_end(&mut buf);
+            buf
+        })
+    });
+
+    let status = wait_child_with_timeout(&mut child, Duration::from_secs(10))
+        .map_err(|e| sanitize_error_pub(&format!("Failed waiting for nmcli: {e}"), password))?;
+    let out_bytes = out_handle.and_then(|h| h.join().ok()).unwrap_or_default();
+    let err_bytes = err_handle.and_then(|h| h.join().ok()).unwrap_or_default();
+    let stdout = String::from_utf8_lossy(&out_bytes);
+    let stderr = String::from_utf8_lossy(&err_bytes);
+
+    let Some(st) = status else {
+        return Err("Timed out configuring Hotspot WPA password.".to_string());
+    };
+
+    if !st.success() {
+        let raw = if !stderr.trim().is_empty() { stderr.trim() } else { stdout.trim() };
+        let msg = if !raw.is_empty() {
+            sanitize_error_pub(raw, password)
+        } else {
+            "Failed to configure Hotspot WPA password.".to_string()
+        };
+        return Err(msg);
+    }
+
+    if let Some(err_line) = nmcli_edit_output_has_error(&stdout, &stderr) {
+        return Err(sanitize_error_pub(&err_line, password));
+    }
+    Ok(())
+}
+
 fn ensure_hotspot_profile(wifi_dev: &str, cfg: &HotspotConfig, existing_uuid: &str) -> Result<String, String> {
-    if !existing_uuid.is_empty() {
+    let uuid = if !existing_uuid.is_empty() {
         let (ok, _, err) = run_nmcli(
             &[
                 "connection",
@@ -549,10 +627,6 @@ fn ensure_hotspot_profile(wifi_dev: &str, cfg: &HotspotConfig, existing_uuid: &s
                 "shared",
                 "ipv6.method",
                 "ignore",
-                "wifi-sec.key-mgmt",
-                "wpa-psk",
-                "wifi-sec.psk",
-                &cfg.password,
             ],
             Duration::from_secs(10),
         );
@@ -564,54 +638,54 @@ fn ensure_hotspot_profile(wifi_dev: &str, cfg: &HotspotConfig, existing_uuid: &s
             };
             return Err(msg);
         }
-        return Ok(existing_uuid.to_string());
-    }
+        existing_uuid.to_string()
+    } else {
+        let (ok, _, err) = run_nmcli(
+            &[
+                "connection",
+                "add",
+                "type",
+                "wifi",
+                "ifname",
+                wifi_dev,
+                "con-name",
+                "Hotspot",
+                "autoconnect",
+                "no",
+                "ssid",
+                &cfg.ssid,
+                "--",
+                "802-11-wireless.mode",
+                "ap",
+                "802-11-wireless.band",
+                &cfg.band,
+                "ipv4.method",
+                "shared",
+                "ipv6.method",
+                "ignore",
+            ],
+            Duration::from_secs(10),
+        );
+        if !ok {
+            let msg = if !err.trim().is_empty() {
+                sanitize_error_pub(err.trim(), &cfg.password)
+            } else {
+                "Failed to create Hotspot profile.".to_string()
+            };
+            return Err(msg);
+        }
 
-    let (ok, _, err) = run_nmcli(
-        &[
-            "connection",
-            "add",
-            "type",
-            "wifi",
-            "ifname",
-            wifi_dev,
-            "con-name",
-            "Hotspot",
-            "autoconnect",
-            "no",
-            "ssid",
-            &cfg.ssid,
-            "--",
-            "802-11-wireless.mode",
-            "ap",
-            "802-11-wireless.band",
-            &cfg.band,
-            "ipv4.method",
-            "shared",
-            "ipv6.method",
-            "ignore",
-            "wifi-sec.key-mgmt",
-            "wpa-psk",
-            "wifi-sec.psk",
-            &cfg.password,
-        ],
-        Duration::from_secs(10),
-    );
-    if !ok {
-        let msg = if !err.trim().is_empty() {
-            sanitize_error_pub(err.trim(), &cfg.password)
-        } else {
-            "Failed to create Hotspot profile.".to_string()
-        };
-        return Err(msg);
-    }
+        let st = probe_network_state();
+        st.connections
+            .iter()
+            .find(|c| c.conn_type == "802-11-wireless" && (c.is_hotspot || c.name == "Hotspot"))
+            .map(|c| c.uuid.clone())
+            .ok_or_else(|| "Hotspot profile created but UUID not found.".to_string())?
+    };
 
-    let st = probe_network_state();
-    st.connections
-        .iter()
-        .find(|c| c.conn_type == "802-11-wireless" && (c.is_hotspot || c.name == "Hotspot"))
-        .map(|c| c.uuid.clone())
-        .ok_or_else(|| "Hotspot profile created but UUID not found.".to_string())
+    // Set WPA PSK via stdin so the secret never appears in /proc/<pid>/cmdline.
+    set_hotspot_psk_via_stdin(&uuid, &cfg.password)?;
+    Ok(uuid)
 }
 
 fn op_hotspot_start() -> i32 {
@@ -728,6 +802,8 @@ fn op_hotspot_config() -> i32 {
 }
 
 fn op_hotspot_qr() -> i32 {
+    use std::io::Write;
+
     let mut cfg = load_hotspot_config();
     if cfg.password.len() < 8 {
         cfg.password = generate_hotspot_password();
@@ -738,14 +814,29 @@ fn op_hotspot_qr() -> i32 {
         escape_wifi_qr_field(&cfg.ssid),
         escape_wifi_qr_field(&cfg.password)
     );
-    let output = Command::new("qrencode")
+    let mut child = match Command::new("qrencode")
         .args(["-t", "SVG", "-m", "2", "-o", "-"])
-        .arg(&payload)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .output();
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return emit(
+                json!({"ok": false, "data_uri": "", "error": format!("qrencode unavailable: {e}")}),
+                false,
+            );
+        }
+    };
 
+    if let Some(mut stdin) = child.stdin.take() {
+        let mut bytes = payload.into_bytes();
+        let _ = stdin.write_all(&bytes);
+        bytes.fill(0);
+    }
+
+    let output = child.wait_with_output();
     match output {
         Ok(out) if out.status.success() && !out.stdout.is_empty() => {
             let b64 = base64_encode(&out.stdout);
@@ -756,7 +847,7 @@ fn op_hotspot_qr() -> i32 {
             )
         }
         Ok(out) => {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let err = sanitize_error_pub(String::from_utf8_lossy(&out.stderr).trim(), &cfg.password);
             emit(
                 json!({"ok": false, "data_uri": "", "error": if err.is_empty() { "qrencode failed".into() } else { err }}),
                 false,
@@ -1125,5 +1216,16 @@ mod tests {
         assert_eq!(detect_vpn_import_type(Path::new("/tmp/work.ovpn")).unwrap(), "openvpn");
         assert_eq!(detect_vpn_import_type(Path::new("/tmp/wg0.conf")).unwrap(), "wireguard");
         assert!(detect_vpn_import_type(Path::new("/tmp/foo.txt")).is_err());
+    }
+
+    #[test]
+    fn builds_hotspot_psk_stdin_script() {
+        let script = build_hotspot_psk_edit_script("Pass 123!@#");
+        assert_eq!(
+            script,
+            "set wifi-sec.key-mgmt wpa-psk\nset wifi-sec.psk Pass 123!@#\nsave persistent\nquit\n"
+        );
+        assert!(nmcli_edit_output_has_error("Connection saved.", "").is_none());
+        assert!(nmcli_edit_output_has_error("Error: failed to set 'psk' property.", "").is_some());
     }
 }

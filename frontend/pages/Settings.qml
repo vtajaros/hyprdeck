@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import Quickshell
 import "../theme"
 import "../services"
 import "../components"

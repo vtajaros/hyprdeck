@@ -54,17 +54,7 @@ now_ms() { echo $(( $(date +%s%N) / 1000000 )); }
 settings_running() { pgrep -f "$MATCH_PATTERN" >/dev/null 2>&1; }
 
 window_mapped() {
-    hyprctl clients -j 2>/dev/null | HYPRDECK_T="$SETTINGS_WINDOW_TITLE" HYPRDECK_C="$SETTINGS_WINDOW_CLASS" python3 -c '
-import json, os, sys
-try:
-    clients = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-t, c = os.environ["HYPRDECK_T"], os.environ["HYPRDECK_C"]
-sys.exit(0 if any(
-    isinstance(x, dict) and x.get("title") == t and x.get("class") == c
-    and x.get("mapped", True) for x in clients) else 1)
-'
+    hyprdeck_window_mapped "$SETTINGS_WINDOW_TITLE" "$SETTINGS_WINDOW_CLASS"
 }
 
 poll_state() {

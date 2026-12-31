@@ -505,6 +505,7 @@ fn render_devices_section(rules: &BTreeMap<String, Map<String, Value>>) -> Resul
     Ok(lines.join("\n"))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn apply_input_changes(
     payload: &Value,
     config_dir: &Path,

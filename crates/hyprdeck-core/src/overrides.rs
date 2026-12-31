@@ -33,8 +33,10 @@ pub fn render_config_call(nested_obj: &Value) -> Result<String, String> {
     Ok(format!("hl.config({})", serialize_lua_value(nested_obj)?))
 }
 
-fn scan_sections(text: &str) -> Result<BTreeMap<String, (usize, usize, usize, usize)>, String> {
-    let mut sections: BTreeMap<String, (usize, usize, usize, usize)> = BTreeMap::new();
+type SectionSpan = (usize, usize, usize, usize);
+
+fn scan_sections(text: &str) -> Result<BTreeMap<String, SectionSpan>, String> {
+    let mut sections: BTreeMap<String, SectionSpan> = BTreeMap::new();
     let mut open_name: Option<String> = None;
     let mut open_block_start = 0usize;
     let mut open_body_start = 0usize;

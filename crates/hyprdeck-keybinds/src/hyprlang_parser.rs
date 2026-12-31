@@ -73,7 +73,7 @@ pub fn expand_variables(text: &str, variables: &HashMap<String, String>) -> (Str
         return (text.to_string(), Vec::new());
     }
     let mut sorted_vars: Vec<&String> = variables.keys().collect();
-    sorted_vars.sort_by(|a, b| b.len().cmp(&a.len()));
+    sorted_vars.sort_by_key(|a| std::cmp::Reverse(a.len()));
 
     let mut unresolved = Vec::new();
     let mut out = String::with_capacity(text.len());

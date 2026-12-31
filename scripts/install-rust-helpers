@@ -21,11 +21,12 @@ mkdir -p "$DEST_DIR"
 
 echo "Building HyprDeck Rust workspace (release)..."
 cargo build --release --manifest-path "$REPO_ROOT/Cargo.toml" \
-    -p hyprdeck-weather -p hyprdeck-qs-helper -p hyprdeck-cli
+    -p hyprdeck-weather -p hyprdeck-cli
 
 install -m 0755 "$REPO_ROOT/target/release/hyprdeck-weather" "$DEST_DIR/hyprdeck-weather"
-install -m 0755 "$REPO_ROOT/target/release/hyprdeck-qs-helper" "$DEST_DIR/hyprdeck-qs-helper"
 install -m 0755 "$REPO_ROOT/target/release/hyprdeck-cli" "$DEST_DIR/hyprdeck-cli"
+# Multi-call symlink: invoking hyprdeck-cli as hyprdeck-qs-helper dispatches helper subcommands
+ln -sfn hyprdeck-cli "$DEST_DIR/hyprdeck-qs-helper"
 
 echo "Installed Rust binaries to $DEST_DIR:"
-ls -lh "$DEST_DIR/hyprdeck-weather" "$DEST_DIR/hyprdeck-qs-helper" "$DEST_DIR/hyprdeck-cli"
+ls -lh "$DEST_DIR/hyprdeck-weather" "$DEST_DIR/hyprdeck-cli" "$DEST_DIR/hyprdeck-qs-helper"

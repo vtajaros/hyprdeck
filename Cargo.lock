@@ -484,6 +484,7 @@ dependencies = [
  "clap",
  "hyprdeck-core",
  "hyprdeck-keybinds",
+ "hyprdeck-qs-helper",
  "hyprdeck-settings",
  "serde_json",
 ]
@@ -520,10 +521,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "hyprdeck-priv-helper"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "hyprdeck-qs-helper"
 version = "0.1.0"
 dependencies = [
  "hyprdeck-core",
+ "libc",
  "md-5",
  "percent-encoding",
  "regex",

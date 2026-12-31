@@ -517,8 +517,8 @@ mod tests {
 
     #[test]
     fn parses_modes_and_manual_pair_hints() {
-        assert_eq!(parse_bool_mode("on").unwrap(), true);
-        assert_eq!(parse_bool_mode("OFF").unwrap(), false);
+        assert!(parse_bool_mode("on").unwrap());
+        assert!(!parse_bool_mode("OFF").unwrap());
         assert!(parse_bool_mode("maybe").is_err());
 
         assert!(needs_manual_pairing_hint("RequestConfirmation: Confirm passkey 123456"));

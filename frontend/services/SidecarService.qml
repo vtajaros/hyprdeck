@@ -14,7 +14,7 @@ Singleton {
     property int overrideCount: 0
     property int orphanCount: 0
 
-    readonly property string rootPath: Deck.env("ROOT") || (Quickshell.env("HOME") + "/Shared/Projects/hyprdeck")
+    readonly property string rootPath: Deck.rootPath
 
     property var _queue: []
     property var _currentTask: null

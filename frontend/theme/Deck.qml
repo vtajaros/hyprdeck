@@ -24,14 +24,22 @@ Singleton {
     // Note: In-memory selection only for now; not persisted to disk.
     property string themeMode: "system"
 
+    // Platform paths (single source of truth; isolates Quickshell.env for future native Qt6 migration)
+    readonly property string homeDir: Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")
+    readonly property string configDir: Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")
+    readonly property string cacheDir: Quickshell.env("XDG_CACHE_HOME") || (homeDir + "/.cache")
+    readonly property string rootPath: env("ROOT") || (homeDir + "/Shared/Projects/hyprdeck")
+
     // Overridable colors.json path for isolated tests
     readonly property string colorsPath: env("THEME_COLORS_PATH")
-        || (Quickshell.env("HOME") + "/.config/quickshell/theme/colors.json")
-    readonly property string _scriptsDir: (Quickshell.env("XDG_CONFIG_HOME")
-        || ((Quickshell.env("HOME") || (Quickshell.env("USER") ? ("/home/" + Quickshell.env("USER")) : "")) + "/.config"))
-        + "/quickshell/scripts"
+        || (configDir + "/quickshell/theme/colors.json")
+    readonly property string _scriptsDir: configDir + "/quickshell/scripts"
     readonly property string helperBin: env("HELPER_BIN") || (_scriptsDir + "/hyprdeck-qs-helper")
     readonly property string cliBin: env("CLI_BIN") || (_scriptsDir + "/hyprdeck-cli")
+
+    function execDetached(cmd) {
+        Quickshell.execDetached(cmd);
+    }
 
     // Internal state for atomic-replace diffing & partial-write protection
     property string _lastAppliedRaw: ""
@@ -117,9 +125,10 @@ Singleton {
     // Typography & persistent UI settings
     readonly property var fontFamilies: [fontFamily, iconFontFamily, "monospace"]
     readonly property string uiSettingsPath: env("UI_SETTINGS_PATH")
-        || (Quickshell.env("HOME") + "/.config/hyprdeck/ui-settings.json")
+        || (configDir + "/hyprdeck/ui-settings.json")
     property string _lastAppliedUiSettingsRaw: ""
     property bool _pendingUiSave: false
+    readonly property bool typographySaving: uiSaveDebounce.running || uiSaveProc.running
     property bool hasUnsavedTypography: false
     property var _typographyBackup: null
 
@@ -435,7 +444,8 @@ Singleton {
     function commitTypography() {
         root._typographyBackup = null;
         root.hasUnsavedTypography = false;
-        uiSaveDebounce.restart();
+        uiSaveDebounce.stop();
+        root._flushUiSettingsSave();
     }
 
     function discardTypography() {

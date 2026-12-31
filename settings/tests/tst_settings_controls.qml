@@ -3,6 +3,7 @@ import QtTest
 import "../components"
 import "../shared_components"
 import "../theme"
+import "../components/GlobalSearchIndex.js" as GlobalSearchIndex
 
 TestCase {
     id: tc
@@ -933,5 +934,27 @@ TestCase {
         compare(lidOpts[1].label, "Lock");
         compare(lidOpts[2].value, "ignore");
         compare(lidOpts[2].label, "Do Nothing");
+    }
+
+    function test_global_search_index_matches_pages_keywords_and_options() {
+        let empty = GlobalSearchIndex.searchAll("   ", []);
+        compare(empty.pages.length, 0);
+        compare(empty.options.length, 0);
+
+        let wifi = GlobalSearchIndex.searchAll("hotspot qr", []);
+        verify(wifi.pages.length >= 1);
+        compare(wifi.pages[0].pageId, "network");
+
+        let userHits = GlobalSearchIndex.searchAll("sudo password", []);
+        verify(userHits.pages.length >= 1);
+        compare(userHits.pages[0].pageId, "user");
+
+        let sampleOpts = [
+            { id: "general.gaps_in", label: "Inner Gaps", description: "Spacing between tiled windows", group: "Gaps", section: "desktop" },
+            { id: "decoration.rounding", label: "Corner Rounding", description: "Window corner radius", group: "Corners", section: "appearance" }
+        ];
+        let borderRes = GlobalSearchIndex.searchAll("rounding", sampleOpts);
+        compare(borderRes.options.length, 1);
+        compare(borderRes.options[0].id, "decoration.rounding");
     }
 }

@@ -9,6 +9,7 @@ pub mod include_block;
 pub mod live_cmd;
 pub mod lua_encode;
 pub mod overrides;
+pub mod priv_helper;
 pub mod revert_guard;
 pub mod revert_watchdog;
 pub mod transaction;

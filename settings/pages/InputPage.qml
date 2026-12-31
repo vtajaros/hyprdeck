@@ -242,25 +242,6 @@ Item {
                 enabled: !InputService.busy && !InputService.countdownActive
                 onClicked: InputService.reload()
             }
-
-            ActionButton {
-                text: "Discard"
-                compact: true
-                visible: InputService.hasDraftChanges
-                enabled: !InputService.busy && !InputService.countdownActive
-                onClicked: InputService.discardDrafts()
-            }
-
-            ActionButton {
-                text: InputService.busy ? "Applying..." : "Apply"
-                variant: "accent"
-                compact: true
-                enabled: InputService.hasDraftChanges
-                    && !InputService.busy
-                    && !InputService.countdownActive
-                    && InputService.includeInstalled
-                onClicked: InputService.applyChanges(null)
-            }
         }
 
         // Sub-tabs

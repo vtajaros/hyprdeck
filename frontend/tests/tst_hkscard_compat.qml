@@ -1,6 +1,5 @@
 import QtQuick
 import QtTest
-import "../theme"
 import "../pages" as HksPages
 
 Item {

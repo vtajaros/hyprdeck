@@ -17,21 +17,20 @@ mod power_brightness;
 mod qs_settings;
 mod startup;
 mod system_info;
+mod theme_extras;
 mod themes;
+mod user;
 mod util;
 mod wallpapers;
 
-use std::process::ExitCode;
-
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+pub fn run(args: &[String]) -> i32 {
     let Some(cmd) = args.first().map(|s| s.as_str()) else {
-        eprintln!("Usage: hyprdeck-qs-helper <clipboard|atomic-write|wallpapers|media|notify|wifi|qs-settings|system-info|power|power-state|display-brightness|audio|apps|apps-state|themes|themes-state|network|network-state|bluetooth|bluetooth-state|keyboard|backups> ...");
-        return ExitCode::from(2);
+        eprintln!("Usage: hyprdeck-qs-helper <clipboard|atomic-write|wallpapers|media|notify|wifi|qs-settings|system-info|system-diagnostics|startup|startup-state|datetime|datetime-state|power|power-state|display-brightness|audio|apps|apps-state|themes|themes-state|network|network-state|bluetooth|bluetooth-state|keyboard|backups|user|user-state> ...");
+        return 2;
     };
     let rest = &args[1..];
 
-    let code = match cmd {
+    match cmd {
         "clipboard" => clipboard::cmd_clipboard(rest),
         "atomic-write" => util::cmd_atomic_write(rest),
         "wallpapers" => wallpapers::cmd_wallpapers(rest),
@@ -43,7 +42,7 @@ fn main() -> ExitCode {
                     .build()
                 else {
                     println!("MISS|");
-                    return ExitCode::SUCCESS;
+                    return 0;
                 };
                 rt.block_on(media_art::cmd_fetch_art(&rest[1..]))
             }
@@ -87,11 +86,11 @@ fn main() -> ExitCode {
         "bluetooth-state" => bluetooth_state::cmd_bluetooth_state(),
         "keyboard" => keyboard::cmd_keyboard(rest),
         "backups" => backups::cmd_backups(rest),
+        "user" => user::cmd_user(rest),
+        "user-state" => user::cmd_user_state(),
         _ => {
             eprintln!("Unknown command: {cmd}");
             2
         }
-    };
-
-    ExitCode::from((code & 0xff) as u8)
+    }
 }

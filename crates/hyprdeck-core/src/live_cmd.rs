@@ -229,7 +229,7 @@ pub fn batch_getoptions_via_socket(
         return None;
     }
     let mut out = HashMap::with_capacity(option_names.len());
-    for (name, part) in option_names.iter().zip(parts.into_iter()) {
+    for (name, part) in option_names.iter().zip(parts) {
         out.insert((*name).to_string(), part.to_string());
     }
     Some(out)

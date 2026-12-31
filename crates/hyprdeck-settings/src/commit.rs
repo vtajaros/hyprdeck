@@ -58,6 +58,7 @@ fn render_overrides_document(
     Ok(doc.unwrap_or_default())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn commit_settings(
     changes: &Map<String, Value>,
     resets: &[String],
@@ -132,6 +133,7 @@ pub fn commit_settings(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn reset_settings(
     section: Option<&str>,
     option_id: Option<&str>,

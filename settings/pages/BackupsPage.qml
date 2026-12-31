@@ -338,8 +338,8 @@ Item {
 
                                 Rectangle {
                                     visible: !!rowItem.modelData.is_current
-                                    width: curBadge.implicitWidth + 10
-                                    height: curBadge.implicitHeight + 4
+                                    Layout.preferredWidth: curBadge.implicitWidth + 10
+                                    Layout.preferredHeight: curBadge.implicitHeight + 4
                                     radius: Deck.radiusSmall
                                     color: Deck.alpha(Deck.accent, 0.22)
 
@@ -354,8 +354,8 @@ Item {
                                 }
 
                                 Rectangle {
-                                    width: rsnBadge.implicitWidth + 10
-                                    height: rsnBadge.implicitHeight + 4
+                                    Layout.preferredWidth: rsnBadge.implicitWidth + 10
+                                    Layout.preferredHeight: rsnBadge.implicitHeight + 4
                                     radius: Deck.radiusSmall
                                     color: Deck.alpha(Deck.muted, 0.18)
 

@@ -118,10 +118,8 @@ fn handle_capture() -> i32 {
         let digest = hex_lower(&Sha256::digest(&data));
         let images_dir = home_dir().join(".cache/quickshell/clipboard/images");
         let out_path = images_dir.join(format!("{}.{ext}", &digest[..16]));
-        if !out_path.exists() {
-            if atomic_write_bytes(&out_path, &data).is_err() {
-                return 0;
-            }
+        if !out_path.exists() && atomic_write_bytes(&out_path, &data).is_err() {
+            return 0;
         }
 
         let (w, h) = if canonical_mime == "image/png" {

@@ -14,3 +14,4 @@ singleton QuickshellService 1.0 QuickshellService.qml
 singleton FontService 1.0 FontService.qml
 singleton StartupService 1.0 StartupService.qml
 singleton DateTimeService 1.0 DateTimeService.qml
+singleton UserService 1.0 UserService.qml

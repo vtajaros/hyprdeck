@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import Quickshell
 import Quickshell.Io
 import "../theme"
 import "../shared_components"
@@ -13,8 +12,8 @@ Rectangle {
     property int focusedIndex: 0
     property bool compactHeight: false
     readonly property bool allowSpread: true
-    readonly property string wallpaperSymlinkPath: (Quickshell.env("HOME") || "/home/delata") + "/.cache/current_wallpaper"
-    readonly property string wallpaperPathFile: (Quickshell.env("HOME") || "/home/delata") + "/.cache/current_wallpaper_path"
+    readonly property string wallpaperSymlinkPath: Deck.cacheDir + "/current_wallpaper"
+    readonly property string wallpaperPathFile: Deck.cacheDir + "/current_wallpaper_path"
     property string _resolvedWallpaperTarget: ""
 
     function _toFileUrl(absPath) {

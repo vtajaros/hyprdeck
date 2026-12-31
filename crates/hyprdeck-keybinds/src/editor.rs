@@ -59,6 +59,7 @@ fn detect_default_eol(lines: &[(&str, &str)]) -> &'static str {
     "\n"
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_validated_file_edit(
     config_dir: &Path,
     entrypoint: &Path,
@@ -594,16 +595,17 @@ pub fn edit_replace(
         env,
     );
 
-    if apply && res.get("applied").and_then(|v| v.as_bool()) == Some(true) {
-        if description.is_some() || category.is_some() {
-            if let Ok(after_doc) = scan_config(None, None, true, None, env) {
-                if let Some(nb) = after_doc
-                    .binds
-                    .iter()
-                    .find(|b| b.source_file == bind.source_file && b.source_line == bind.source_line)
-                {
-                    let _ = sidecar_set(nb, description, category, env);
-                }
+    if apply
+        && res.get("applied").and_then(|v| v.as_bool()) == Some(true)
+        && (description.is_some() || category.is_some())
+    {
+        if let Ok(after_doc) = scan_config(None, None, true, None, env) {
+            if let Some(nb) = after_doc
+                .binds
+                .iter()
+                .find(|b| b.source_file == bind.source_file && b.source_line == bind.source_line)
+            {
+                let _ = sidecar_set(nb, description, category, env);
             }
         }
     }

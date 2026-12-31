@@ -3,7 +3,6 @@ import Quickshell
 import Quickshell.Wayland
 import "theme"
 import "services"
-import "components"
 import "pages"
 
 Item {

@@ -1,0 +1,12 @@
+[package]
+name = "hyprdeck-priv-helper"
+version.workspace = true
+edition.workspace = true
+description = "Minimal root-owned privileged helper for HyprDeck power and user management"
+
+[[bin]]
+name = "hyprdeck-priv-helper"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"

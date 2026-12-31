@@ -14,9 +14,6 @@ brand_guard_self      | scripts/hyprdeck-brand-allowlist.txt    | HKS|hks|Hyprla
 # Intentional on-disk legacy format markers & overrides file
 legacy_markers        | *                                       | hks-overrides\.lua|HKS-OVERRIDES-(?:BEGIN|END)|HKS-SECTION(?:-(?:BEGIN|END))?|HKS:\s*custom binds|HKS-[Dd]isabled|HKS-DISABLED|Managed by Hyprland Keybind Studio|--\s*HKS|#\s*HKS
 
-# Privileged helper (kept until packaging/polkit milestone)
-power_helper          | *                                       | hks-power-helper
-
 # Compatibility script shims
 script_shims          | scripts/hks-*                           | HKS|hks|Hyprland Keybind Studio
 
